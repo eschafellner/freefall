@@ -569,10 +569,8 @@ test('out of range, destroyed containers and a destroyed Albatross block resuppl
   Object.assign(player, { x: ship.x - 2, z: ship.z });
   assert.equal(mission.interact(player.id), false);
   for (let i = 0; i < 8; i++) drive(player);
-  assert.ok(mission.debug(player.id, 'damage-thruster'));
-  assert.ok(mission.debug(player.id, 'damage-thruster'));
-  assert.ok(mission.debug(player.id, 'damage-thruster'));
-  assert.ok(mission.debug(player.id, 'damage-thruster'));
+  // All four thrusters destroyed (two debug hits each) ground the ship.
+  for (let i = 0; i < 8; i++) assert.ok(mission.debug(player.id, 'damage-thruster'));
   assert.equal(mission.snapshot().albatross!.lifecycleState, 'DISABLED');
   atContainer(mission, player, 'left');
   assert.equal(mission.interact(player.id), true, 'a grounded Albatross still supplies');

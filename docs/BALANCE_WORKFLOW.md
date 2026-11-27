@@ -233,3 +233,7 @@ Die Kestrel beginnt nach drei Serverticks mit der Erholung. Dadurch ändern sich
 ## 7.9B · Schabenangriffe und Wellenankunft
 
 Der Registry-Release `7.9B` (Schema 2, Hash `390e375eec0bf943`) verlängert den Schaben-Windup von 11 auf 14 Ticks und die Mindestdauer von PEAK von 120 auf 210 Ticks. Die acht Gameplay-Fingerabdrücke erfassen die Folgen des neuen Angriffstimings. Der versionierte 7.9A.2-Snapshot dient als Referenz für den reproduzierbaren Vorher-nachher-Vergleich. [Messung und Abnahme](MILESTONE_7_9B_REPORT.md)
+
+## 8.3C: Albatross-Startsequenz (2026-11-27)
+
+Der Registry-Release `8.3C` setzt `vehicles › disabledThrusters` auf 4: Der Albatross bleibt flugfähig, bis alle Düsen zerstört sind. Die sieben Missions-Fingerabdrücke wurden neu aufgezeichnet, weil die vier Triebwerksgondeln jetzt Kollider sind und Gegnerrouten sowie die Wege der Convicts ändern. Ohne die Gondel-Kollider (mit den alten Angriffspunkten und `disabledThrusters` 2) entstehen exakt die vorherigen Fingerabdrücke. Der 60-Sekunden-Countdown kommt im Trace nicht vor, die Arena ist unverändert. Der neue Registry-Hash würfelt die prozedurale Missionszusammensetzung neu; die gescripteten Durchläufe in `procedural-mission.test.ts` erwidern deshalb jetzt in der Relaisverteidigung und während des Extraktions-Countdowns das Feuer, statt passiv zu warten. [Startsequenz](ALBATROSS_02.md#startsequenz-2026-11-27)

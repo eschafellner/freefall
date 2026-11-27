@@ -35,6 +35,8 @@ export class AlbatrossView {
   readonly root = new T.Group();
   private readonly ramp = new T.Group();
   private readonly alarm = emitter(0xb92615);
+  /** Amber warning lamps on the pod caps and the roof corners; they flash in sequence during the last ten seconds. */
+  private readonly warningLamps: T.MeshStandardMaterial[] = [];
   private readonly flame = new T.MeshBasicMaterial({ color: 0x9cd8ff, transparent: true, opacity: .65, depthWrite: false });
   private readonly nozzles: { shell: T.MeshStandardMaterial; jet: T.Mesh; smoke: T.Mesh }[] = [];
   private readonly dust: T.InstancedMesh;
@@ -139,6 +141,22 @@ export class AlbatrossView {
       assembly.add(lip, ring, plume, smoke);
       this.root.add(assembly);
       this.nozzles.push({ shell, jet: plume, smoke });
+    }
+    // Warning lamps: a small housing with an amber lens on each pod cap and at the four roof corners.
+    const lampLens = new T.CylinderGeometry(.11, .13, .16, 10);
+    const lampBase = new T.CylinderGeometry(.16, .17, .06, 10);
+    const lampSpots = [
+      ...ALBATROSS.thrusters.map(({ x, z }) => [x, 3.36, z]),
+      ...[-1, 1].flatMap((side) => [[side * 2.42, 4.04, -5.0], [side * 2.42, 4.04, 5.0]]),
+    ];
+    for (const [x, y, z] of lampSpots) {
+      const lens = emitter(0xffa21f, 0);
+      this.warningLamps.push(lens);
+      const base = new T.Mesh(lampBase, graphite);
+      base.position.set(x, y - .11, z);
+      const cap = new T.Mesh(lampLens, lens);
+      cap.position.set(x, y, z);
+      this.root.add(base, cap);
     }
     const ruin = new PanelBatch();
     for (let i = 0; i < 15; i++) {
@@ -262,7 +280,15 @@ export class AlbatrossView {
     const elapsed = timeProgress(tick, phaseAt, phaseUntil);
     const lift = extraction?.method === 'albatross' && extraction.phase === 'LIFT';
     const liftProgress = lift ? timeProgress(tick, extraction.phaseAt, extraction.endsAt) : 0;
-    this.root.visible = state.state !== 'RETURN_TO_CARRIER' && !(lift && state.result?.extractionSucceeded);
+    // Takeoff countdown: the engines stay cold while the squad holds. Ten seconds before liftoff the warning lamps flash and
+    // the engines ignite; they reach full thrust at liftoff and stay there through a last call.
+    const countdown = extraction?.method === 'albatross' && extraction.phase === 'COUNTDOWN';
+    const lastCall = countdown && extraction.lastCallAt !== undefined;
+    const warning = lift || lastCall || (countdown && tick >= extraction.endsAt - ALBATROSS.spoolTicks);
+    const spool = lastCall || lift ? 1 : countdown ? timeProgress(tick, extraction.endsAt - ALBATROSS.spoolTicks, extraction.endsAt) : 0;
+    const ignition = countdown ? .25 + .75 * spool ** 1.4 : 1;
+    this.root.visible = state.state !== 'RETURN_TO_CARRIER' && !(lift && state.result?.extractionSucceeded) &&
+      albatross?.lifecycleState !== 'DEPARTED';
     this.detail.visible = !low;
     this.root.position.set(albatross?.x ?? CARRIER_SHIP.x, 0, albatross?.z ?? CARRIER_SHIP.z);
     this.root.rotation.set(0, 0, 0);
@@ -329,7 +355,15 @@ export class AlbatrossView {
     const openAtLanding = phase === 'TOUCHDOWN' ? Math.min(1, (elapsed - .58) * 3.5) : 1;
     this.ramp.rotation.x = destroyed ? -.09 : open && !lift ? (-.027 + (1 - openAtLanding) * -1.49) : -1.53 * close;
     const alarm = state.state === 'DEPLOYMENT' || lift;
-    this.alarm.emissiveIntensity = destroyed ? 0 : alarm ? 1.8 + (reducedMotion ? 0 : .45 * Math.sin(tick * .24)) : .34;
+    // The stern beacon and the amber warning lamps flash from ten seconds before liftoff, faster during a last call.
+    const rate = lastCall ? .9 : .55;
+    const flash = warning && !reducedMotion ? .5 + .5 * Math.sin(tick * rate) : 1;
+    this.alarm.emissiveIntensity = destroyed ? 0 : warning && countdown ? .4 + 1.9 * flash : alarm ? 1.8 + (reducedMotion ? 0 : .45 * Math.sin(tick * .24)) : .34;
+    for (const [i, lamp] of this.warningLamps.entries()) {
+      // Running pattern around the hull: each lamp lags its neighbour by a fraction of the cycle.
+      const pulse = reducedMotion ? 1 : Math.max(0, Math.sin(tick * rate - i * .8)) ** 2;
+      lamp.emissiveIntensity = destroyed || !warning ? 0 : .3 + 3.2 * pulse;
+    }
     this.flame.color.setHex(phase === 'ATMOSPHERIC_ENTRY' ? 0xffa272 : 0x90cfff);
     const thrust = pose?.thrust ?? 0;
     this.nozzles.forEach((unit, i) => {
@@ -339,9 +373,10 @@ export class AlbatrossView {
       const hit = engine && engine.lastHitAt > 0 && tick - engine.lastHitAt < 5;
       unit.shell.emissive.setHex(hit ? 0xf67c34 : 0x000000);
       unit.shell.color.setHex(broken ? 0x302622 : damaged ? 0x61503c : 0x535b4c);
-      unit.jet.visible = !broken && (lift || extraction?.method === 'albatross' || thrust > .04);
-      const burn = pose ? .5 + 1.35 * thrust : 1;
-      unit.jet.scale.set(pose ? .8 + .45 * thrust : 1, (damaged ? .55 : 1) * (2.9 + .8 * Math.sin(tick * .77 + i)) * burn, pose ? .8 + .45 * thrust : 1);
+      unit.jet.visible = !broken && (lift || (countdown && warning) || thrust > .04);
+      const burn = pose ? .5 + 1.35 * thrust : ignition;
+      const width = pose ? .8 + .45 * thrust : .55 + .45 * ignition;
+      unit.jet.scale.set(width, (damaged ? .55 : 1) * (2.9 + .8 * Math.sin(tick * .77 + i)) * burn, width);
       unit.smoke.visible = Boolean(broken || damaged);
       const drift = (tick / 25 + i * .271) % 1;
       unit.smoke.position.set(.35 * drift, 1.3 + drift * 2.8, .43 * drift);
@@ -351,7 +386,7 @@ export class AlbatrossView {
     // Downwash builds while the retro burn nears the ground; the slam throws a dense cloud that settles slowly.
     const brakingWash = pose && phase === 'BRAKING' && pose.height < 30 ? .12 + .42 * (1 - pose.height / 30) : -1;
     const touchdownWash = phase === 'TOUCHDOWN' ? Math.max(brakingWash, .5 + .5 * Math.min(1, seconds / 3)) : brakingWash;
-    const departureWash = lift ? liftProgress / .35 : -1;
+    const departureWash = lift ? .3 + liftProgress / .35 * .7 : countdown && warning ? .05 + spool * .25 : -1;
     const spread = Math.max(touchdownWash, departureWash);
     this.dust.visible = this.root.visible && !state.result && !destroyed && spread > 0 && spread < 1;
     this.dust.count = 0;

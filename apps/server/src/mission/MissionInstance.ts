@@ -28,6 +28,10 @@ import type { GenerationResult } from './MissionGenerator.ts';
 import { landingOperatorPosition } from './MissionLocations.ts';
 
 const DEFAULT_DIFFICULTY = 'normal';
+/** Enemies within this range of the landed Albatross consider the ship and the convicts as targets. */
+const SHIP_RANGE = 36;
+/** A thruster raider keeps raiding until its operator target is this much closer than the nearest intact pod. */
+const RAID_HYSTERESIS = 1.4;
 
 const transitions: Readonly<Record<MissionState, readonly MissionState[]>> = {
   CARRIER_HUB: ['MISSION_SELECTION'],
@@ -70,6 +74,8 @@ export class MissionInstance extends Battlefield {
   protected override readonly targetPlayers: (SimPlayer | undefined)[] = [];
   private readonly secondaryCheckedAt = new Uint32Array(this.horde.id.length);
   private readonly secondaryTargets: (MeleeObject | undefined)[] = [];
+  /** Horde id of each enemy that raids the thrusters during the takeoff countdown instead of its operator target (0: none). */
+  private readonly raiders = new Uint32Array(this.horde.id.length);
   private readonly ready = new Set<string>();
   private readonly returnVotes = new Set<string>();
   private readonly roster = new Set<string>();
@@ -85,7 +91,10 @@ export class MissionInstance extends Battlefield {
   private readonly lastInteraction = new WeakMap<SimPlayer, number>();
   private readonly staticSurface: WorldDefinition;
   private generatedSurface?: WorldDefinition;
-  private get surface(): WorldDefinition { return this.generatedSurface ?? this.staticSurface; }
+  /** Once the Albatross has left, its hull and pods no longer collide (the enemy route planner keeps its baked grid). */
+  private get surface(): WorldDefinition {
+    return this.albatross?.departed ? missionGround(this.definition.world, false) : this.generatedSurface ?? this.staticSurface;
+  }
   private readonly waveRandom: () => number;
   private objectives: ObjectiveManager;
   private pendingEvents: MissionEvent[] = [];
@@ -373,6 +382,8 @@ export class MissionInstance extends Battlefield {
       return true;
     }
     if (action !== 'secure' && action !== 'balloon' && action !== 'albatross') return false;
+    // The Albatross detects by itself who is in the cabin; there is nothing to secure.
+    if (action === 'secure' && this.extraction.current?.method === 'albatross') return false;
     if (this.state !== (action === 'secure' ? 'EXTRACTION_IN_PROGRESS' : 'EXTRACTION_AVAILABLE') || player.hp <= 0) {
       if (action === 'balloon') this.feedback.push({ id, code: 'balloon-unavailable' });
       return false;
@@ -389,7 +400,8 @@ export class MissionInstance extends Battlefield {
     }
     this.transition('EXTRACTION_IN_PROGRESS');
     const extraction = this.extraction.current!;
-    this.director.startExtraction(this.tick, extraction, action === 'balloon');
+    // Both requests alarm the swarm: the beacon of the balloon and the engine start of the Albatross.
+    this.director.startExtraction(this.tick, extraction, true);
     if (action === 'balloon') this.emit({ type: 'ExtractionBeaconActivated', tick: this.tick, position: { x: extraction.x, z: extraction.z } });
     this.emit({ type: 'ExtractionStarted', tick: this.tick, method: action, arrivalAt: extraction.endsAt });
     return true;
@@ -471,10 +483,36 @@ export class MissionInstance extends Battlefield {
         !this.disconnected.has(player.id) && this.canMove(player) ? player : undefined;
     }
     const horde = this.horde;
+    const takeoff = this.extraction.current;
+    const ship = takeoff?.method === 'albatross' && takeoff.phase === 'COUNTDOWN' ? this.albatross : undefined;
     for (let i = 0; i < horde.count; i++) {
       const slot = horde.active[i];
-      horde.target[slot] = this.director.patrols.targetFor(this.targetPlayers, slot)?.slot ?? -1;
+      const operator = this.director.patrols.targetFor(this.targetPlayers, slot);
+      horde.target[slot] = operator && !(ship && this.raids(ship, slot, operator)) ? operator.slot : -1;
     }
+  }
+
+  /**
+   * During the takeoff countdown an alerted enemy near the ship leaves its operator target for the thrusters when an intact
+   * pod is closer than that operator (with hysteresis, so it does not flip at equal range). Enemies without an operator
+   * target reach the ship through the secondary targets anyway. An operator who meets a raider on its way draws it back; a
+   * raider that already strikes a pod stays on it until it is killed.
+   */
+  private raids(ship: Albatross, slot: number, operator: PositionXZ): boolean {
+    const horde = this.horde;
+    const raiding = this.raiders[slot] === horde.id[slot];
+    this.raiders[slot] = 0;
+    if (!this.director.patrols.canPursueSecondary(slot)) return false;
+    const x = horde.x[slot], z = horde.z[slot];
+    if ((ship.position.x - x) ** 2 + (ship.position.z - z) ** 2 > SHIP_RANGE ** 2) return false;
+    let pod = Infinity;
+    for (const part of ship.targets) {
+      if (part.thruster !== undefined && part.hp > 0) pod = Math.min(pod, (part.x - x) ** 2 + (part.z - z) ** 2);
+    }
+    const reach = (operator.x - x) ** 2 + (operator.z - z) ** 2;
+    if (!(pod < reach * (raiding ? RAID_HYSTERESIS ** 2 : 1))) return false;
+    this.raiders[slot] = horde.id[slot];
+    return true;
   }
 
   protected onBlast(g: GrenadeState, owner: string, grenade: EffectiveGrenade): void {
@@ -497,7 +535,7 @@ export class MissionInstance extends Battlefield {
     const ship = this.albatross;
     if (!ship || !this.convicts || !this.director.patrols.canPursueSecondary(slot)) return;
     const x = this.horde.x[slot], z = this.horde.z[slot];
-    if ((ship.position.x - x) ** 2 + (ship.position.z - z) ** 2 > 36 ** 2 || !this.convicts.deployed) return;
+    if ((ship.position.x - x) ** 2 + (ship.position.z - z) ** 2 > SHIP_RANGE ** 2 || !this.convicts.deployed) return;
     let target: MeleeObject | undefined;
     let range = 28 ** 2;
     for (const candidate of this.convicts.members) {
@@ -506,12 +544,14 @@ export class MissionInstance extends Battlefield {
       range = distance;
       target = candidate;
     }
-    // Infantry has priority at comparable range. Nearby surfaces remain valid targets.
-    if (target) range *= .65;
     const takeoff = this.extraction.current;
+    // Infantry has priority at comparable range. Nearby surfaces remain valid targets. During the takeoff countdown the
+    // nearest target wins: the swarm wants the ship on the ground.
+    if (target && !(takeoff?.method === 'albatross' && takeoff.phase === 'COUNTDOWN')) range *= .65;
     if (takeoff?.method === 'albatross' && takeoff.phase === 'LIFT') return target;
-    // Breachers attack only the thrusters of the ship (enemies.json › vehicleTargets).
-    const thrustersOnly = this.traits[this.horde.type[slot]]?.vehicleTargets === 'thrusters';
+    // During the takeoff countdown the swarm tries to ground the ship and goes only for the thrusters. Breachers always
+    // attack only the thrusters (enemies.json › vehicleTargets).
+    const thrustersOnly = takeoff?.method === 'albatross' || this.traits[this.horde.type[slot]]?.vehicleTargets === 'thrusters';
     for (const candidate of ship.targets) {
       const distance = (candidate.x - x) ** 2 + (candidate.z - z) ** 2;
       if (!candidate.hp || distance >= range || (thrustersOnly && candidate.thruster === undefined)) continue;
@@ -671,6 +711,16 @@ export class MissionInstance extends Battlefield {
       if (result === 'cancel') {
         if (this.telemetry) this.telemetry.extraction[extraction.method].cancellations++;
         this.transition('EXTRACTION_AVAILABLE');
+        this.emit({ type: 'ExtractionCancelled', tick: this.tick, method: extraction.method, reason: 'grounded' });
+      } else if (result === 'departed') {
+        // Nobody aboard after the last call: the ship is gone, only the balloon is left.
+        if (this.telemetry) this.telemetry.extraction.albatross.cancellations++;
+        this.albatross!.departed = true;
+        this.transition('EXTRACTION_AVAILABLE');
+        this.emit({ type: 'ExtractionCancelled', tick: this.tick, method: extraction.method, reason: 'departed' });
+      } else if (result === 'last-call') {
+        this.emit({ type: 'ExtractionLastCall', tick: this.tick, method: extraction.method,
+          missing: living.length - extraction.securedIds.length, departsAt: extraction.endsAt });
       } else if (result === 'complete') {
         // Captured operators retain their result if they drop during the outbound cinematic.
         this.finish(extraction.securedIds);
@@ -758,6 +808,11 @@ export class MissionInstance extends Battlefield {
     if (action === 'balloon') return this.action(id, 'balloon');
     if (action === 'fighter' && this.extraction.current?.method === 'balloon' && this.extraction.current.phase === 'COUNTDOWN') {
       this.extraction.current.endsAt = this.tick + 1;
+      return true;
+    }
+    // Skips the Albatross countdown to its last ten seconds (warning lamps, ignition).
+    if (action === 'takeoff' && this.extraction.current?.method === 'albatross' && this.extraction.current.phase === 'COUNTDOWN') {
+      this.extraction.current.endsAt = Math.min(this.extraction.current.endsAt, this.tick + ALBATROSS.spoolTicks);
       return true;
     }
     return this.director.debug(action, player, this.tick);

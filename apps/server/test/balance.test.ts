@@ -90,14 +90,18 @@ const GOLDEN_TRACES = {
   // 2026-11-25: new carrier layout (Deck 03 rework). Only Albtraum changes: that squad is wiped out, returns to the
   // carrier at tick ~1030 and walks the rest of the trace through the rebuilt mess. With the previous CARRIER_WORLD the
   // previous fingerprint is reproduced exactly; combat on the surface is untouched.
+  // 2026-11-27 (8.3C): the four Albatross thruster pods are solid colliders. They change enemy routes and the convicts'
+  // walk to their posts, so every mission trace shifts. Without the pod colliders (and with the old strike points and
+  // disabledThrusters 2) every previous fingerprint is reproduced exactly; the 60 s takeoff is not part of the trace and
+  // the arena is unchanged.
   arena: 'f52a57b052421856f0b7b5a5e783d5760bb6397e8c54799d1def266cbf03967f',
-  'mission.easy': 'ed4a1d2695b90c9a260ff27139dc0c33c48b7a07bdaba6b06c99be16edf12752',
-  'mission.normal': '860801443e647607bbf4be95dd452b99980f246ced46f9daa3e499c82d125191',
-  'mission.challenging': '893098ac3650b704f64bab47c063446f9b4c3c20178754b58b639e7a2f228dc2',
-  'mission.hard': 'a1a119c44e69d23ff1e7333a8d90ef7cefb23752d9a310e16715042f62e96e8f',
-  'mission.extreme': 'fd1a2753daf3da546c725a22db6a1292722796ae7f9b19de2b660de30bbbf2a5',
-  'mission.nightmare': '127675c9a91b60fa75846a1732faacafcb05cc24accfb08e04f287e70637a1ce',
-  'mission.freefall': '386dcffa640ddb07b3c58788e18df07735ddb7926d35a7cadeb91b608b119e86',
+  'mission.easy': '9f207a89874b075b1df01df07a811b64d2bff0b4835f25f433e409e5b9f6facb',
+  'mission.normal': '9c953e8888bbc0b4f08b975ae095c86eaf7f32fcca925227150fb07a4373c8b2',
+  'mission.challenging': '96a2646336f387949d43f2bccc332128f701793df98a99a0824451d70508666d',
+  'mission.hard': '0c3298418c19a6a7d01f1f730b7d78740d9093aaa91da91efcf133b8364f4443',
+  'mission.extreme': '56e2439bce630e9aef622c26ae4b9e42756a16a303b741c17c81098a73e9d7cd',
+  'mission.nightmare': '673e252859b5f638e0d885428a04fa3fc1f0fb83456b8c89401bd580ab99b81b',
+  'mission.freefall': '127a15696c27843496b65edd8521c5558e1e4a14a5ddea3097529052c5815cc6',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -105,7 +109,7 @@ const GOLDEN_TRACES = {
 
 test('registry loads the published files, freezes them and exposes a stable version', () => {
   assert.equal(BALANCE.version.schemaVersion, 7);
-  assert.equal(BALANCE.version.release, '8.3B');
+  assert.equal(BALANCE.version.release, '8.3C');
   assert.match(BALANCE.version.hash, /^[0-9a-f]{16}$/);
   deepFrozen(BALANCE.weapon('kestrel-ar-01'));
   deepFrozen(BALANCE.swarm);
@@ -384,7 +388,9 @@ test('weapon, equipment, operator and vehicle values equal the 7.1 constants exc
   assert.deepEqual({ id: STIM.id, capacity: STIM.maxCharges, seconds: STIM.applicationSeconds, fraction: STIM.healFractionOfMaxHealth }, LEGACY.stim);
   assert.equal(BASE_LOADOUT.medical.healAmount, LEGACY.player.health * LEGACY.stim.fraction);
   assert.deepEqual({ ...PLAYER }, LEGACY.player);
-  assert.deepEqual({ hullHealth: ALBATROSS.hullHealth, thrusterHealth: ALBATROSS.thrusterHealth, disabledThrusters: ALBATROSS.disabledThrusters }, LEGACY.albatross);
+  // 8.3C: the ship stays airworthy until all four thrusters are destroyed (was two before).
+  assert.deepEqual({ hullHealth: ALBATROSS.hullHealth, thrusterHealth: ALBATROSS.thrusterHealth, disabledThrusters: ALBATROSS.disabledThrusters },
+    { ...LEGACY.albatross, disabledThrusters: 4 });
 });
 
 test('migrated enemy, nest, swarm, convict and difficulty values equal the 7.1 constants', () => {

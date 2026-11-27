@@ -94,6 +94,8 @@ export class ArenaView {
     breach: SwarmBreachController;
     pois: PointsOfInterestView;
     surface: MissionDefinition['world'];
+    /** Surface once the Albatross has left empty: the landing site is open ground. */
+    openSurface: MissionDefinition['world'];
     atmosphere?: PlanetAtmosphereProfile;
   };
   private operation?: {
@@ -160,9 +162,10 @@ export class ArenaView {
       environment.root.add(pois.root);
       this.scene.add(environment.root);
       const surface = missionGround(definition.world);
+      const openSurface = missionGround(definition.world, false);
       breach.world = surface;
       const atmosphere = surface.terrain && surface.planetId ? WORLD_PROFILES.get(surface.planetId)?.atmosphere : undefined;
-      this.mission = { definition, environment, breach, pois, surface, atmosphere };
+      this.mission = { definition, environment, breach, pois, surface, openSurface, atmosphere };
       if (!this.operation) {
         const carrier = new Carrier(), ship = new AlbatrossView(), recovery = new RecoveryView();
         const convicts = new ConvictView(this.scene);
@@ -404,7 +407,7 @@ export class ArenaView {
     }
     if (mission) mission.environment.root.visible = !renderCarrier;
     if (operation) operation.carrier.root.visible = carrier && !flying;
-    const world = carrier ? CARRIER_WORLD : mission?.surface;
+    const world = carrier ? CARRIER_WORLD : state?.albatross?.lifecycleState === 'DEPARTED' ? mission?.openSurface : mission?.surface;
     this.contact.world = this.effects.world = this.grenades.world = world;
     const aiming = aim && (!posture || allowsPostureAction(posture, 'aim'));
     const sprinting = sprint && (!posture || allowsPostureAction(posture, 'sprint'));

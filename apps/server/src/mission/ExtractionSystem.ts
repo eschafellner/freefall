@@ -44,9 +44,10 @@ export class ExtractionSystem {
     return true;
   }
 
+  /** Balloon only: the Albatross detects who is aboard by itself. */
   secure(player: SimPlayer): boolean {
     const active = this.current;
-    if (!active || active.phase === 'LIFT' || !strategies[active.method].eligible(player, active)) return false;
+    if (!active || active.method !== 'balloon' || active.phase === 'LIFT' || !strategies[active.method].eligible(player, active)) return false;
     if (active.securedIds.includes(player.id)) return false;
     active.securedIds.push(player.id);
     active.anchorOperatorId ??= active.method === 'balloon' ? player.id : undefined;
@@ -65,14 +66,22 @@ export class ExtractionSystem {
     return active?.method === 'balloon' && active.securedIds.includes(player.id) ? active : undefined;
   }
 
-  update(living: readonly SimPlayer[], tick: number, airworthy: boolean, world?: WorldDefinition): 'cancel' | 'complete' | undefined {
+  update(living: readonly SimPlayer[], tick: number, airworthy: boolean, world?: WorldDefinition): 'cancel' | 'complete' | 'last-call' | 'departed' | undefined {
     const active = this.current;
     if (!active) return;
-    if (active.method === 'albatross' && !airworthy) {
+    // Losing the last thruster (or the hull) grounds the ship until it has lifted off.
+    if (active.method === 'albatross' && !airworthy && active.phase !== 'LIFT') {
       this.current = undefined;
       return 'cancel';
     }
-    if (active.phase === 'LIFT') return tick >= active.endsAt ? 'complete' : undefined;
+    if (active.phase === 'LIFT') {
+      if (tick < active.endsAt) return;
+      if (active.securedIds.length) return 'complete';
+      // The Albatross left without anyone aboard.
+      this.current = undefined;
+      return 'departed';
+    }
+    if (active.method === 'albatross') return this.takeoff(active, living, tick);
     for (const id of active.securedIds) {
       if (!living.some((player) => player.id === id && strategies[active.method].eligible(player, active))) this.release(id);
     }
@@ -87,15 +96,29 @@ export class ExtractionSystem {
       if (!living.some((player) => player.id === id && canSecureExtraction(player.posture.current, player, world))) this.release(id);
     }
     if (!active.securedIds.length) {
-      if (active.method === 'albatross') {
-        this.current = undefined;
-        return 'cancel';
-      }
       // The deployed balloon keeps its anchor. The fighter makes another pass.
       active.phase = 'COUNTDOWN';
       active.phaseAt = tick;
       active.endsAt = tick + BALLOON.countdownTicks;
       return;
+    }
+    active.phase = 'LIFT';
+    active.phaseAt = tick;
+    active.endsAt = tick + extractionLiftTicks(active.method);
+  }
+
+  /**
+   * Albatross countdown: everyone alive and connected inside the cabin is aboard, in any stance. When the countdown runs out
+   * with someone still outside, one last call extends it; at the end the ship lifts with whoever is aboard, even with nobody.
+   */
+  private takeoff(active: ExtractionSnapshot, living: readonly SimPlayer[], tick: number): 'last-call' | undefined {
+    const aboard = living.filter((player) => inAlbatross(player, active));
+    active.securedIds = aboard.map(({ id }) => id);
+    if (tick < active.endsAt) return;
+    if (aboard.length < living.length && active.lastCallAt === undefined) {
+      active.lastCallAt = tick;
+      active.endsAt = tick + ALBATROSS.lastCallTicks;
+      return 'last-call';
     }
     active.phase = 'LIFT';
     active.phaseAt = tick;

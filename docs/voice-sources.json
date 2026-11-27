@@ -1,0 +1,17 @@
+[
+  {
+    "id": "callout-go",
+    "text": "Go! Go! Go!",
+    "role": "albatross-last-call",
+    "status": "Platzhalter, bis eine eigene Sprachaufnahme vorliegt",
+    "generator": "flite 2.2 (Carnegie Mellon University), Stimme cmu_us_rms, Dauerfaktor 0,82, Grundfrequenz 128 Hz",
+    "processing": "ffmpeg: Funkband 380–3100 Hz, Kompressor, weiche Sättigung, Präsenzanhebung 1,8 kHz, Rauschsquelch vor und nach dem Spruch, Lautheit −18 LUFS, mono 32 kHz",
+    "license": "MIT (flite und CMU-Stimmen)",
+    "licenseUrl": "https://github.com/festvox/flite/blob/master/COPYING",
+    "date": "2026-11-27",
+    "sha256": {
+      "ogg": "11dc6b6703c321deb6b774b59375c78261e4a0811c9ee0f8a680d4b1e9f7843b",
+      "mp3": "167c9feec3a12b4c60af60ffa95dcf4102d6c17a1c4fcfd4fce78e1459b22f5e"
+    }
+  }
+]

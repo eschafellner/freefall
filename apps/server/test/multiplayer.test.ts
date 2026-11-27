@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { matchMaker } from '@colyseus/core';
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import { ARENA_ROOM, BALANCE, BODENBRUCH, BODENBRUCH_ROOM, ENEMY_TYPES, HordeFrame, MAX_ENEMIES, PLAYER_MOTION, PROCEDURAL_CONTRACT_ID, SCHABE_TYPE, TEST_RIFLE, WIDE_POSITION_SCALE, decodeHorde, groundHeight, restoreWorld, missionGround, newPosture, openGround } from '@freefall/shared';
+import { ARENA_ROOM, BALANCE, BODENBRUCH, BODENBRUCH_ROOM, ENEMY_TYPES, HordeFrame, MAX_ENEMIES, NET, PLAYER_MOTION, PROCEDURAL_CONTRACT_ID, SCHABE_TYPE, TEST_RIFLE, WIDE_POSITION_SCALE, decodeHorde, groundHeight, restoreWorld, missionGround, newPosture, openGround } from '@freefall/shared';
 import type { AtmosphereState, CombatEvent, MissionEvent, MissionPlan, MissionSnapshot, PlayersSnapshot, ServerMetrics, ShotEvent } from '@freefall/shared';
 import { startServer } from '../src/server.ts';
 import { MissionInstance } from '../src/mission/MissionInstance.ts';
@@ -762,7 +762,12 @@ for (const worldSeed of [undefined, 76]) test(`${worldSeed === undefined ? 'Fixe
     host.send('mission-action', 'albatross');
     await extraction;
     const cleared = transition && waitFor<null>(host, 'atmosphere-state', (value) => value === null, 8_000);
-    for (const room of [resumed, wing, peek]) room.send('mission-action', 'secure');
+    // The cabin detects the crew by itself. Since 8.3C the takeoff counts down 60 s; once all four are aboard, the test
+    // skips to the last second.
+    for (let i = 0; i < 200 && (mission.snapshot().extraction?.securedIds.length ?? 0) < 4; i++) await new Promise((done) => setTimeout(done, 20));
+    assert.equal(mission.snapshot().extraction?.securedIds.length, 4);
+    const takeoff = (mission as unknown as { extraction: { current?: { endsAt: number } } }).extraction.current!;
+    takeoff.endsAt = Math.min(takeoff.endsAt, mission.tick + NET.tickHz);
     const results = await Promise.all([host, resumed, wing, peek].map((room) => snapshots(room, ({ result }) => !!result, 8_000)));
     for (const [index, state] of results.entries()) {
       assert.deepEqual(state.result, results[0].result);

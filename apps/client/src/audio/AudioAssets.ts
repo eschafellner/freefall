@@ -1,5 +1,9 @@
 const CACHE_LIMIT = 80 * 1024 * 1024;
-const AUDIO_PATH = (import.meta.env?.BASE_URL ?? '/') + 'audio/';const pcmBytes = (buffer: AudioBuffer): number => buffer.length * buffer.numberOfChannels * 4;
+const AUDIO_PATH = (import.meta.env?.BASE_URL ?? '/') + 'audio/';
+/** Voice callouts live apart from the CC0 effect library (own manifest docs/voice-sources.json); ids start with `voice/`. */
+const VOICE_PATH = (import.meta.env?.BASE_URL ?? '/') + 'voice/';
+const assetUrl = (id: string, extension: string) =>
+  (id.startsWith('voice/') ? VOICE_PATH + id.slice(6) : AUDIO_PATH + id) + '.' + extension;const pcmBytes = (buffer: AudioBuffer): number => buffer.length * buffer.numberOfChannels * 4;
 
 export class AudioAssets {
   private readonly buffers = new Map<string, AudioBuffer>();
@@ -44,7 +48,7 @@ export class AudioAssets {
     for (const extension of this.preferMp3 ? ['mp3', 'ogg'] : ['ogg', 'mp3']) {
       try {
         const started = performance.now();
-        const response = await fetch(AUDIO_PATH + id + '.' + extension, { signal: this.abort.signal });
+        const response = await fetch(assetUrl(id, extension), { signal: this.abort.signal });
         if (!response.ok) continue;
         const raw = await response.arrayBuffer();
         const fetched = performance.now();

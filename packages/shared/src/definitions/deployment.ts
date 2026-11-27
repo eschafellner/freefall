@@ -20,14 +20,37 @@ export const PLANET_REGISTRY: ReadonlyMap<string, PlanetDefinition> = new Map([
 
 const albatross = BALANCE.vehicle(ALBATROSS_VEHICLE_ID);
 
-/** Geometry is defined here. Hull, thruster health and the grounding rule come from `balance/data/structures.json`. */
+/**
+ * Geometry is defined here. Hull, thruster health and the grounding rule come from `balance/data/structures.json`.
+ * `launchTicks`: takeoff countdown after the start request (60 s, deliberately shorter than the balloon's 90 s). During the
+ * last `spoolTicks` (10 s) the warning lamps flash and the engines ignite. Whoever is inside the cabin at liftoff flies along;
+ * if a living operator is still outside when the countdown runs out, a single last call (`lastCallTicks`, 5 s) extends it. `pod`: solid footprint of each thruster pod (the housing is a
+ * 1.15 m cylinder with a 1.24 m collar; the square collider sits between the inscribed and the circumscribed square).
+ * `strikeOffset`: enemy strike points sit this far outside the pod collider, beyond the ground radius the enemy route planner
+ * inflates obstacles by (0.37 m), so the planner can reach them and the melee sight line is clear.
+ */
 export const ALBATROSS = {
   hullHealth: albatross.hullHealth, thrusterHealth: albatross.thrusterHealth, disabledThrusters: albatross.disabledThrusters,
   halfWidth: 2.55, halfLength: 5.2, boardingWidth: 2.08, boardingLength: 4.65,
-  launchTicks: NET.tickHz * 4, liftTicks: NET.tickHz * 2, thrusters: [
+  launchTicks: NET.tickHz * 60, spoolTicks: NET.tickHz * 10, lastCallTicks: NET.tickHz * 5, liftTicks: NET.tickHz * 2, thrusters: [
     { x: -4.35, z: -2.9 }, { x: -4.35, z: 2.9 }, { x: 4.35, z: -2.9 }, { x: 4.35, z: 2.9 },
   ],
+  pod: { half: 1.05, height: 3.3 }, strikeOffset: .5,
 } as const;
+
+/**
+ * Melee strike points of one thruster pod relative to the ship: outboard, the far end (bow or stern) and the side facing
+ * the gap between the two pods of a flank. The inboard face is too close to the hull wall for an enemy to stand at.
+ */
+export function thrusterStrikePoints(index: number): PositionXZ[] {
+  const { x, z } = ALBATROSS.thrusters[index];
+  const reach = ALBATROSS.pod.half + ALBATROSS.strikeOffset;
+  return [
+    { x: x + Math.sign(x) * reach, z },
+    { x, z: z + Math.sign(z) * reach },
+    { x, z: z - Math.sign(z) * reach },
+  ];
+}
 
 /**
  * Flight phases in server ticks (30 Hz), about 20 s in total: clamps and siren, release and free fall, re-entry,
@@ -59,14 +82,18 @@ export function inAlbatross(position: PositionXZ, ship: PositionXZ): boolean {
 const block = (x: number, z: number, halfX: number, halfZ: number, height = 4.8): Obstacle =>
   ({ x, z, halfX, halfZ, height, kind: 'barrier' });
 
+/** Cabin walls (open stern with the ramp) and the four solid thruster pods. */
 export function albatrossCollision(ship: PositionXZ): Obstacle[] {
+  const { half, height } = ALBATROSS.pod;
   return [
     block(ship.x - ALBATROSS.halfWidth, ship.z, .22, ALBATROSS.halfLength, 3.4),
     block(ship.x + ALBATROSS.halfWidth, ship.z, .22, ALBATROSS.halfLength, 3.4),
     block(ship.x, ship.z - ALBATROSS.halfLength, ALBATROSS.halfWidth, .22, 3.4),
+    ...ALBATROSS.thrusters.map(({ x, z }) => block(ship.x + x, ship.z + z, half, half, height)),
   ].map((obstacle) => ({ ...obstacle, surface: 'metal' }));
 }
 
-export function missionGround(world: WorldDefinition): WorldDefinition {
-  return { ...world, obstacles: [...world.obstacles, ...albatrossCollision(landingShip(world.deployment))] };
+/** The mission surface with the landed Albatross; once it has left (`ship` false) the landing site is open ground again. */
+export function missionGround(world: WorldDefinition, ship = true): WorldDefinition {
+  return ship ? { ...world, obstacles: [...world.obstacles, ...albatrossCollision(landingShip(world.deployment))] } : world;
 }

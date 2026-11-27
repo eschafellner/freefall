@@ -53,15 +53,27 @@ export class MissionPresentation {
       this.notices.clear();
       return;
     }
-    if (state.state === 'EXTRACTION_AVAILABLE' && previous.state !== state.state) {
-      this.notices.offer('Extraktion verfügbar', 'extraction', now);
-    }
     const extraction = state.extraction;
     const before = previous.extraction;
+    if (state.state === 'EXTRACTION_AVAILABLE' && previous.state !== state.state) {
+      // A takeoff without extraction: grounded by the swarm, or the ship left with nobody aboard.
+      if (before?.method === 'albatross') {
+        this.notices.offer(state.albatross?.lifecycleState === 'DEPARTED' ? 'Albatross 02 ohne Trupp abgeflogen · Nur noch Ballon'
+          : 'Albatross-Start abgebrochen · Alle Triebwerke zerstört', 'damage', now, 5200);
+      } else this.notices.offer('Extraktion verfügbar', 'extraction', now);
+    }
+    if (extraction?.method === 'albatross' && extraction.phase === 'COUNTDOWN' && state.albatross && previous.albatross) {
+      const lost = state.albatross.thrusters.filter(({ state: engine }, i) => engine === 'DESTROYED' && previous.albatross!.thrusters[i]?.state !== 'DESTROYED');
+      if (lost.length) {
+        const intact = state.albatross.thrusters.filter(({ state: engine }) => engine !== 'DESTROYED').length;
+        this.notices.offer(`Triebwerk zerstört · ${intact} von ${state.albatross.thrusters.length} intakt`, 'damage', now, 3200, 'thruster-' + intact);
+      }
+    }
     if (extraction && (!before || before.method !== extraction.method || before.phaseAt !== extraction.phaseAt)) {
       const label = extraction.phase === 'LIFT' ? 'Abflug'
         : extraction.phase === 'APPROACH' ? 'Rettungsjäger im Anflug'
-        : before?.method === extraction.method ? 'Neuer Anflug · Am Seil sichern' : 'Extraktion läuft';
+        : before?.method === extraction.method ? 'Neuer Anflug · Am Seil sichern'
+        : extraction.method === 'albatross' ? 'Startsequenz läuft · Triebwerke verteidigen' : 'Extraktion läuft';
       this.notices.offer(methodName(extraction.method) + ' · ' + label, 'extraction', now);
     }
     const hasSupply = (entry: MissionSnapshot) => entry.albatross?.supply?.some(({ state }) => state === 'READY');

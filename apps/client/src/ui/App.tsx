@@ -654,7 +654,7 @@ export function App() {
               ['destroy-nest', 'Nest zerstören'], ['objectives', 'Relais abschließen'], ['horde-wave', 'Welle anstoßen'],
               ['board', 'Boarding simulieren'], ['deploy', 'Deployment starten'], ['land', 'Direkt landen'],
               ['damage-thruster', 'Düse beschädigen'], ['destroy-albatross', 'Albatross zerstören'],
-              ['balloon', 'Ballon auslösen'], ['fighter', 'Rettungsjäger rufen'],
+              ['balloon', 'Ballon auslösen'], ['fighter', 'Rettungsjäger rufen'], ['takeoff', 'Albatross-Start vorspulen'],
             ] satisfies [MissionDebugAction, string][]).map(([action, label]) =>
               <button className="secondary" key={action} type="button" onClick={() => game.current?.debug(action)}>{label}</button>)}
             {!inCarrier && mission.plan?.world && <label>Testwetter

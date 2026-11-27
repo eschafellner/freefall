@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-import { BALLOON, DIFFICULTY_REGISTRY, FRAG, MAX_PLAYERS, MISSION_REGISTRY, NET, PLANET_REGISTRY, PLAYER, STIM, TEAM_COLORS,
+import { ALBATROSS, BALLOON, DIFFICULTY_REGISTRY, FRAG, MAX_PLAYERS, MISSION_REGISTRY, NET, PLANET_REGISTRY, PLAYER, STIM, TEAM_COLORS,
   TIME_OF_DAY, distanceSquared, isOptionalObjective, missionObjectives } from '@freefall/shared';
 import type { MissionSnapshot, PlayerState } from '@freefall/shared';
 import type { GameStatus } from '../game/Game.ts';
@@ -47,7 +47,9 @@ export function TeamPanel({ status, mission, expanded }: { status: GameStatus; m
       const connection = mission?.operators.find((op) => op.id === player.id);
       const offline = connection?.connected === false;
       const down = !player.hp;
-      const state = offline ? 'Offline' : down ? 'Gefallen' : mission?.extraction ? secured ? 'Gesichert' : 'Ungesichert' : '';
+      const aboardShip = mission?.extraction?.method === 'albatross';
+      const state = offline ? 'Offline' : down ? 'Gefallen' : mission?.extraction
+        ? secured ? aboardShip ? 'An Bord' : 'Gesichert' : aboardShip ? 'Nicht an Bord' : 'Ungesichert' : '';
       const health = Math.max(0, Math.min(1, player.hp / (player.maxHp ?? PLAYER.health)));
       const own = player.id === status.ownId;
       const account = status.roster.find(({ id }) => id === player.id);
@@ -87,15 +89,37 @@ export function FieldAlerts({ mission, status }: { mission: MissionSnapshot; sta
   const items: Alert[] = [];
   if (extraction) {
     const remaining = seconds(extraction.endsAt, status);
-    items.push({ tone: 'extract', label: extraction.method === 'balloon' ? BALLOON.displayName : 'Albatross 02',
+    // Living, connected operators: the squad the Albatross waits for.
+    const squad = status.players.filter(({ id, hp }) => hp > 0 && mission.operators.some((op) => op.id === id && op.connected)).length;
+    items.push({ tone: extraction.lastCallAt !== undefined && extraction.phase === 'COUNTDOWN' ? 'warn' : 'extract',
+      label: extraction.method === 'balloon' ? BALLOON.displayName : 'Albatross 02',
       value: extraction.phase === 'LIFT' ? 'Abflug' : extraction.phase === 'APPROACH' ? 'Rettungsjäger im Anflug'
-        : `${extraction.method === 'balloon' ? 'Abholung' : 'Start'} in ${remaining} s · ${extraction.securedIds.length} gesichert` });
+        : extraction.method === 'balloon' ? `Abholung in ${remaining} s · ${extraction.securedIds.length} gesichert`
+        : `Start in ${remaining} s · an Bord ${extraction.securedIds.length}/${Math.max(squad, extraction.securedIds.length)}` });
+    const ship = mission.albatross;
+    if (extraction.method === 'albatross' && extraction.phase === 'COUNTDOWN' && extraction.lastCallAt !== undefined) {
+      items.push({ tone: 'warn', label: 'Letzter Aufruf', value: extraction.securedIds.length
+        ? 'Go, go, go! · Alle in die Kabine' : 'Go, go, go! · Niemand an Bord, der Albatross startet ohne euch' });
+    }
+    if (extraction.method === 'albatross' && extraction.phase === 'COUNTDOWN' && ship) {
+      // The swarm goes for the thrusters; the start only fails when all four are destroyed.
+      const intact = ship.thrusters.filter(({ state }) => state !== 'DESTROYED').length;
+      const underAttack = ship.thrusters.some(({ lastHitAt }) => lastHitAt > 0 && Math.max(mission.tick, status.serverTick) - lastHitAt < 2 * NET.tickHz);
+      items.push({ tone: intact <= 1 || underAttack ? 'warn' : 'extract', label: underAttack ? 'Triebwerke unter Angriff' : 'Triebwerke',
+        value: `${intact}/${ship.thrusters.length} intakt${intact === 1 ? ' · letzte Düse' : ''}` });
+      if (own && own.hp > 0 && !extraction.securedIds.includes(status.ownId) && extraction.lastCallAt === undefined) {
+        const imminent = remaining <= ALBATROSS.spoolTicks / NET.tickHz;
+        items.push({ tone: 'warn', label: 'Nicht an Bord', value: imminent ? 'Sofort in die Kabine!' : 'Vor dem Start in die Kabine' });
+      }
+    }
     if (extraction.method === 'balloon' && extraction.phase === 'COUNTDOWN' && extraction.phaseAt > extraction.startedAt) {
       items.push({ tone: 'warn', label: 'Neuer Anflug', value: 'Am Seil sichern' });
     }
     if (tethered && own && distanceSquared(extraction, own) >= (extraction.radius - 1.25) ** 2) items.push({ tone: 'warn', label: 'Seil gespannt', value: 'Zonengrenze' });
   } else if (mission.primaryObjectivesCompleted) {
     items.push({ tone: 'extract', label: 'Hauptziele erfüllt', value: `${bindings.label('BALLOON')} · Extraktionsballon einsetzen` });
+    if (mission.albatross && !mission.albatross.extractionAvailable) items.push({ tone: 'warn',
+      label: mission.albatross.lifecycleState === 'DEPARTED' ? 'Albatross 02 abgeflogen' : 'Albatross 02 flugunfähig', value: 'Nur Ballon-Extraktion' });
   }
   if (mission.activeBreaches > 0) items.push({ tone: 'warn', label: 'Schwarmdurchbruch', value: `${mission.activeBreaches} aktiv` });
   return <AlertStack items={items}/>;
@@ -120,7 +144,7 @@ export function IntelOverlay({ mission, status, open }: { mission: MissionSnapsh
     ...(weather ? [['Wetter', readable(weather)] as [string, string]] : []),
     ['Aktive Nester', String(mission.activeNests)],
     ['Durchbrüche', `${mission.activeBreaches} aktiv · ${mission.breachCount} gesamt`],
-    ['Albatross 02', !albatross ? '–' : `${albatross.lifecycleState === 'DESTROYED' ? 'Zerstört' : albatross.extractionAvailable ? 'Flugfähig' : 'Flugunfähig'} · ${
+    ['Albatross 02', !albatross ? '–' : `${albatross.lifecycleState === 'DESTROYED' ? 'Zerstört' : albatross.lifecycleState === 'DEPARTED' ? 'Ohne Trupp abgeflogen' : albatross.extractionAvailable ? 'Flugfähig' : 'Flugunfähig'} · ${
       albatross.thrusters.filter(({ state }) => state !== 'DESTROYED').length}/4 Düsen`],
     ...(mission.plan ? [['Sammelpunkt', mission.plan.extraction.balloon.label] as [string, string]] : []),
   ];

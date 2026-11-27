@@ -28,6 +28,8 @@ LOOPS = [
     ("carrier", "carrier-rumble", 3, 74, 42, 1600, -25, 2.3, 2),
     ("lander", "kenney-engine", .05, 4.85, 49, 3200, -20, .55, 1),
     ("recovery", "rocket-engine", .1, 5.8, 49, 2300, -20, .63, 1),
+    # Steady roar of "Large Rocket Engine" before its shutdown tail: the Albatross takeoff burn.
+    ("takeoff-burn", 237974, .5, 7.0, 38, 7500, -18, .9, 1),
 ]
 
 # id prefix, source ID, search window, duration incl. pre-roll, high and low pass, integrated LUFS, take count

@@ -30,7 +30,8 @@ export interface AlbatrossSnapshot extends PositionXZ {
   id: string;
   hullHealth: number;
   maxHullHealth: number;
-  lifecycleState: 'OPERATIONAL' | 'DAMAGED' | 'DISABLED' | 'DESTROYED';
+  /** DEPARTED: the Albatross took off without anyone aboard and is gone for the rest of the mission. */
+  lifecycleState: 'OPERATIONAL' | 'DAMAGED' | 'DISABLED' | 'DESTROYED' | 'DEPARTED';
   extractionAvailable: boolean;
   thrusters: { health: number; maxHealth: number; state: ThrusterState; lastHitAt: number }[];
   lastHitAt: number;
@@ -72,9 +73,12 @@ export interface ExtractionSnapshot extends PositionXZ {
   startedAt: number;
   phaseAt: number;
   endsAt: number;
+  /** Balloon: operators on the line. Albatross: operators inside the cabin (live during the countdown, fixed at liftoff). */
   securedIds: string[];
   anchorOperatorId?: string;
   radius: number;
+  /** Albatross: tick of the last call ("Go, go, go!") that extended the countdown because the squad was not complete. */
+  lastCallAt?: number;
 }
 
 export interface MissionSelection {
@@ -262,6 +266,13 @@ interface MissionEventData {
   ExtractionBeaconActivated: { position: PositionXZ };
   ExtractionAvailable: Record<never, never>;
   ExtractionStarted: { method: ExtractionMethod; arrivalAt: number };
+  /**
+   * An Albatross start ended without anyone extracted: `grounded` = every thruster (or the hull) destroyed before liftoff,
+   * `departed` = nobody aboard after the last call, the ship left empty and is gone.
+   */
+  ExtractionCancelled: { method: ExtractionMethod; reason: 'grounded' | 'departed' };
+  /** The Albatross countdown ran out with living operators outside the cabin: one extension of `ALBATROSS.lastCallTicks`. */
+  ExtractionLastCall: { method: ExtractionMethod; missing: number; departsAt: number };
   HordeWaveStarted: { waveId: number; budget: number };
   HordeWaveEnded: { waveId: number; spawned: number; reason: HordeWaveEndReason };
   MissionCompleted: { result: MissionResult };
@@ -273,4 +284,4 @@ export type MissionEvent = {
 
 export type MissionDebugAction = 'patrol' | 'alert' | 'breach' | 'nest' | 'destroy-nest' | 'objectives' |
   'carrier' | 'board' | 'deploy' | 'land' | 'damage-thruster' | 'destroy-albatross' |
-  'balloon' | 'fighter' | 'destroy-supply' | 'horde-wave' | `weather:${string}`;
+  'balloon' | 'fighter' | 'takeoff' | 'destroy-supply' | 'horde-wave' | `weather:${string}`;

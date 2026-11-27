@@ -182,6 +182,32 @@ function input(mission: MissionInstance, operator: SimPlayer, yaw: number, forwa
     yaw, pitch, forward, strafe: 0, sprint: forward > 0, fire }));
 }
 
+/** Standing operators fire at the nearest enemy within 24 m (the scripted squad defending a position). */
+function engage(mission: MissionInstance, crew: SimPlayer[]): void {
+  for (const operator of crew) {
+    if (!operator.hp) continue;
+    let enemy = -1, nearest = 24 ** 2;
+    for (let index = 0; index < mission.horde.count; index++) {
+      const slot = mission.horde.active[index];
+      const d2 = (mission.horde.x[slot] - operator.x) ** 2 + (mission.horde.z[slot] - operator.z) ** 2;
+      if (d2 < nearest && mission.horde.hp[slot]) {
+        nearest = d2;
+        enemy = slot;
+      }
+    }
+    if (enemy < 0) {
+      if (operator.input.fire) input(mission, operator, operator.yaw, 0);
+      continue;
+    }
+    const x = mission.horde.x[enemy], z = mission.horde.z[enemy];
+    const aim = Math.atan2(x - operator.x, operator.z - z) - Math.asin(Math.min(.95, CAMERA_SHOULDER / Math.sqrt(nearest)));
+    const target = groundHeight(mission.definition.world, x, z) + ENEMY_TYPES[mission.horde.type[enemy]].hitHeight;
+    const pitch = Math.atan2(target - operator.y - LOOK_HEIGHT - CAMERA_LIFT, Math.sqrt(nearest) + CAMERA_BACK);
+    input(mission, operator, wrapAngle(aim - operator.recoil.yaw), 0,
+      Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - operator.recoil.pitch)), true);
+  }
+}
+
 function walk(mission: MissionInstance, crew: SimPlayer[], target: PositionXZ, radius: number, nav?: GroundNavigation) {
   const steering = { ...target };
   let metres = 0;
@@ -285,7 +311,13 @@ for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficu
         travel(definition, 3);
         assert.ok(mission.interact(lead.id));
         for (const operator of crew.slice(1)) assert.equal(mission.interact(operator.id), false);
-        if (definition.defenseSeconds) advance(mission, definition.defenseSeconds * NET.tickHz);
+        // The squad holds the relay and fires back (the generated layout follows the balance hash, so a passive squad
+        // survives some layouts only by luck).
+        for (let i = 0; i < (definition.defenseSeconds ?? 0) * NET.tickHz; i++) {
+          engage(mission, crew);
+          mission.step();
+        }
+        for (const operator of crew) if (operator.hp) input(mission, operator, operator.yaw, 0);
       } else {
         const target = definition.target!;
         travel({ x: target.x - .86, z: target.z + 13 }, .05);
@@ -328,30 +360,12 @@ for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficu
       assert.equal(mission.action(lead.id, 'albatross'), false);
     }
     assert.ok(mission.action(lead.id, method));
-    for (const operator of crew.slice(1)) assert.ok(mission.action(operator.id, 'secure'));
+    // Balloon: the others clip onto the line. Albatross: everyone in the cabin flies along without an action.
+    if (method === 'balloon') for (const operator of crew.slice(1)) assert.ok(mission.action(operator.id, 'secure'));
     const maxTicks = (method === 'albatross' ? ALBATROSS.launchTicks : BALLOON.countdownTicks + BALLOON.approachTicks) + extractionLiftTicks(method) + 1;
+    // The squad holds the pickup and fires at the nearest enemy; since 8.3C the Albatross start alarms the swarm too.
     for (let i = 0; i < maxTicks && (mission.state as string) !== 'MISSION_RESULTS'; i++) {
-      if (method === 'balloon' && mission.snapshot().extraction?.phase !== 'LIFT') {
-        for (const operator of crew) {
-          if (!operator.hp) continue;
-          let enemy = -1, nearest = 24 ** 2;
-          for (let index = 0; index < mission.horde.count; index++) {
-            const slot = mission.horde.active[index];
-            const d2 = (mission.horde.x[slot] - operator.x) ** 2 + (mission.horde.z[slot] - operator.z) ** 2;
-            if (d2 < nearest && mission.horde.hp[slot]) {
-              nearest = d2;
-              enemy = slot;
-            }
-          }
-          if (enemy < 0) continue;
-          const x = mission.horde.x[enemy], z = mission.horde.z[enemy];
-          const aim = Math.atan2(x - operator.x, operator.z - z) - Math.asin(Math.min(.95, CAMERA_SHOULDER / Math.sqrt(nearest)));
-          const target = groundHeight(mission.definition.world, x, z) + ENEMY_TYPES[mission.horde.type[enemy]].hitHeight;
-          const pitch = Math.atan2(target - operator.y - LOOK_HEIGHT - CAMERA_LIFT, Math.sqrt(nearest) + CAMERA_BACK);
-          input(mission, operator, wrapAngle(aim - operator.recoil.yaw), 0,
-            Math.max(-MAX_PITCH, Math.min(MAX_PITCH, pitch - operator.recoil.pitch)), true);
-        }
-      }
+      if (mission.snapshot().extraction?.phase !== 'LIFT') engage(mission, crew);
       mission.step();
     }
     const snapshot = mission.snapshot();

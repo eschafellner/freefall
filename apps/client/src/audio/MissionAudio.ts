@@ -18,6 +18,8 @@ const CARRIER_ALARM_SOUND = false;
 /** Drop sequence effects (clamps, rumble, re-entry roar, retro burn, lander engine loop, touchdown slam). Off: only the score plays. */
 const DEPLOYMENT_SOUND = false;
 const AIR_RANGE = [ALBATROSS.halfWidth * 3, 152] as const;
+/** Where the shutdown tail of "Large Rocket Engine" begins (the roar decays over the last ~3 s of the sample). */
+const SHUTDOWN_OFFSET = 7.6;
 
 export class MissionAudio {
   private readonly engine: AudioEngine;
@@ -31,6 +33,8 @@ export class MissionAudio {
   private nextNest = 0;
   /** Bremsschub der Landung (`landing-burn`), läuft einmal durch BRAKING und wird beim Aufsetzen abgeschaltet. */
   private burn?: SampleVoice;
+  /** The takeoff burn ran on the previous frame (engines lit for the start). */
+  private takeoffBurn = false;
   private nextAlert = 0;
 
   constructor(engine: AudioEngine) {
@@ -41,7 +45,18 @@ export class MissionAudio {
     this.music = new MusicPlayer(engine);
   }
 
-  warm(): void { this.engine.preload(['radio', 'confirm', 'lander', 'landing-burn', 'recovery', 'hull-impact']); }
+  warm(): void { this.engine.preload(['radio', 'confirm', 'lander', 'landing-burn', 'takeoff-burn', 'recovery', 'hull-impact', 'voice/callout-go']); }
+
+  /** Radio callout of the pilot ("Go, go, go!"); falls back to the radio chirp when the voice file is missing. */
+  private callout(id: string): void {
+    if (!this.engine.running) return;
+    if (!this.engine.assets.get(id)) {
+      if (!this.engine.assets.failed(id)) this.engine.preload([id]);
+      this.alert('radio', true);
+      return;
+    }
+    if (this.engine.play(id, { bus: 'ui', level: .95, priority: PRIORITY.alert, owner: 'mission-callout' })) this.engine.duck(1.6);
+  }
 
   alert(id: 'radio' | 'confirm', urgent = false): void {
     const now = performance.now();
@@ -71,10 +86,18 @@ export class MissionAudio {
     if (DEPLOYMENT_SOUND) this.flight.update(state);
     if (!previous) return;
     if (state.result && state.result.id !== previous.result?.id) this.alert(state.result.extractionSucceeded ? 'confirm' : 'radio', true);
+    else if (state.extraction?.method === 'albatross' && state.extraction.lastCallAt !== undefined &&
+        previous.extraction?.lastCallAt === undefined && state.extraction.phase === 'COUNTDOWN') this.callout('voice/callout-go');
     else if (state.extraction && (state.extraction.method !== previous.extraction?.method ||
         state.extraction.phase !== previous.extraction?.phase)) {
       this.alert(state.extraction.phase === 'LIFT' ? 'confirm' : 'radio', true);
-    } else if (state.state === 'EXTRACTION_AVAILABLE' && state.state !== previous.state) this.alert('confirm', true);
+    } else if (state.state === 'EXTRACTION_AVAILABLE' && state.state !== previous.state) {
+      // Back from a running extraction means the start was called off.
+      this.alert(previous.state === 'EXTRACTION_IN_PROGRESS' ? 'radio' : 'confirm', true);
+    } else if (state.extraction?.method === 'albatross' && state.albatross && previous.albatross &&
+        state.albatross.thrusters.some(({ state: engine }, i) => engine === 'DESTROYED' && previous.albatross!.thrusters[i]?.state !== 'DESTROYED')) {
+      this.alert('radio', true);
+    }
     else if (state.objectives.some(({ id, state }) => state === 'defending' &&
         previous.objectives.some((objective) => objective.id === id && objective.state !== 'defending'))) this.alert('radio');
   }
@@ -113,11 +136,30 @@ export class MissionAudio {
     this.music.update(musicCue(state, tick, this.music.current), state.instanceId);
     const flying = state.state === 'DEPLOYMENT' && state.phase !== 'DOCKED';
     const lifting = state.extraction?.method === 'albatross' && state.extraction.phase === 'LIFT';
+    // The engines ignite ten seconds before liftoff and keep running through a last call.
+    const spooling = state.extraction?.method === 'albatross' && state.extraction.phase === 'COUNTDOWN' &&
+      (state.extraction.lastCallAt !== undefined || tick >= state.extraction.endsAt - ALBATROSS.spoolTicks);
     // An Bord des Carriers (Hangar, Boarding, Freier Fall) laufen keine Triebwerke; der Albatross fällt antriebslos.
     const docked = isCarrierScene(state.state, state.phase);
     // Gelandet läuft kein Leerlauf; hörbar sind nur Bremsschub (landing-burn) und Abflug bei der Albatross-Extraktion.
-    const ship = !state.result && !docked && ((flying && DEPLOYMENT_SOUND) || lifting) ? transport.ship : undefined;
-    this.layers.set('ship', ship ? 'lander' : undefined, 'environment', .85, 1.2, ship, AIR_RANGE);
+    // Takeoff: the rocket roar ("Large Rocket Engine", looped steady part) ignites ten seconds before liftoff, swells to
+    // full thrust at liftoff and scales with the thrusters that still fire.
+    const takeoff = !state.result && !docked && (lifting || spooling) ? transport.ship : undefined;
+    const ship = takeoff ?? (!state.result && !docked && flying && DEPLOYMENT_SOUND ? transport.ship : undefined);
+    if (takeoff) {
+      const extraction = state.extraction!;
+      const ignition = lifting || extraction.lastCallAt !== undefined ? 1
+        : Math.min(1, Math.max(0, (tick - (extraction.endsAt - ALBATROSS.spoolTicks)) / ALBATROSS.spoolTicks));
+      const intact = state.albatross ? state.albatross.thrusters.filter(({ state: engine }) => engine !== 'DESTROYED').length / 4 : 1;
+      const lit = this.layers.asset('ship') === 'takeoff-burn';
+      this.layers.set('ship', 'takeoff-burn', 'environment', .95 * (.45 + .55 * ignition) * (.55 + .45 * intact), lit ? .3 : 2.4,
+        takeoff, AIR_RANGE);
+    } else {
+      this.layers.set('ship', ship ? 'lander' : undefined, 'environment', .85, 1.2, ship, AIR_RANGE);
+    }
+    // A start called off while the engines ran (last thruster destroyed): the engines run down. A ship that left flies away.
+    if (this.takeoffBurn && !takeoff && !state.result && transport.ship && state.albatross?.lifecycleState !== 'DEPARTED') this.shutdown(transport.ship);
+    this.takeoffBurn = !!takeoff;
     this.updateBurn(tick, state, transport.ship);
     const recovery = state.result ? undefined : transport.recovery;
     this.layers.set('recovery', recovery ? 'recovery' : undefined, 'environment',
@@ -136,11 +178,14 @@ export class MissionAudio {
       tick - candidate.lastSpawnAt < NET.tickHz * 2 ? .61 : .37, 46, .60);
   }
 
-  /** Raketentriebwerke erst beim Bremsschub: Zündung mit BRAKING, Abschalten beim Aufsetzen. Spätere Beitritte steigen versetzt ein. */
+  /** Raketentriebwerke erst beim Bremsschub: Zündung mit BRAKING, beim Aufsetzen laufen sie aus. Spätere Beitritte steigen versetzt ein. */
   private updateBurn(tick: number, state: MissionSnapshot, ship?: AudioPosition): void {
     const burning = !state.result && state.state === 'DEPLOYMENT' && state.phase === 'BRAKING' && !!ship;
     if (!burning) {
-      if (this.burn?.active) this.burn.fadeOut(state.phase === 'TOUCHDOWN' ? .45 : .25);
+      if (this.burn?.active) {
+        this.burn.fadeOut(state.phase === 'TOUCHDOWN' ? .35 : .25);
+        if (state.phase === 'TOUCHDOWN' && ship) this.shutdown(ship);
+      }
       this.burn = undefined;
       return;
     }
@@ -151,6 +196,12 @@ export class MissionAudio {
     const offset = Math.max(0, (tick - state.phaseAt) / NET.tickHz);
     this.burn = this.engine.play('landing-burn', { bus: 'environment', level: .95, fade: offset > .2 ? .3 : .02, offset,
       position: ship, range: AIR_RANGE, owner: 'landing-burn', priority: PRIORITY.combat, hrtf: true });
+  }
+
+  /** The decaying tail of the rocket sample: engines running down after touchdown or an aborted start. */
+  private shutdown(ship: AudioPosition): void {
+    this.engine.play('landing-burn', { bus: 'environment', level: .95, fade: .3, offset: SHUTDOWN_OFFSET,
+      position: ship, range: AIR_RANGE, owner: 'engine-shutdown', priority: PRIORITY.combat, hrtf: true });
   }
 
   private hull(source: PositionXZ, listener: AudioPosition, world: WorldDefinition, level: number, pitch: number): void {
@@ -174,6 +225,7 @@ export class MissionAudio {
     this.layers.clear();
     this.burn?.stop();
     this.burn = undefined;
+    this.takeoffBurn = false;
     this.takes.clear();
     this.previous = this.pendingAlert = undefined;
     this.nextNest = this.nextAlert = 0;

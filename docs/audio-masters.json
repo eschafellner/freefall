@@ -220,6 +220,26 @@
     }
   },
   {
+    "id": "takeoff-burn",
+    "source": 237974,
+    "start": 0.5,
+    "sourceSeconds": 7.0,
+    "seconds": 6.1,
+    "channels": 1,
+    "hpfHz": 38,
+    "lpfHz": 7500,
+    "crossfade": 0.9,
+    "gainDb": -9.16,
+    "targetLufs": -18,
+    "lufs": -18.0,
+    "peakDbtp": -4.06,
+    "lra": 1.0,
+    "sha256": {
+      "ogg": "ea7b6f32d5c9926acb2274a5a334897d1b018184cdef45fd79c8b77b5859e2bc",
+      "mp3": "31cc839ea2ec66306b77e6d568ba4d3251b511a91610584f9cc2d181e2016ea0"
+    }
+  },
+  {
     "id": "snow-1",
     "source": 773736,
     "start": 9.305,

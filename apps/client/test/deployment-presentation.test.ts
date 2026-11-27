@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { BALLOON, BOARDING_TICKS, DEPLOYMENT_PHASES, LANDING_STAGE_TICKS, NET, RESULT_TICKS } from '@freefall/shared';
+import { ALBATROSS, BALLOON, BOARDING_TICKS, DEPLOYMENT_PHASES, LANDING_STAGE_TICKS, NET, RESULT_TICKS } from '@freefall/shared';
 import type { MissionSnapshot } from '@freefall/shared';
-import { MUSIC_TRACKS, musicCue } from '../src/audio/Music.ts';
+import { MUSIC_TRACKS, musicCue, swellAt } from '../src/audio/Music.ts';
 import { DROP, dropPose } from '../src/rendering/mission/DropChoreography.ts';
 
 const here = import.meta.url;
@@ -48,10 +48,26 @@ test('balloon extraction plays Last Stand from activation until the result', () 
   assert.deepEqual(musicCue(state('COUNTDOWN'), 2000), { track: 'balloon', offset: 0 });
   assert.equal(musicCue(state('APPROACH'), 2030)!.offset, (BALLOON.countdownTicks + 30) / NET.tickHz);
   assert.equal(musicCue(state('LIFT'), 2000)!.offset, (BALLOON.countdownTicks + BALLOON.approachTicks) / NET.tickHz);
-  assert.equal(musicCue(snapshot({ state: 'EXTRACTION_IN_PROGRESS', extraction: { ...extraction('LIFT'), method: 'albatross' } as MissionSnapshot['extraction'] }), 2000), undefined,
-    'Albatross extraction keeps the regular mix');
   assert.equal(musicCue({ ...state('LIFT'), result: { primaryObjectivesCompleted: true }, resultUntil: 2100 + RESULT_TICKS } as MissionSnapshot, 2100)?.track,
     'victory', 'the result score takes over');
+});
+
+test('Albatross takeoff plays Last Stand as one tension curve from the start request to liftoff', () => {
+  const takeoff = (phase: 'COUNTDOWN' | 'LIFT', phaseAt: number) => snapshot({ state: 'EXTRACTION_IN_PROGRESS', phase: 'DEPLOYED',
+    extraction: { method: 'albatross', phase, startedAt: 2000, phaseAt } as MissionSnapshot['extraction'] });
+  assert.deepEqual(musicCue(takeoff('COUNTDOWN', 2000), 2000), { track: 'albatross', offset: 0 });
+  assert.equal(musicCue(takeoff('COUNTDOWN', 2000), 2000 + 45 * NET.tickHz)!.offset, 45, 'late joiners enter the curve where it is');
+  const liftAt = 2000 + ALBATROSS.launchTicks;
+  assert.equal(musicCue(takeoff('LIFT', liftAt), liftAt + 15)!.offset, (ALBATROSS.launchTicks + 15) / NET.tickHz, 'no jump at liftoff');
+  assert.equal(MUSIC_TRACKS.albatross.file, MUSIC_TRACKS.balloon.file);
+  // Muffled and quieter at the request, rising steadily, fully open exactly at liftoff.
+  const spec = MUSIC_TRACKS.albatross;
+  const curve = [0, 15, 30, 45, 60].map((second) => swellAt(spec, second));
+  for (let i = 1; i < curve.length; i++) assert.ok(curve[i].level > curve[i - 1].level && curve[i].cutoff > curve[i - 1].cutoff);
+  assert.ok(curve[0].level < spec.level * .5 && curve[0].cutoff <= 1000);
+  assert.equal(spec.swell.seconds, ALBATROSS.launchTicks / NET.tickHz);
+  assert.deepEqual(swellAt(spec, 61), { level: spec.level, cutoff: 20_000 });
+  assert.ok(MUSIC_TRACKS.victory.takeover < spec.fadeOut, 'the result score cuts in after the departure');
 });
 
 test('result score: victory for completed primary objectives (extracted or not), defeat otherwise, faded on the Carrier', () => {

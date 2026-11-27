@@ -171,7 +171,7 @@ test('a mission reconnect restores an airborne dive, which lands without a secon
   assert.equal(playerSnapshot(mission, player.id).players[0].posture?.current, 'SUPINE');
 });
 
-test('Alpha gates Bravo and an Albatross departure rewards only secured living passengers', () => {
+test('Alpha gates Bravo and an Albatross departure rewards only living passengers aboard', () => {
   const { mission, player, players } = deployed('easy', BODENBRUCH, 2);
   assert.equal(mission.action(player.id, 'balloon'), false);
   assert.equal(visit(mission, player, bravo), false);
@@ -183,13 +183,14 @@ test('Alpha gates Bravo and an Albatross departure rewards only secured living p
   assert.equal(mission.state, 'EXTRACTION_AVAILABLE');
   const ship = mission.snapshot().albatross!;
   assert.equal(mission.action(player.id, 'albatross'), false);
+  // The wing stays outside the cabin: the last call extends the countdown once, then the ship leaves without them.
   Object.assign(player, { x: ship.x, z: ship.z + 1 });
-  Object.assign(players[1], { x: ship.x, z: ship.z + 1 });
+  Object.assign(players[1], { x: ship.x, z: ship.z + 20 });
   player.protectedUntil = players[1].protectedUntil = Infinity;
   advance(mission, 6);
   assert.ok(mission.interact(player.id));
   assert.equal(mission.action(player.id, 'balloon'), false);
-  advance(mission, ALBATROSS.launchTicks + ALBATROSS.liftTicks);
+  advance(mission, ALBATROSS.launchTicks + ALBATROSS.lastCallTicks + ALBATROSS.liftTicks);
   const { result } = mission.snapshot();
   assert.ok(result?.primaryObjectivesCompleted && result.extractionSucceeded);
   assert.deepEqual(result.extractedOperatorIds, [player.id]);
@@ -233,8 +234,9 @@ test('nearby Schaben damage an individual Albatross nozzle through the shared me
   const noPatrols = { ...BODENBRUCH, world: { ...BODENBRUCH.world, initialNests: [], patrolRegions: [] } };
   const { mission } = deployed('easy', noPatrols);
   const ship = mission.snapshot().albatross!;
+  // The pod is solid: the Schabe stands outboard of it and strikes its outer face.
   const [location] = ALBATROSS.thrusters;
-  const enemy = mission.horde.spawn(ship.x + location.x - .55, ship.z + location.z, SCHABE_TYPE);
+  const enemy = mission.horde.spawn(ship.x + location.x - ALBATROSS.pod.half - .6, ship.z + location.z, SCHABE_TYPE);
   mission.horde.yaw[enemy] = Math.PI / 2;
   advance(mission, 2);
   assert.equal(mission.snapshot().albatross!.thrusters[0].state, 'INTACT');
@@ -270,6 +272,11 @@ test('independent engine and hull damage disable ship extraction but preserve ba
   assert.equal(ship.lifecycleState, 'DAMAGED');
   assert.deepEqual(ship.thrusters.map(({ state }) => state), ['DESTROYED', 'INTACT', 'INTACT', 'INTACT']);
   assert.ok(mission.action(player.id, 'albatross'));
+  // Since 8.3C the ship only stays on the ground once all four thrusters are gone.
+  for (let i = 0; i < 4; i++) assert.ok(mission.debug(player.id, 'damage-thruster'));
+  mission.step();
+  assert.equal(mission.snapshot().albatross?.lifecycleState, 'DAMAGED');
+  assert.equal(mission.state, 'EXTRACTION_IN_PROGRESS');
   for (let i = 0; i < 2; i++) assert.ok(mission.debug(player.id, 'damage-thruster'));
   assert.equal(mission.snapshot().albatross?.lifecycleState, 'DISABLED');
   mission.step();
@@ -335,7 +342,9 @@ test('Convicts fire, take fatal melee damage, never respawn and have declining e
     shots += mission.shots.filter(({ shooter }) => shooter === first.id).length;
   }
   assert.ok(shots > 0);
-  for (let i = 0; i < 35; i++) mission.horde.spawn(first.x - .2 + i * .013, first.z + .9, SCHABE_TYPE);
+  // 40 Schaben: with the solid thruster pods the other convicts reach their posts on slightly different paths and
+  // thin out a swarm of 35 just enough to save the first one with a few hit points.
+  for (let i = 0; i < 40; i++) mission.horde.spawn(first.x - .2 + i * .013, first.z + .9, SCHABE_TYPE);
   advance(mission, 3 * NET.tickHz + mission.enemyCombat.timing.windupTicks);
   assert.equal(mission.snapshot().convicts[0].state, 'DEAD');
   advance(mission, 300);
@@ -603,7 +612,8 @@ for (const [count, method] of [[1, 'albatross'], [2, 'balloon'], [4, 'albatross'
     for (const operator of crew) assert.ok(go(operator, assembly, 1.5, true),
       JSON.stringify({ operator: operator.id, x: operator.x, z: operator.z, hp: operator.hp, assembly }));
     assert.ok(mission.action(player.id, method));
-    for (const operator of crew.slice(1)) assert.ok(mission.action(operator.id, 'secure'));
+    // Balloon: the others clip onto the line. Albatross: the cabin detects everyone aboard by itself.
+    for (const operator of crew.slice(1)) assert.equal(mission.action(operator.id, 'secure'), method === 'balloon');
     const pickup = method === 'albatross' ? ALBATROSS.launchTicks : BALLOON.countdownTicks + BALLOON.approachTicks;
     advance(mission, pickup + extractionLiftTicks(method) + 1);
     const result = mission.snapshot().result;
@@ -688,7 +698,11 @@ test('an empty launch is cancelled and a missed balloon pickup returns for the s
   assert.ok(mission.action(player.id, 'albatross'));
   player.z += 20;
   advance(mission, ALBATROSS.launchTicks);
+  assert.equal(mission.snapshot().extraction?.lastCallAt, mission.tick, 'last call for the operator outside');
+  // Nobody aboard: the Albatross leaves empty, the balloon remains.
+  advance(mission, ALBATROSS.lastCallTicks + ALBATROSS.liftTicks);
   assert.equal(mission.state, 'EXTRACTION_AVAILABLE');
+  assert.equal(mission.snapshot().albatross?.lifecycleState, 'DEPARTED');
   assert.equal(mission.snapshot().result, undefined);
   assert.ok(mission.action(player.id, 'balloon'));
   mission.disconnect(player.id);
@@ -705,32 +719,48 @@ test('an empty launch is cancelled and a missed balloon pickup returns for the s
   assert.deepEqual(mission.snapshot().result?.extractedOperatorIds, [player.id]);
 });
 
-for (const method of ['albatross', 'balloon'] as const) {
-  test(`${method} checks stance when securing and again at pickup`, () => {
-    const { mission, player, players: [, wing] } = deployed('easy', BODENBRUCH, 2);
-    unlock(mission, player);
-    const ship = mission.snapshot().albatross!;
-    const site = method === 'albatross' ? { x: ship.x, z: ship.z + 1 } : { x: -145, z: 178 };
-    for (const member of [player, wing]) Object.assign(member, site, { protectedUntil: Infinity });
-    for (const posture of ['DIVING', 'PRONE', 'SUPINE', 'GETTING_UP', 'SLIDING'] as const) {
-      player.posture = { ...newPosture(), current: posture };
-      assert.equal(mission.action(player.id, method), false);
-      assert.deepEqual(mission.drainFeedback(), [{ id: player.id, code: 'extraction-posture' }]);
-      assert.equal(mission.snapshot().extraction, undefined);
-    }
-    player.posture = { ...newPosture(), current: 'CROUCHING' };
-    assert.ok(mission.action(player.id, method));
-    wing.posture = { ...newPosture(), current: 'SUPINE' };
-    assert.equal(mission.action(wing.id, 'secure'), false);
-    assert.deepEqual(mission.snapshot().extraction?.securedIds, [player.id]);
-    wing.posture = newPosture();
-    assert.ok(mission.action(wing.id, 'secure'));
-    player.posture = { ...newPosture(), current: 'PRONE' };
-    const pickup = method === 'albatross' ? ALBATROSS.launchTicks : BALLOON.countdownTicks + BALLOON.approachTicks;
-    advance(mission, pickup);
-    assert.equal(mission.snapshot().extraction?.phase, 'LIFT');
-    assert.deepEqual(mission.snapshot().extraction?.securedIds, [wing.id]);
-    advance(mission, extractionLiftTicks(method));
-    assert.deepEqual(mission.snapshot().result?.extractedOperatorIds, [wing.id]);
-  });
-}
+test('balloon checks stance when securing and again at pickup', () => {
+  const { mission, player, players: [, wing] } = deployed('easy', BODENBRUCH, 2);
+  unlock(mission, player);
+  for (const member of [player, wing]) Object.assign(member, { x: -145, z: 178 }, { protectedUntil: Infinity });
+  for (const posture of ['DIVING', 'PRONE', 'SUPINE', 'GETTING_UP', 'SLIDING'] as const) {
+    player.posture = { ...newPosture(), current: posture };
+    assert.equal(mission.action(player.id, 'balloon'), false);
+    assert.deepEqual(mission.drainFeedback(), [{ id: player.id, code: 'extraction-posture' }]);
+    assert.equal(mission.snapshot().extraction, undefined);
+  }
+  player.posture = { ...newPosture(), current: 'CROUCHING' };
+  assert.ok(mission.action(player.id, 'balloon'));
+  wing.posture = { ...newPosture(), current: 'SUPINE' };
+  assert.equal(mission.action(wing.id, 'secure'), false);
+  assert.deepEqual(mission.snapshot().extraction?.securedIds, [player.id]);
+  wing.posture = newPosture();
+  assert.ok(mission.action(wing.id, 'secure'));
+  player.posture = { ...newPosture(), current: 'PRONE' };
+  advance(mission, BALLOON.countdownTicks + BALLOON.approachTicks);
+  assert.equal(mission.snapshot().extraction?.phase, 'LIFT');
+  assert.deepEqual(mission.snapshot().extraction?.securedIds, [wing.id]);
+  advance(mission, extractionLiftTicks('balloon'));
+  assert.deepEqual(mission.snapshot().result?.extractedOperatorIds, [wing.id]);
+});
+
+test('the Albatross request checks stance; aboard, every stance flies along', () => {
+  const { mission, player, players: [, wing] } = deployed('easy', BODENBRUCH, 2);
+  unlock(mission, player);
+  const ship = mission.snapshot().albatross!;
+  for (const member of [player, wing]) Object.assign(member, { x: ship.x, z: ship.z + 1 }, { protectedUntil: Infinity });
+  for (const posture of ['DIVING', 'PRONE', 'SUPINE', 'GETTING_UP', 'SLIDING'] as const) {
+    player.posture = { ...newPosture(), current: posture };
+    assert.equal(mission.action(player.id, 'albatross'), false);
+    assert.deepEqual(mission.drainFeedback(), [{ id: player.id, code: 'extraction-posture' }]);
+  }
+  player.posture = { ...newPosture(), current: 'CROUCHING' };
+  assert.ok(mission.action(player.id, 'albatross'));
+  player.posture = { ...newPosture(), current: 'PRONE' };
+  wing.posture = { ...newPosture(), current: 'SUPINE' };
+  advance(mission, ALBATROSS.launchTicks);
+  assert.equal(mission.snapshot().extraction?.phase, 'LIFT');
+  assert.deepEqual(mission.snapshot().extraction?.securedIds, [player.id, wing.id]);
+  advance(mission, ALBATROSS.liftTicks);
+  assert.deepEqual(mission.snapshot().result?.extractedOperatorIds, [player.id, wing.id]);
+});

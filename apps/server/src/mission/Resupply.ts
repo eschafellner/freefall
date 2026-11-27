@@ -35,9 +35,10 @@ export class ResupplySystem implements ResupplyHooks {
         state: 'READY', lastUsedAt: 0, lastHitAt: 0,
         target: {
           x: ship.position.x + definition.x, z: ship.position.z + definition.z,
-          get hp() { return ship.hullHealth ? container.health : 0; },
+          // Gone with the ship once the Albatross has left empty.
+          get hp() { return ship.hullHealth && !ship.departed ? container.health : 0; },
           damage: (amount, tick) => {
-            if (!container.health || !ship.hullHealth || !(amount > 0)) return;
+            if (!container.health || !ship.hullHealth || ship.departed || !(amount > 0)) return;
             container.health = Math.max(0, container.health - amount);
             container.lastHitAt = tick;
           },
@@ -54,6 +55,7 @@ export class ResupplySystem implements ResupplyHooks {
   private offline(): boolean {
     const allowed = this.config.availableWhen;
     switch (this.ship.state) {
+      case 'DEPARTED': return true;
       case 'DESTROYED': return !allowed.vehicleDestroyed;
       case 'DISABLED': return !allowed.vehicleDisabled;
       case 'DAMAGED': return !allowed.vehicleDamaged;

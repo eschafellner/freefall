@@ -2,7 +2,7 @@
 
 Bestandsaufnahme der Gameplay-Werte nach Milestone 7.2A, fortgeschrieben für 7.2B (geänderte Werte sind markiert, Details in [COMBAT_BALANCE_7_2B](COMBAT_BALANCE_7_2B.md)). Alle Pfade beziehen sich auf `packages/shared/src/balance/data/`. Die Spalte „Vorher“ nennt die Stelle, an der der Wert bis 7.1 fest codiert war. Alle Werte wurden 1:1 übernommen. [Architektur](BALANCE_ARCHITECTURE.md) · [Workflow](BALANCE_WORKFLOW.md)
 
-Aktuelle Version: Release `8.3B`, Schema 7 (8.3B: Rüstungskurve mit Tempo, Ausdauer, Hechtsprung, Rutschen und Aufstehen, `movement.json › stamina`, KR-12 Koloss; 8.3A: Rüstungen mit `weightClass`, `armorRating`, `visual`, Kurve `armorEffects`, Rucksack-`visual`, siehe [Rüstungssystem](RUESTUNGSSYSTEM.md); 8.2C: Munitionswerte, siehe [AMMUNITION_SYSTEM](AMMUNITION_SYSTEM.md); 8.2B: Zuführung `break`, Kategorien `double-barrel` und `submachine-gun`, Tonprofile `double`, `smg`, `smg-heavy`; 8.1B: `loot.json`, `weapons[].magazineVariants`). Den Hash zeigt `npm run balance:check`. Kaliber, Munition und Panzerklassen: [AMMUNITION_SYSTEM](AMMUNITION_SYSTEM.md). VX-13 Cerberus, Zuführung (`feed`) und frei wählbares Loadout: [LOADOUT_SYSTEM](LOADOUT_SYSTEM.md). MP-99 und Viktor 55: [SUBMACHINE_GUNS](SUBMACHINE_GUNS.md). Kaibal 50 und Kipplauf: [KAIBAL_50](KAIBAL_50.md). Die Tabelle unten beschreibt das Standard-Loadout.
+Aktuelle Version: Release `8.3C`, Schema 7 (8.3C: der Albatross bleibt flugfähig, bis alle vier Düsen zerstört sind, `vehicles › disabledThrusters` 4, siehe [Albatross 02](ALBATROSS_02.md#startsequenz-2026-11-27); 8.3B: Rüstungskurve mit Tempo, Ausdauer, Hechtsprung, Rutschen und Aufstehen, `movement.json › stamina`, KR-12 Koloss; 8.3A: Rüstungen mit `weightClass`, `armorRating`, `visual`, Kurve `armorEffects`, Rucksack-`visual`, siehe [Rüstungssystem](RUESTUNGSSYSTEM.md); 8.2C: Munitionswerte, siehe [AMMUNITION_SYSTEM](AMMUNITION_SYSTEM.md); 8.2B: Zuführung `break`, Kategorien `double-barrel` und `submachine-gun`, Tonprofile `double`, `smg`, `smg-heavy`; 8.1B: `loot.json`, `weapons[].magazineVariants`). Den Hash zeigt `npm run balance:check`. Kaliber, Munition und Panzerklassen: [AMMUNITION_SYSTEM](AMMUNITION_SYSTEM.md). VX-13 Cerberus, Zuführung (`feed`) und frei wählbares Loadout: [LOADOUT_SYSTEM](LOADOUT_SYSTEM.md). MP-99 und Viktor 55: [SUBMACHINE_GUNS](SUBMACHINE_GUNS.md). Kaibal 50 und Kipplauf: [KAIBAL_50](KAIBAL_50.md). Die Tabelle unten beschreibt das Standard-Loadout.
 
 ## Waffen (`weapons.json`)
 
@@ -114,7 +114,7 @@ Bis 8.1A fest codiert als `POI_LOOT` in `world/PointsOfInterest.ts`. Werte 1:1 �
 | Wert | Albatross-02 (`vehicle.albatross_02`) | Vorher |
 | --- | ---: | --- |
 | `hullHealth` / `thrusterHealth` | 1.700 / 330 | `definitions/deployment.ts` (`ALBATROSS`) |
-| `disabledThrusters` | 2 | `ALBATROSS` |
+| `disabledThrusters` | **4** (bis 8.3B: 2) | `ALBATROSS` |
 
 Die Geometrie des Albatross (Abmessungen, Thruster-Positionen, Startdauer) bleibt in `deployment.ts`.
 

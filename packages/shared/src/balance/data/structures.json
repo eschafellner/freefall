@@ -30,7 +30,7 @@
       "displayName": "Albatross-02",
       "hullHealth": 1700,
       "thrusterHealth": 330,
-      "disabledThrusters": 2,
+      "disabledThrusters": 4,
       "supplyContainers": [
         {
           "id": "supply.port",

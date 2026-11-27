@@ -271,6 +271,8 @@ export class Game {
   private lastImpactCount = 0;
   private audioUpdateTotal = 0;
   private surface = missionGround(BODENBRUCH.world);
+  /** Mission surface without the Albatross, used once it has left empty. */
+  private openSurface = missionGround(BODENBRUCH.world, false);
   private scenePlanId?: string;
   private incompatibleWorld = false;
   private telemetry = false;
@@ -404,6 +406,7 @@ export class Game {
                   objectives: plan.objectives.map(({ definition }) => definition) }
               : BODENBRUCH;
             this.surface = missionGround(definition.world);
+            this.openSurface = missionGround(definition.world, false);
             this.view.setMission(definition, generated && plan
               ? [...generated.relays, ...generated.balloonSites, plan.extraction.albatross, plan.extraction.balloon,
                 ...(generated.world.pointsOfInterest ?? [])]
@@ -432,7 +435,8 @@ export class Game {
           this.missionPresentation.snapshot(packet, performance.now());
           if (this.status.ready || rebasing) this.missionAudio.snapshot(packet);
           const carrier = isCarrierScene(packet.state, packet.phase);
-          this.prediction.world = carrier ? CARRIER_WORLD : this.surface;
+          // The departed Albatross leaves open ground behind, exactly as on the server.
+          this.prediction.world = carrier ? CARRIER_WORLD : packet.albatross?.lifecycleState === 'DEPARTED' ? this.openSurface : this.surface;
           const extraction = packet.extraction;
           const secured = !!extraction?.securedIds.includes(this.status.ownId);
           this.prediction.frozen = packet.state === 'DEPLOYMENT' || !!packet.result || (secured && extraction?.phase === 'LIFT');
@@ -553,6 +557,7 @@ export class Game {
         this.scenePlanId = undefined;
         this.incompatibleWorld = false;
         this.surface = missionGround(BODENBRUCH.world);
+        this.openSurface = missionGround(BODENBRUCH.world, false);
         this.view.setMission(BODENBRUCH);
       }
       this.emit();
@@ -980,10 +985,9 @@ export class Game {
     if (mission.state === 'EXTRACTION_AVAILABLE' && mission.albatross?.extractionAvailable && inAlbatross(position, mission.albatross))
       return canSecure ? 'Albatross-Start anfordern' : 'Für die Extraktion aufrichten';
     const extraction = mission.extraction;
-    if (mission.state === 'EXTRACTION_IN_PROGRESS' && extraction?.phase !== 'LIFT' && extraction &&
-      !extraction.securedIds.includes(this.status.ownId) &&
-      (extraction.method === 'albatross' ? inAlbatross(position, extraction) : distanceSquared(position, extraction) <= extraction.radius ** 2))
-      return !canSecure ? 'Für die Extraktion aufrichten' : extraction.method === 'balloon' ? 'Am Rettungsseil sichern' : 'Für Abflug sichern';
+    if (mission.state === 'EXTRACTION_IN_PROGRESS' && extraction?.phase !== 'LIFT' && extraction?.method === 'balloon' &&
+      !extraction.securedIds.includes(this.status.ownId) && distanceSquared(position, extraction) <= extraction.radius ** 2)
+      return !canSecure ? 'Für die Extraktion aufrichten' : 'Am Rettungsseil sichern';
     if (mission.state !== 'ACTIVE_MISSION' || (mission.plan && !isOperatorGrounded(position, this.prediction.world))) return '';
     for (const objective of missionObjectives(mission)) {
       if (objective.kind !== 'activate' || distanceSquared(objective, position) > objective.radius ** 2) continue;
