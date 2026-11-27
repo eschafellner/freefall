@@ -38,6 +38,7 @@ function CarrierAlerts({ mission, status }: { mission: MissionSnapshot; status: 
     items.push({ tone: 'extract', label: 'Boarding', value: `Albatross 02 · ${ready}/${mission.operators.length} bereit${
       mission.boardingUntil > 0 ? ` · Start in ${seconds(mission.boardingUntil, status)} s` : ''}` });
     items.push({ tone: 'info', label: 'Luftschleuse', value: `An Bord mit ${bindings.label('INTERACT')} bereit melden` });
+    if (status.host) items.push({ tone: 'info', label: 'Missionskonsole', value: 'Boarding abbrechen' });
   } else if (title) {
     items.push({ tone: 'info', label: 'Auftrag', value: `${title} · ${PLANET_REGISTRY.get(mission.selection?.planetId ?? '')?.displayName ?? ''}` });
     items.push({ tone: 'info', label: 'Missionskonsole', value: status.host ? 'Boarding freigeben' : 'Warte auf Boarding-Freigabe' });

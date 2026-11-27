@@ -811,31 +811,36 @@ export class Game {
     if (!this.status.missionRoom) return;
     const mission = this.status.mission;
     if (!mission) return;
-    if (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION') {
+    // Carrier-Deck bis zum Abflug: Missionskonsole und Stationen (Ausrüstung, Rüstkammer, Arsenal, Forschung) bleiben
+    // auch während des Boardings erreichbar. Im Albatross meldet INTERACT dann Bereitschaft (Server).
+    if (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION' || mission.state === 'BOARDING') {
       if (distanceSquared(this.prediction.position, CARRIER_CONSOLE) <= CARRIER_CONSOLE.radius ** 2) {
         this.status.atConsole = true;
         this.status.station = 'console';
         this.missionAudio.alert('confirm');
         if (this.input.locked) document.exitPointerLock();
         this.emit();
-      } else {
-        const room = CARRIER_ROOMS.find((entry) => distanceSquared(this.prediction.position, entry) < 5 ** 2);
-        const station = room && ROOM_STATIONS[room.label];
-        if (station) {
-          this.status.atLocker = station.id === 'locker';
-          this.status.atArmory = station.id === 'armory';
-          this.status.atArsenal = station.id === 'arsenal';
-          this.status.atResearch = station.id === 'research';
-          this.status.station = station.id;
-          this.missionAudio.alert('confirm');
-          if (this.input.locked) document.exitPointerLock();
-          this.emit();
-        } else if (room) {
-          this.notices.offer('System noch nicht verfügbar', 'information', performance.now(), 2200);
-          this.emit();
-        }
+        return;
       }
-      return;
+      const room = CARRIER_ROOMS.find((entry) => distanceSquared(this.prediction.position, entry) < 5 ** 2);
+      const station = room && ROOM_STATIONS[room.label];
+      if (station) {
+        this.status.atLocker = station.id === 'locker';
+        this.status.atArmory = station.id === 'armory';
+        this.status.atArsenal = station.id === 'arsenal';
+        this.status.atResearch = station.id === 'research';
+        this.status.station = station.id;
+        this.missionAudio.alert('confirm');
+        if (this.input.locked) document.exitPointerLock();
+        this.emit();
+        return;
+      }
+      if (room) {
+        this.notices.offer('System noch nicht verfügbar', 'information', performance.now(), 2200);
+        this.emit();
+        return;
+      }
+      if (mission.state !== 'BOARDING') return;
     }
     this.match?.interact();
   }
@@ -958,10 +963,11 @@ export class Game {
     const mission = this.status.mission;
     if (!mission || this.hp <= 0) return '';
     const position = this.prediction.position;
-    if (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION') {
+    if (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION' || mission.state === 'BOARDING') {
       if (distanceSquared(position, CARRIER_CONSOLE) <= CARRIER_CONSOLE.radius ** 2) return 'Missionskonsole öffnen';
       const room = CARRIER_ROOMS.find((entry) => distanceSquared(position, entry) < 5 ** 2);
-      return room ? ROOM_STATIONS[room.label]?.prompt ?? 'Station prüfen' : '';
+      if (room) return ROOM_STATIONS[room.label]?.prompt ?? 'Station prüfen';
+      if (mission.state !== 'BOARDING') return '';
     }
     if (mission.state === 'BOARDING' && inAlbatross(position, CARRIER_SHIP)) {
       return mission.operators.some(({ id, ready }) => id === this.status.ownId && ready)
@@ -1106,9 +1112,9 @@ export class Game {
       this.audio.peakVoices = this.audio.activeVoices;
       const own = this.status.players.find((player) => player.id === this.status.ownId);
       this.status.serverTick = missionTick;
-      this.status.atConsole = Boolean(mission && (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION') &&
+      this.status.atConsole = Boolean(mission && (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION' || mission.state === 'BOARDING') &&
         distanceSquared(this.prediction.position, CARRIER_CONSOLE) <= CARRIER_CONSOLE.radius ** 2);
-      const onDeck = Boolean(mission && (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION'));
+      const onDeck = Boolean(mission && (mission.state === 'CARRIER_HUB' || mission.state === 'MISSION_SELECTION' || mission.state === 'BOARDING'));
       const near = (label: string) => onDeck && distanceSquared(this.prediction.position, CARRIER_ROOMS.find((room) => room.label === label)!) < 5 ** 2;
       this.status.atLocker = near('AUSRÜSTUNG');
       this.status.atArmory = near('RÜSTUNG');

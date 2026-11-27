@@ -49,9 +49,10 @@ export function missionTitle(mission: MissionSnapshot): string | undefined {
 }
 
 /** Carrier-Station "Missionskonsole": links die Auftragswahl (nur Host), rechts das Lagebild des gewählten Auftrags. */
-export function CarrierConsole({ mission, status, select, start, close, fault }: {
+export function CarrierConsole({ mission, status, select, start, cancel, close, fault }: {
   mission: MissionSnapshot; status: GameStatus; select: (value: MissionGenerationSelection) => void; start: () => void;
-  close: () => void; fault?: string;
+  /** Host: Boarding abbrechen, zurück zur Auftragswahl. */
+  cancel: () => void; close: () => void; fault?: string;
 }) {
   const first = PLANET_REGISTRY.values().next().value!;
   const plan = mission.plan;
@@ -76,13 +77,18 @@ export function CarrierConsole({ mission, status, select, start, close, fault }:
   const title = missionTitle(mission);
   const params = missionParams(mission);
   const ready = mission.operators.filter(({ ready }) => ready).length;
+  const boarding = mission.state === 'BOARDING';
 
   return <Terminal kicker="Skyfall Carrier · Missionskonsole" title="Einsatzplanung" className="console-terminal"
     state={status.host ? 'Einsatzleitung' : 'Truppansicht'} onClose={close} closeKey={bindings.label('INTERACT')} fault={fault}
-    actions={status.host && chosen
-      ? <button className="primary" type="button" onClick={start}>Boarding freigeben<span aria-hidden="true">↗</span></button>
-      : <p className="terminal-note">{status.host ? 'Wähle einen Auftrag, um das Boarding freizugeben.' : 'Die Einsatzleitung wählt den Auftrag und gibt das Boarding frei.'}</p>}>
-    {status.host && <div className="terminal-column">
+    actions={boarding
+      ? status.host
+        ? <button className="secondary" type="button" onClick={cancel}>Boarding abbrechen</button>
+        : <p className="terminal-note">Boarding läuft · Die Einsatzleitung kann es an dieser Konsole abbrechen.</p>
+      : status.host && chosen
+        ? <button className="primary" type="button" onClick={start}>Boarding freigeben<span aria-hidden="true">↗</span></button>
+        : <p className="terminal-note">{status.host ? 'Wähle einen Auftrag, um das Boarding freizugeben.' : 'Die Einsatzleitung wählt den Auftrag und gibt das Boarding frei.'}</p>}>
+    {status.host && !boarding && <div className="terminal-column">
       <h3>Auftrag wählen</h3>
       <div className="terminal-fields">
         <label>Planet

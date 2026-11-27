@@ -147,7 +147,10 @@ export class MissionInstance extends Battlefield {
   /** Effective balance of the current run. Immutable for the whole mission, even if the registry is replaced. */
   get balance(): MissionBalance { return this.missionBalance ?? this.lobbyBalance; }
   protected override get groundNavigation() { return this.director.patrols.navigation; }
-  protected get loadoutChangeAllowed(): boolean { return this.state === 'CARRIER_HUB' || this.state === 'MISSION_SELECTION'; }
+  /** Auf dem Carrier bis zum Abflug, also auch während des Boardings (Stationen am Deck bleiben erreichbar). */
+  protected get loadoutChangeAllowed(): boolean {
+    return this.state === 'CARRIER_HUB' || this.state === 'MISSION_SELECTION' || this.state === 'BOARDING';
+  }
 
   get acceptsNewOperators(): boolean {
     return this.state === 'CARRIER_HUB' || this.state === 'MISSION_SELECTION' || this.state === 'BOARDING';

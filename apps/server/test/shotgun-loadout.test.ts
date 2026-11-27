@@ -183,3 +183,19 @@ test('loadout selections are validated and applied with a full resupply, mission
   const snapshot = playerSnapshot(mission, 'host').players.find(({ id }) => id === 'host');
   assert.deepEqual(snapshot?.weapons, { primary: 'vx-13', secondary: 'p-01' });
 });
+
+test('the loadout stays changeable while boarding and locks with the departure', () => {
+  const mission = new MissionInstance(3, BODENBRUCH);
+  const player = mission.addPlayer('host');
+  Object.assign(player, { x: 0, z: 3 });
+  assert.ok(mission.select('host', { planetId: 'dev-ault', missionId: BODENBRUCH.id, difficultyId: 'normal' }));
+  assert.ok(mission.start('host'));
+  assert.equal(mission.state, 'BOARDING');
+  player.ammo = 1;
+  assert.equal(mission.setLoadout('host', CERBERUS), undefined);
+  assert.equal(player.loadout.weapons.primary.id, 'vx-13');
+  assert.equal(player.ammo, 10);
+  assert.ok(mission.debug('host', 'deploy'));
+  assert.equal(mission.state, 'DEPLOYMENT');
+  assert.equal(mission.setLoadout('host', CERBERUS), 'Ausrüstung kann nur auf dem Carrier gewechselt werden');
+});

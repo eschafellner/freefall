@@ -607,8 +607,11 @@ export function App() {
         </button>
       </div>}
     </section>}
+    {/* „Boarding freigeben“ kehrt sofort ins Spiel zurück (der Klick ist die Nutzergeste für die Mauserfassung);
+      abgebrochen wird das Boarding wieder an der Missionskonsole. */}
     {menu && station === 'console' && mission && <CarrierConsole mission={mission} status={status} close={relock} fault={fault}
-      select={(selection) => game.current?.select(selection)} start={() => game.current?.startMission()}/>}
+      select={(selection) => game.current?.select(selection)}
+      start={() => { game.current?.startMission(); relock(); }} cancel={() => game.current?.cancelBoarding()}/>}
     {menu && station === 'locker' && <LoadoutPanel status={status} apply={(selection) => game.current?.setLoadout(selection)} close={relock} fault={fault}/>}
     {menu && station === 'armory' && <ArmoryPanel status={status} apply={(selection) => game.current?.setLoadout(selection)} close={relock} fault={fault}
       account={stationAccount}/>}
@@ -638,8 +641,6 @@ export function App() {
           <div><span>RAUMCODE</span><strong>{status.roomId}</strong></div>
           <button className="text-button" type="button" onClick={() => void copyLink()}>{copied ? 'Kopiert' : 'Einladungslink kopieren'}</button>
         </div>
-        {mission?.state === 'BOARDING' && status.host && <button className="secondary" type="button"
-          onClick={() => game.current?.cancelBoarding()}>Boarding abbrechen · zurück zur Missionskonsole</button>}
         {!status.missionRoom && <div className="horde-control">
           <label>Hordengröße</label><span>{status.host ? 'Host-Steuerung' : 'Host stellt ein'}</span>
           <div className="sizes" aria-label="Zahl der simulierten Gegner">
