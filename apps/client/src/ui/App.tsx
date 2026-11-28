@@ -19,7 +19,7 @@ import { ResearchPanel } from './ResearchPanel.tsx';
 import { Terminal } from './Terminal.tsx';
 import type { GameMode, JoinMode } from '../networking/Match.ts';
 import type { AccountProfile, AccountSession } from '@freefall/shared';
-import { AccountError, forgetSession, logout, restoreSession } from '../account/AccountClient.ts';
+import { AccountError, accountProfile, forgetSession, logout, restoreSession } from '../account/AccountClient.ts';
 import { LoginPanel, TitleScreen } from './TitleScreen.tsx';
 import { LevelMeter, ServiceRecord } from './ServiceRecord.tsx';
 import { ResourceBar, ResourceGain } from './Resources.tsx';
@@ -313,6 +313,19 @@ export function App() {
   /** Account for the shop stations (Arsenal, Rüstkammer); purchases update the profile shown everywhere. */
   const stationAccount = session && { token: session.token, profile: session.account,
     onAccount: (account: AccountProfile) => setSession((current) => current && { ...current, account }) };
+  // Ein Einsatz ändert Erfahrung, Level und Ressourcen auf dem Server. Das Profil wird deshalb beim Ergebnis, beim
+  // Öffnen einer Station und beim Verlassen des Raums neu geladen; sonst zeigen Arsenal und Rüstkammer bis zum
+  // Neuladen der Seite das alte Level (neu freigeschaltete Waffen blieben gesperrt).
+  const sessionToken = session?.token;
+  const stationOpen = Boolean(station), resultShown = Boolean(result);
+  useEffect(() => {
+    if (!sessionToken) return;
+    let cancelled = false;
+    accountProfile(sessionToken).then((account) => {
+      if (!cancelled && account) setSession((current) => current?.token === sessionToken ? { ...current, account } : current);
+    }, () => { /* Anzeige behält das zuletzt bekannte Profil */ });
+    return () => { cancelled = true; };
+  }, [sessionToken, stationOpen, resultShown, active]);
   const relock = () => { setFault(''); enterFullscreenIfWanted(); game.current?.lock(); };
   const relockRef = useRef(relock);
   relockRef.current = relock;

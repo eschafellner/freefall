@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as T from 'three';
+import { ShipKit } from '../src/rendering/mission/carrier/ShipKit.ts';
+
+test('baking a model keeps instanced panels (Albatross 01 hull in the hangar)', () => {
+  const hull = new T.MeshStandardMaterial({ color: 0x575d52 });
+  const trim = new T.MeshStandardMaterial({ color: 0x2a302c });
+  const model = new T.Group();
+  model.position.set(10, 0, -4);
+  const panels = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), hull, 3);
+  for (let i = 0; i < 3; i++) panels.setMatrixAt(i, new T.Matrix4().makeTranslation(i * 2, 1, 0));
+  const tinted = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), trim, 1);
+  tinted.setColorAt(0, new T.Color(0.5, 0.5, 0.5));
+  const hidden = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), trim, 5);
+  hidden.visible = false;
+  model.add(panels, tinted, hidden, new T.Mesh(new T.BoxGeometry(1, 1, 1), trim));
+  const kit = new ShipKit();
+  kit.bake(model);
+  const parent = new T.Group();
+  const meshes = kit.finish(parent);
+  const hullMesh = meshes.find((mesh) => mesh.material === hull);
+  assert.ok(hullMesh, 'hull panels are baked');
+  const box = new T.BoxGeometry(1, 1, 1).toNonIndexed().getAttribute('position').count;
+  assert.equal(hullMesh.geometry.getAttribute('position').count, 3 * box);
+  const bounds = hullMesh.geometry.boundingBox!;
+  assert.ok(Math.abs(bounds.min.x - 9.5) < 1e-6 && Math.abs(bounds.max.x - 14.5) < 1e-6, 'instance and model transforms applied');
+  const trimMesh = meshes.find((mesh) => mesh.material === trim)!;
+  assert.equal(trimMesh.geometry.getAttribute('position').count, 2 * box, 'hidden instanced meshes stay out');
+});

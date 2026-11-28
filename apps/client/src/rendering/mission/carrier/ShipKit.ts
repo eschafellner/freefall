@@ -154,12 +154,25 @@ export class ShipKit {
     list.push(part);
   }
 
-  /** Bakes the visible meshes of a built model (e.g. a parked lander) into the kit, keeping their materials. */
+  /**
+   * Bakes the visible meshes of a built model (e.g. a parked lander) into the kit, keeping their materials. Instanced
+   * meshes (the lander's hull panels come from a PanelBatch) are expanded into one part per instance.
+   */
   bake(object: T.Object3D): void {
     object.updateMatrixWorld(true);
+    const instance = new T.Matrix4(), color = new T.Color();
     object.traverseVisible((child) => {
-      if (!(child instanceof T.Mesh) || child instanceof T.InstancedMesh || Array.isArray(child.material)) return;
-      this.add(child.material, child.geometry, child.matrixWorld, { vary: 0 });
+      if (!(child instanceof T.Mesh) || Array.isArray(child.material)) return;
+      if (!(child instanceof T.InstancedMesh)) {
+        this.add(child.material, child.geometry, child.matrixWorld, { vary: 0 });
+        return;
+      }
+      for (let i = 0; i < child.count; i++) {
+        child.getMatrixAt(i, instance);
+        if (child.instanceColor) child.getColorAt(i, color);
+        this.add(child.material, child.geometry, instance.premultiply(child.matrixWorld),
+          { vary: 0, tint: child.instanceColor ? color : undefined });
+      }
     });
   }
 

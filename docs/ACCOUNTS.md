@@ -134,7 +134,7 @@ Level werden nicht gespeichert, sondern immer aus den Gesamt-EP berechnet. Eine 
 
 ### Anzeige
 
-- **Startbildschirm:** Oben rechts stehen Level und Fortschrittsbalken. **Dienstakte** zeigt Gesamt-EP und die letzten 20 Einsätze mit Auftrag, Planet, Schwierigkeit, Ausgang, Zielen, Abschüssen, Dauer, EP und Mitspielern. Nach dem Verlassen eines Raums lädt der Client das Profil neu.
+- **Startbildschirm:** Oben rechts stehen Level und Fortschrittsbalken. **Dienstakte** zeigt Gesamt-EP und die letzten 20 Einsätze mit Auftrag, Planet, Schwierigkeit, Ausgang, Zielen, Abschüssen, Dauer, EP und Mitspielern. Der Client lädt das Profil (`GET /api/account`) neu, wenn ein Missionsergebnis erscheint oder verschwindet, wenn eine Carrier-Station öffnet und wenn er einen Raum verlässt. Damit zeigen Arsenal, Rüstkammer und Forschung nach einem Levelaufstieg sofort das neue Level und die neuen Ressourcen. Bis 2026-11-28 galt dort das Profil vom Login bis zum Neuladen der Seite, und neu erreichbare Waffen blieben „ab Level …“ gesperrt.
 - **Ergebnisbildschirm:** Unter den EP des Einsatzes erscheinen Gutschrift und neuer Levelstand, bei Aufstieg „Level n erreicht“.
 - **Trupp-Panel:** Das Level jedes Operators kommt aus dem Roster.
 

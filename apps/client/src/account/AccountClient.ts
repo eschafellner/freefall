@@ -61,6 +61,11 @@ export async function restoreSession(): Promise<AccountSession | undefined> {
   }
 }
 
+/** Aktuelles Profil (Level, Erfahrung, Ressourcen), z. B. nach einem Einsatz. */
+export async function accountProfile(token: string): Promise<AccountProfile | undefined> {
+  return (await request<{ account: AccountProfile }>('GET', '/account', undefined, token))?.account;
+}
+
 export async function login(handle: string, password: string): Promise<AccountSession> {
   return keep((await request<AccountSession>('POST', '/auth/login', { handle, password }))!);
 }

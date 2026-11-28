@@ -1,5 +1,7 @@
 // Browser-Prüfung des Arsenals im Carrier: Station öffnen, Rubriken, Waffe kaufen (zweistufig) und ausrüsten,
-// Rüstung kaufen und anlegen, gesperrte Einträge, Titelbildschirm ohne Arsenal.
+// Rüstung kaufen und anlegen, gesperrte Einträge, Titelbildschirm ohne Arsenal. Levelaufstieg ohne Neuladen der Seite:
+// Arsenal schließen, Erfahrung serverseitig erhöhen, wieder öffnen (neues Level und Preis statt "ab Level").
+// Dazu ein Blick auf Albatross 01 (Wartung) im Hangar.
 // PLAYWRIGHT_MODULE=… node --conditions=development scripts/playtest-arsenal.mjs [outputDir]
 // Vorher: npm run build -w @freefall/shared
 import assert from 'node:assert/strict';
@@ -10,7 +12,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { matchMaker } from '@colyseus/core';
 import { build, preview } from 'vite';
-import { BODENBRUCH_ROOM, CARRIER_ROOMS, levelForExperience } from '@freefall/shared';
+import { BODENBRUCH_ROOM, CARRIER_PROPS, CARRIER_ROOMS, levelForExperience } from '@freefall/shared';
 import { startServer } from '../apps/server/src/server.ts';
 import { AccountService } from '../apps/server/src/accounts/AccountService.ts';
 import { AccountStore } from '../apps/server/src/accounts/AccountStore.ts';
@@ -75,6 +77,12 @@ try {
   await until(() => mission.players[0], 'Operator');
   const operator = mission.players[0];
   const room = CARRIER_ROOMS.find(({ label }) => label === 'ARSENAL');
+  const lander = CARRIER_PROPS.find(({ prop }) => prop === 'lander-maintenance');
+  // Blick auf den Wartungslander wie '14-wartung' in playtest-carrier.mjs.
+  Object.assign(operator, { x: lander.x - 5, z: lander.z - 7.5, yaw: 2.55, protectedUntil: Infinity, life: operator.life + 1 });
+  clearMoves(operator);
+  await delay(5000);
+  await shot('00b-albatross01');
   // Tür mit Schild "ARSENAL" von der Messe aus, dann der Raum selbst.
   Object.assign(operator, { x: 5, z: 9, yaw: Math.PI / 2, protectedUntil: Infinity, life: operator.life + 1 });
   clearMoves(operator);
@@ -120,10 +128,25 @@ try {
   await page.getByRole('tab', { name: /Ausstattung/ }).click();
   await delay(300);
   await shot('09-ausstattung');
+  // Levelaufstieg während der Sitzung (wie nach einem Einsatz): Viktor 55 (Level 7) wird kaufbar, ohne Neuladen.
+  await page.getByRole('tab', { name: /Waffen/ }).click();
+  await page.getByRole('option', { name: /Viktor 55/ }).getByText(/ab Level 7/i).waitFor();
+  await page.keyboard.press('KeyE');
+  await page.getByRole('heading', { name: 'Arsenal' }).waitFor({ state: 'detached' });
+  while (levelForExperience(experience) < 7) experience += 50;
+  store.db.prepare('UPDATE accounts SET experience = ? WHERE id = ?').run(experience, id);
+  store.grantResources(id, { credits: 10000 }, 'playtest-levelup');
+  await page.getByText('Arsenal öffnen').waitFor();
+  await page.keyboard.press('KeyE');
+  await page.getByRole('heading', { name: 'Arsenal' }).waitFor();
+  await page.getByText('Level 7', { exact: true }).waitFor();
+  await page.getByRole('option', { name: /Viktor 55/ }).click();
+  await page.getByRole('button', { name: /Freischalten · / }).waitFor();
+  await shot('10-levelaufstieg-viktor');
   report.credits = store.resources(id).credits;
   report.unlocks = store.unlocks(id).map((entry) => entry.id);
   report.loadout = operator.loadout.selection;
-  assert.equal(report.credits, startCredits - 4500 - 4000);
+  assert.equal(report.credits, startCredits - 4500 - 4000 + 10000);
   report.errors = errors.slice(0, 10);
   console.log(JSON.stringify(report, null, 1));
 } catch (error) {
