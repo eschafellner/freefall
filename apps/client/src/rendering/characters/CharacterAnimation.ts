@@ -1,6 +1,7 @@
 import { NET, TEST_RIFLE } from '@freefall/shared';
 import type { EquipmentAction } from '@freefall/shared';
 import * as T from 'three';
+import { gaitCadence, gaitStance } from './Gait.ts';
 import { TacticalAnimation } from './TacticalAnimation.ts';
 import type { TacticalClip, TacticalOverlay } from './TacticalAnimation.ts';
 
@@ -110,9 +111,8 @@ export class CharacterAnimation {
     this.lean = damp(this.lean, clamp(this.accelForward / 34, -1, 1), 8, dt);
     // Gait: a walk with double support below ~2 m/s, a combat run at the 5.8 m/s march speed, a long sprint stride.
     // Stance = fraction of the cycle a foot is planted; the planted foot travels exactly the ground distance.
-    const run = T.MathUtils.smoothstep(this.speed, 1.6, 4.4);
-    this.stance = T.MathUtils.lerp(.6, .3, run) - .07 * T.MathUtils.smoothstep(this.speed, 5.8, 9.2);
-    const cadence = Math.max(.9 + this.speed * .118, this.speed * this.stance / 1.1);
+    this.stance = gaitStance(this.speed);
+    const cadence = gaitCadence(this.speed, this.stance);
     this.stride = this.speed * this.stance / (2 * cadence);
     if (alive && (moving || Math.abs(this.turn) > .08)) {
       const cycles = moving ? cadence : 1.35 * Math.abs(this.turn);

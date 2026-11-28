@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { planetWeather } from '@freefall/shared';
+import { PLAYER, planetWeather } from '@freefall/shared';
 import { AudioEngine } from '../audio/AudioEngine.ts';
-import { AudioLayers, SOUNDSCAPES } from '../audio/Soundscape.ts';
+import { footfall } from '../audio/MovementAudio.ts';
+import { AudioLayers, SOUNDSCAPES, Takes, takeIds } from '../audio/Soundscape.ts';
+import { gaitCadence } from '../rendering/characters/Gait.ts';
 import { PRIORITY } from '../audio/VoiceBudget.ts';
 
 const MATERIALS = ['snow', 'ice', 'sand', 'grass', 'dirt', 'rock', 'forest-floor'];
@@ -67,6 +69,25 @@ export function AudioLab() {
     setMessage(`${stats.context} · ${stats.voices}/${stats.budget} Stimmen · ${stats.dropped} verworfen`);
   }
 
+  /** Twelve contacts with the in-game cadence and per-step variation. */
+  async function steps(sprint: boolean): Promise<void> {
+    const engine = audio();
+    const context = engine.context;
+    if (!context) return;
+    const loaded = await Promise.all(takeIds(surface, 4).map((id) => engine.assets.load(context, id)));
+    if (!loaded.every(Boolean)) { setMessage('Audio konnte nicht geladen werden.'); return; }
+    const takes = new Takes();
+    const interval = 1 / (2 * gaitCadence(sprint ? PLAYER.sprintSpeed : PLAYER.walkSpeed));
+    let at = 0;
+    for (let i = 0; i < 12; i++) {
+      const step = footfall(sprint ? 'sprint' : 'walk', i & 1, .4);
+      window.setTimeout(() => engine.play(takes.pick('lab', surface, 4), { bus: 'environment', level: step.level,
+        pitch: step.pitch, tone: step.tone, owner: 'lab:steps', priority: PRIORITY.world }), at * 1000);
+      at += interval * step.gap;
+    }
+    setMessage(`${(1 / interval).toFixed(1)} Schritte/s`);
+  }
+
   return <main className="panel audio-lab">
     <h1>Audio-Test</h1>
     <fieldset><legend>Soundscape</legend>
@@ -83,6 +104,8 @@ export function AudioLab() {
       <label>Oberfläche <select value={surface} onChange={({ target }) => setSurface(target.value)}>
         {MATERIALS.map((name) => <option key={name}>{name}</option>)}</select></label>
       <button onClick={() => void sample(surface + '-1', 'step')}>Schritt spielen</button>
+      <button onClick={() => void steps(false)}>Gehen spielen</button>
+      <button onClick={() => void steps(true)}>Sprinten spielen</button>
       <label>Position (m) <input type="range" min={-34} max={34} value={side} onChange={({ target }) => setSide(+target.value)}/></label>
       <button onClick={() => void sample(profile.details + '-1', 'spatial')}>3D-Quelle spielen</button>
       <button onClick={() => void sample('schabe-hiss-1', 'attack')}>Windup spielen</button>

@@ -328,6 +328,8 @@ interface SampleOptions {
   fade?: number;
   position?: AudioPosition;
   hrtf?: boolean;
+  /** Lowpass cutoff in Hz for per-event timbre variation (e.g. heel strike versus soft placement). */
+  tone?: number;
   /** Metres from source origin. */
   range?: readonly [reference: number, cutoff: number];
 }
@@ -348,6 +350,7 @@ export class SampleVoice {
   private readonly source: AudioBufferSourceNode;
   private readonly gain: GainNode;
   private readonly panner?: PannerNode;
+  private readonly filter?: BiquadFilterNode;
   private stopped = false;
   private level = -1;
   private readonly context: AudioContext;
@@ -362,7 +365,13 @@ export class SampleVoice {
     this.source.playbackRate.value = options.pitch ?? 1;
     this.gain = context.createGain();
     this.gain.gain.value = options.fade ? 0 : options.level;
-    this.source.connect(this.gain);
+    if (options.tone) {
+      this.filter = context.createBiquadFilter();
+      this.filter.type = 'lowpass';
+      this.filter.frequency.value = Math.min(options.tone, context.sampleRate * .45);
+      this.filter.Q.value = .5;
+      this.source.connect(this.filter).connect(this.gain);
+    } else this.source.connect(this.gain);
     if (options.position) {
       const [refDistance, maxDistance] = options.range ?? [3, 32];
       this.panner = context.createPanner();
@@ -401,6 +410,7 @@ export class SampleVoice {
     this.source.onended = null;
     this.source.stop();
     this.source.disconnect();
+    this.filter?.disconnect();
     this.gain.disconnect();
     this.panner?.disconnect();
   }

@@ -2,12 +2,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
-import { BODENBRUCH, HordeFrame, NET, WORLD_PROFILES, generateWorld, newPosture, planetWeather } from '@freefall/shared';
+import { BODENBRUCH, HordeFrame, NET, PLAYER, WORLD_PROFILES, generateWorld, newPosture, planetWeather } from '@freefall/shared';
 import type { DiveState, PlayerState } from '@freefall/shared';
 import { AudioEngine } from '../src/audio/AudioEngine.ts';
 import { HordeAudio, attackPhase } from '../src/audio/HordeAudio.ts';
 import { AudioEventHistory } from '../src/audio/MissionAudio.ts';
-import { MovementAudio, surfaceAudio } from '../src/audio/MovementAudio.ts';
+import { FOOTSTEP_GAIN, MovementAudio, footfall, surfaceAudio } from '../src/audio/MovementAudio.ts';
+import { gaitCadence } from '../src/rendering/characters/Gait.ts';
 import { AudioLayers, SOUNDSCAPES, Soundscape } from '../src/audio/Soundscape.ts';
 import { PRIORITY, VOICE_LIMIT, VoiceBudget } from '../src/audio/VoiceBudget.ts';
 
@@ -150,19 +151,74 @@ test('surface steps use displacement, vary successive takes and play each confir
   assert.equal(surfaceAudio(world, 0, 0), 'rock');
   for (let tick = 0; tick < 25; tick++) audio.update(player, meters, standing, .04, false, world, tick, true, meters);
   assert.equal(samples.length, 0);
-  for (let tick = 25; tick < 49; tick++) audio.update(player, { ...meters, x: (tick - 25) * .15 }, standing, .04, false, world, tick, true, meters);
+  for (let tick = 25; tick < 70; tick++) audio.update(player, { ...meters, x: (tick - 25) * .15 }, standing, .04, false, world, tick, true, meters);
   assert.ok(samples.length > 2);
   assert.ok(samples.every((sample, index) => sample.startsWith('rock-') && sample !== samples[index - 1]));
   const before = samples.length;
-  const landing = { ...standing, current: 'PRONE' as const, started: 50,
-    landedDive: { id: 4, until: 50, landing: 'PRONE' } as DiveState };
-  for (let tick = 50; tick <= 59; tick++) {
-    audio.update({ ...player, posture: landing }, { ...meters, x: 3.5 }, landing, .04, false, world, tick, true, meters);
+  const landing = { ...standing, current: 'PRONE' as const, started: 80,
+    landedDive: { id: 4, until: 80, landing: 'PRONE' } as DiveState };
+  for (let tick = 80; tick <= 89; tick++) {
+    audio.update({ ...player, posture: landing }, { ...meters, x: 7 }, landing, .04, false, world, tick, true, meters);
   }
   assert.equal(samples.length, before + 1);
   audio.clear();
-  audio.update({ ...player, posture: landing }, { ...meters, x: 3.5 }, landing, .04, false, world, 59, true, meters);
+  audio.update({ ...player, posture: landing }, { ...meters, x: 7 }, landing, .04, false, world, 89, true, meters);
   assert.equal(samples.length, before + 1, 'baseline after reconnect suppresses a retained dive ID');
+});
+
+function walkFootfalls(speed: number, sprint: boolean, seconds = 12, hz = 60) {
+  const played: { at: number; level: number; pitch: number; tone?: number }[] = [];
+  let at = 0;
+  const engine = { play: (_id: string, options: { level: number; pitch: number; tone?: number }) => (played.push({ at, ...options }), {}) } as unknown as AudioEngine;
+  const audio = new MovementAudio(engine);
+  const player = { id: 'operator', slot: 0, x: 0, z: 0, yaw: 0, hp: 100, ack: 0, life: 1, kills: 0, respawnTick: 0 } satisfies PlayerState;
+  const standing = newPosture();
+  for (let frame = 0; frame <= seconds * hz; frame++) {
+    at = frame / hz;
+    audio.update(player, { ...meters, x: speed * at }, standing, 1 / hz, sprint, BODENBRUCH.world, Math.floor(at * NET.tickHz), true, meters);
+  }
+  const steady = played.filter(({ at }) => at > 1);
+  const gaps = steady.slice(1).map(({ at }, i) => at - steady[i].at);
+  const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const spread = (values: number[]) => Math.sqrt(mean(values.map((value) => (value - mean(values)) ** 2))) / mean(values);
+  return { played, steady, gaps, mean, spread };
+}
+
+test('footsteps follow the rendered gait cadence instead of a fixed machine-gun interval', () => {
+  for (const [speed, sprint, level] of [[PLAYER.walkSpeed, false, .55], [PLAYER.sprintSpeed, true, .69]] as const) {
+    const { steady, gaps, mean, spread } = walkFootfalls(speed, sprint);
+    const expected = 1 / (2 * gaitCadence(speed));
+    assert.ok(Math.abs(mean(gaps) / expected - 1) < .06, `${speed} m/s: ${mean(gaps)} s per contact, gait ${expected} s`);
+    assert.ok(1 / mean(gaps) < 4.5, 'no more than about four contacts per second even when sprinting');
+    // Natural timing: varied, but still a steady gait.
+    assert.ok(spread(gaps) > .015 && spread(gaps) < .12, `timing spread ${spread(gaps)}`);
+    // Contacts land on rendered frames (60 Hz here), so the gaps take a few distinct frame multiples.
+    assert.ok(new Set(gaps.map((gap) => Math.round(gap * 60))).size >= 3);
+    const levels = steady.map((step) => step.level), pitches = steady.map((step) => step.pitch);
+    assert.ok(Math.abs(mean(levels) / (level * FOOTSTEP_GAIN) - 1) < .08, `mean level ${mean(levels)}`);
+    assert.ok(spread(levels) > .05 && spread(pitches) > .01);
+    assert.ok(steady.every((step) => step.tone && step.tone > 1000));
+  }
+  assert.equal(FOOTSTEP_GAIN, .7);
+});
+
+test('a footfall varies force, timbre and timing and keeps left and right foot slightly distinct', () => {
+  let seed = 7;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 0x100000000;
+  const left = Array.from({ length: 400 }, () => footfall('walk', 0, 1, random));
+  const right = Array.from({ length: 400 }, () => footfall('walk', 1, 1, random));
+  const mean = (steps: typeof left, key: 'level' | 'pitch' | 'gap') => steps.reduce((sum, step) => sum + step[key], 0) / steps.length;
+  assert.ok(mean(right, 'level') > mean(left, 'level') && mean(right, 'pitch') > mean(left, 'pitch'));
+  for (const step of [...left, ...right]) {
+    assert.ok(step.gap > .85 && step.gap < 1.15);
+    assert.ok(step.tone >= 4800 && step.tone <= 12500);
+    assert.ok(step.level > .55 * FOOTSTEP_GAIN * .6 && step.level < .55 * FOOTSTEP_GAIN * 1.35);
+  }
+  const quiet = [...left, ...right].toSorted((a, b) => a.level - b.level).slice(0, 80);
+  const loud = [...left, ...right].toSorted((a, b) => b.level - a.level).slice(0, 80);
+  assert.ok(quiet.reduce((s, x) => s + x.tone, 0) < loud.reduce((s, x) => s + x.tone, 0), 'soft placements sound duller');
+  const crouch = footfall('crouch', 0, 0, () => .5), walk = footfall('walk', 0, 0, () => .5);
+  assert.ok(crouch.level < walk.level && crouch.tone < walk.tone);
 });
 
 test('authoritative enemy windups prioritize nearby threats under 250, 500 and 1,000 records', () => {
