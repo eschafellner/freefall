@@ -340,6 +340,14 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
   let sunElevation = 1;
   let sunAzimuth = 0;
 
+  function preparePlanetSky(planet: PlanetAtmosphereProfile): void {
+    if (planetSky?.profile === planet) return;
+    const texture = skyTexture(hdr, planet);
+    planetSky?.texture.dispose();
+    planetSky?.coverage.dispose();
+    planetSky = { profile: planet, texture, coverage: skyCoverage(planet) };
+  }
+
   function update(mode: LightingScene, post: boolean, x: number, z: number, atmosphere?: PlanetAtmosphereProfile, weather?: AtmosphereLighting,
     view?: T.Vector3): boolean {
     const planet = mode === 'surface' ? atmosphere : undefined;
@@ -347,12 +355,7 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
     const applied = Boolean(planet && weather);
     const changed = current !== profile || currentMode !== mode || currentPost !== post || weatherActive !== applied;
     if (changed) {
-      if (planet && planetSky?.profile !== planet) {
-        const texture = skyTexture(hdr, planet);
-        planetSky?.texture.dispose();
-        planetSky?.coverage.dispose();
-        planetSky = { profile: planet, texture, coverage: skyCoverage(planet) };
-      }
+      if (planet) preparePlanetSky(planet);
       const sky = planet && planetSky ? planetSky.texture : legacySky;
       background = mode === 'carrier' ? carrierBackground : sky;
       scene.environment = hdr ? sky : null;
@@ -477,6 +480,14 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
     sun,
     update,
     get exposure() { return exposure; },
+    /**
+     * Environment map of the surface scene (`scene.environment` in 'surface' mode). Builds the planet sky ahead of the
+     * landing, so the shader warm-up can compile against it and the descent does not have to generate it.
+     */
+    surfaceEnvironment(atmosphere?: PlanetAtmosphereProfile): T.Texture | null {
+      if (atmosphere) preparePlanetSky(atmosphere);
+      return hdr ? atmosphere && planetSky ? planetSky.texture : legacySky : null;
+    },
     clearPlanet() {
       if (scene.background === planetSky?.texture) scene.background = null;
       if (scene.environment === planetSky?.texture) scene.environment = null;

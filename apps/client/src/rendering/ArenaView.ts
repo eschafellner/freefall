@@ -33,6 +33,7 @@ import { ContactShadows } from './ContactShadows.ts';
 import { GRAPHICS_QUALITY, initialQuality } from './GraphicsQuality.ts';
 import type { GraphicsQuality, QualityName } from './GraphicsQuality.ts';
 import { GpuFrameTimer } from './RenderMetrics.ts';
+import { ShaderWarmup } from './ShaderWarmup.ts';
 import { ThirdPersonCamera, cameraAnchorWeight } from './ThirdPersonCamera.ts';
 import { VisualEffectsManager } from './VisualEffectsManager.ts';
 import { createTerrain } from './terrain.ts';
@@ -79,6 +80,7 @@ export class ArenaView {
   private readonly effects: VisualEffectsManager;
   private readonly assets: AssetLoader;
   private readonly gpuTimer: GpuFrameTimer;
+  private readonly warmup: ShaderWarmup;
   private readonly contact: ContactShadows;
   private readonly observer: ResizeObserver;
   private readonly terrain: ReturnType<typeof createTerrain>;
@@ -104,6 +106,8 @@ export class ArenaView {
   private missionActive = false;
   private markerMode = '';
   private cameraMode = '';
+  /** Mission environment whose shader programs are prepared (see prepareMission). */
+  private prepared?: MissionEnvironment;
   private cameraTotal = 0;
   private reticleTotal = 0;
   private readonly vector = new T.Vector3();
@@ -124,6 +128,7 @@ export class ArenaView {
     this.canvas.setAttribute('aria-label', '3D-Einsatzgebiet Boreal Relay');
     this.renderer = new T.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
     this.gpuTimer = new GpuFrameTimer(this.renderer.getContext() as WebGL2RenderingContext);
+    this.warmup = new ShaderWarmup(this.renderer);
     this.renderer.outputColorSpace = T.SRGBColorSpace;
     this.renderer.toneMapping = TONE_MAPPING;
     this.renderer.shadowMap.type = T.PCFShadowMap;
@@ -151,6 +156,7 @@ export class ArenaView {
 
   setMission(definition?: MissionDefinition, reservations: readonly Circle[] = []): void {
     if (definition && this.mission?.definition !== definition) {
+      this.warmup.clear();
       if (this.mission) this.disposeMissionEnvironment(this.mission.environment);
       this.weather.clear();
       this.light.clearPlanet();
@@ -175,6 +181,7 @@ export class ArenaView {
       }
     }
     if (!definition) {
+      this.warmup.clear();
       this.weather.clear();
       this.light.clearPlanet();
       if (this.mission) {
@@ -203,6 +210,40 @@ export class ArenaView {
     this.markers.root.hidden = true;
     this.resize();
     this.refreshShadows();
+  }
+
+  /**
+   * Queues the shader programs of the drop and of the planet while the crew is still on the carrier; `draw` compiles
+   * them a few at a time. Without this, three.js compiles them on first sight: the landing burn reveals the whole surface
+   * at once and the first mission stuttered for seconds while the driver worked through some forty programs
+   * (docs/SHADER_WARMUP.md).
+   */
+  private prepareMission(): void {
+    const { mission, operation } = this;
+    this.warmup.clear();
+    if (!mission || !operation || !this.missionActive) return;
+    this.prepared = mission.environment;
+    const { carrier, descent } = operation;
+    const buffer = this.post?.composer.renderTarget1 ?? null;
+    const roots = (skip: T.Object3D) => this.scene.children.filter((child) =>
+      !(child instanceof T.Light) && child !== carrier.root && child !== this.arenaRoot && child !== skip);
+    // The drop renders like the deck (bloom composer on medium and high), the surface with the planet sky and the
+    // composer only for FXAA.
+    this.warmup.queue(roots(mission.environment.root), { target: this.quality.fxaa || this.quality.carrierBloom > 0 ? buffer : null });
+    this.warmup.queue(roots(descent.root), { target: this.quality.fxaa ? buffer : null,
+      environment: this.light.surfaceEnvironment(mission.atmosphere), shadows: true });
+  }
+
+  /** One warm-up step. From the drop on the carrier and its lights are out of the picture, so they are hidden meanwhile. */
+  private stepWarmup(carrier: Carrier): void {
+    const visible = carrier.root.visible;
+    carrier.root.visible = false;
+    try {
+      this.warmup.step(this.scene, this.camera);
+    } finally {
+      carrier.root.visible = visible;
+      this.warmup.settleLights(this.scene, this.camera);
+    }
   }
 
   audioTransport() {
@@ -270,6 +311,8 @@ export class ArenaView {
       this.post.bloom.strength = carrierBloom;
     }
     this.resize();
+    // Shadows and the composer change the programs the mission needs: prepare them again.
+    this.prepared = undefined;
   }
 
   private readonly restoreContext = (): void => {
@@ -280,6 +323,9 @@ export class ArenaView {
     this.renderer.info.autoReset = false;
     this.gpuTimer.restore();
     this.refreshShadows();
+    // The programs are gone with the context: prepare them again.
+    this.warmup.clear();
+    this.prepared = undefined;
   };
 
   private readonly refreshShadows = (): void => {
@@ -542,6 +588,9 @@ export class ArenaView {
     this.grenades.draw(combatScene ? p1 : undefined, combatScene ? p2 : undefined, Math.min(1, pAlpha), latest?.tick ?? -1, this.camera, now,
       cameraPreferences.muzzleFlash, cameraPreferences.reducedMotion, wind.x, wind.y);
     this.effects.draw(now, this.camera, cameraPreferences.muzzleFlash, cameraPreferences.reducedMotion, wind.x, wind.y);
+    // Once a mission is planned (not the placeholder world of the empty carrier), prepare its shaders.
+    if (mission && state?.planId !== undefined && this.prepared !== mission.environment) this.prepareMission();
+    if (operation && this.warmup.pending) this.stepWarmup(operation.carrier);
     this.renderer.info.reset();
     this.gpuTimer.begin();
     try {
@@ -713,6 +762,7 @@ export class ArenaView {
     PlayerRigBatches.setTransport(this.scene, undefined);
     this.assets.dispose();
     this.gpuTimer.dispose();
+    this.warmup.dispose();
     const geometries = new Set<T.BufferGeometry>();
     const materials = new Set<T.Material>([...this.terrain.materials, ...(this.mission?.environment.auxiliaryMaterials() ?? [])]);
     const textures = new Set<T.Texture>(this.mission?.environment.generatedTextures());
