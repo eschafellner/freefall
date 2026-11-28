@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { BODENBRUCH, DIFFICULTY_REGISTRY, isCarrierScene, HORDE_SIZES, MAX_PLAYERS, NET, PLAYER_MOTION, planetWeather } from '@freefall/shared';
 import { Game, INITIAL_STATUS } from '../game/Game.ts';
@@ -11,6 +11,7 @@ import type { MissionDebugAction } from '@freefall/shared';
 import { CombatLoadout } from './EquipmentHud.tsx';
 import { TeamPanel } from './FieldHud.tsx';
 import { MissionHud, seconds } from './MissionHud.tsx';
+import { Minimap } from './Minimap.tsx';
 import { CarrierConsole } from './CarrierConsole.tsx';
 import { LoadoutPanel } from './LoadoutPanel.tsx';
 import { ArmoryPanel } from './ArmoryPanel.tsx';
@@ -306,6 +307,8 @@ export function App() {
   // TAB (held) shows mission intel and the team's equipment; ESC releases the pointer and opens the pause menu.
   const [intel, setIntel] = useState(false);
   const showIntel = intel && status.locked && !result;
+  /** Own operator from the prediction, read every frame by the maps. */
+  const localPose = useCallback(() => game.current?.localPose(), []);
   // Unlocked without a result: a Carrier station (opened with INTERACT) or the menu.
   const menu = !status.locked && active && !entering && !result;
   const station = menu && inCarrier && mission ? status.station : undefined;
@@ -537,7 +540,9 @@ export function App() {
     <div className={`vignette ${status.hurt && status.locked && !cinematic && !result ? 'hurt' : ''}`}/>
 
     {telemetry && <Metrics status={status}/>}
-    {status.locked && mission && <MissionHud mission={mission} status={status} intel={showIntel}/>}
+    {status.locked && mission && <MissionHud mission={mission} status={status} intel={showIntel} pose={localPose}/>}
+    {status.locked && mission && !inCarrier && !cinematic && !result && !showIntel && mission.phase === 'DEPLOYED' &&
+      <Minimap mission={mission} status={status} pose={localPose}/>}
     {status.locked && !result && status.notice && <div className="combat-notice" role="status"><div>{status.notice}</div></div>}
     {!active && <TitleScreen brand={<Brand />} sound={{ on: soundOn, live: audioLive, toggle: toggleSound }} onPrivacy={() => setPrivacy((open) => !open)}
       compact={privacy || (!!session && lobbyView !== 'lobby')}

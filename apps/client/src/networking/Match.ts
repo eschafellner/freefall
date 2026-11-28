@@ -2,7 +2,7 @@ import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
 import { ACCOUNT_PROGRESS_MESSAGE, ARENA_ROOM, BALANCE, BALANCE_VERSION_MESSAGE, BODENBRUCH_ROOM, LOADOUT_MESSAGE, ROSTER_MESSAGE, WEATHER_VERSION, WIDE_POSITION_SCALE, compareBalanceVersion, validAtmosphereState } from '@freefall/shared';
 import type { AccountProgress, LoadoutReply, LoadoutSelection, RosterEntry } from '@freefall/shared';
-import type { AtmosphereState, CombatEvent, HordeSize, MissionAction, MissionDebugAction, MissionEvent, MissionGenerationSelection, MissionPlan, MissionSnapshot, PlayerInput, PlayersSnapshot, ServerMetrics, ShotEvent } from '@freefall/shared';
+import type { AtmosphereState, CombatEvent, HordeSize, MissionAction, MissionDebugAction, MissionEvent, MissionGenerationSelection, MissionPingRequest, MissionPlan, MissionSnapshot, PlayerInput, PlayersSnapshot, ServerMetrics, ShotEvent } from '@freefall/shared';
 
 export type JoinMode = 'create' | 'quick' | 'code';
 export type GameMode = 'mission' | 'arena';
@@ -46,6 +46,15 @@ const FEEDBACK: Readonly<Record<string, string>> = {
   'pickup-grenades': 'Granaten aufgenommen',
   'pickup-full': 'Vollständig versorgt',
   'pickup-limit': 'Probenlimit des Trupps erreicht',
+  'carry-picked': 'Aufgenommen · nur Sekundärwaffe, kein Sprint',
+  'carry-dropped': 'Abgelegt',
+  'carry-delivered': 'Abgegeben',
+  'task-interrupted': 'Unterbrochen',
+  'sync-waiting': 'Zweite Konsole jetzt bedienen',
+  'sync-complete': 'Gemeinsam ausgeführt',
+  'uplink-started': 'Uplink gestartet · Zone halten',
+  'overload-cleared': 'Überlast zurückgesetzt',
+  'structure-repaired': 'Repariert',
 };
 
 export function endpoint(): string {
@@ -195,6 +204,7 @@ export class Match {
   startMission(planId?: string): void { this.room.send('mission-start', planId); }
   cancelBoarding(): void { this.room.send('mission-cancel'); }
   interact(): void { this.room.send('mission-interact'); }
+  ping(request: MissionPingRequest): void { this.room.send('mission-ping', request); }
   debug(action: MissionDebugAction): void { this.room.send('mission-debug', action); }
 
   rate(): number {

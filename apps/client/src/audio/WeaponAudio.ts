@@ -1,5 +1,5 @@
 import { COMBAT, allowsPostureAction } from '@freefall/shared';
-import type { AudioEnvironmentId, PlayerState, PlayersSnapshot, WeaponSlot } from '@freefall/shared';
+import type { AudioEnvironmentId, ImpactSurface, PlayerState, PlayersSnapshot, WeaponSlot } from '@freefall/shared';
 import type { AudioEngine } from './AudioEngine.ts';
 import { PRIORITY } from './VoiceBudget.ts';
 import { PLANET_WEAPON_MIX, WEAPON_ASSET_IDS, WEAPON_RECORDINGS, WEAPON_SWITCH_ASSET } from './WeaponAudioCatalog.ts';
@@ -260,15 +260,79 @@ export class WeaponAudio {
     return true;
   }
 
-  explosion(source: SoundSource, listener: Listener, distance: number): void {
+  /**
+   * Fragmentation blast, synthesised in layers: the supersonic crack, a saturated pressure punch with sub tail, the
+   * thick mid body, a long rumble and its terrain echoes. Close by, soil and stones rain down afterwards (depending on
+   * the surface) and a very close blast leaves a faint ringing in the ears. Distance removes the crack and the debris
+   * first and lets the echoes dominate.
+   */
+  explosion(source: SoundSource, listener: Listener, distance: number, surface?: ImpactSurface): void {
     const profile = COMBAT.audio.explosion;
     const priority = distance < 12 ? PRIORITY.combat + 17 : PRIORITY.combat - Math.min(14, distance / 5);
-    const voice = this.voice('blast', source, listener, false, 1.35, profile.gain * .76, priority);
+    const voice = this.voice('blast', source, listener, false, 3.1, profile.gain * .74, priority);
     if (!voice) return;
     const { at, blend } = voice;
-    this.noise(voice, at, .22 + blend * .21, 'lowpass', 5600 - 4200 * blend, .7, .94, .002, 190);
-    this.tone(voice, at, .65, profile.bodyHz * (1.48 + this.rand() * .16), profile.bodyHz * .52, .93, 'sine', true);
-    this.noise(voice, at + .035, .85 + .34 * blend, 'lowpass', 890 - blend * 380, .5, profile.tailGain * .52, .034);
+    const near = 1 - blend;
+    const pitch = .93 + this.rand() * .14;
+    this.noise(voice, at, .028 + .03 * blend, 'highpass', 2200 - 1500 * blend, .6, .12 + .62 * near, .0005);
+    this.noise(voice, at, .2 + blend * .22, 'lowpass', 6800 - 5200 * blend, .7, .86, .0015, 210);
+    this.tone(voice, at, .5, profile.bodyHz * 2.2 * pitch, profile.bodyHz * .6, .9, 'sine', true);
+    this.tone(voice, at + .006, .95, profile.bodyHz * 1.15 * pitch, profile.bodyHz * .42, .5);
+    this.noise(voice, at + .01, .55, 'bandpass', 430 * pitch, .8, .46, .004, 130);
+    this.noise(voice, at + .045, 1.5 + .9 * blend, 'lowpass', 760 - 330 * blend, .55, profile.tailGain * .5, .07, 85);
+    this.noise(voice, at + .3 + .12 * blend, .95 + .45 * blend, 'lowpass', 560, .5, profile.tailGain * (.15 + .22 * blend), .09, 140);
+    this.noise(voice, at + .74 + .22 * blend, 1.05, 'lowpass', 400, .5, profile.tailGain * (.07 + .15 * blend), .13, 110);
+    if (distance < 30) {
+      const soft = surface === 'snow' || surface === 'sand';
+      const hard = surface === 'rock' || surface === 'frozen-rock' || surface === 'concrete' || surface === 'ice' || surface === 'metal';
+      const level = (1 - distance / 30) * (soft ? .14 : .22);
+      for (let i = 0; i < 11; i++) {
+        const when = at + .32 + i * .085 + this.rand() * .16;
+        const frequency = soft ? 520 + this.rand() * 420 : hard ? 2300 + this.rand() * 2600 : 1100 + this.rand() * 1500;
+        this.noise(voice, when, .025 + this.rand() * .045, 'bandpass', frequency, soft ? 1.1 : 2.4, level * (1 - i / 16), .002);
+      }
+      if (surface === 'metal') {
+        for (let i = 0; i < 3; i++) {
+          const ring = 2500 + this.rand() * 1800;
+          this.tone(voice, at + .35 + this.rand() * .7, .24, ring, ring * .985, level * .3, 'triangle');
+        }
+      }
+    }
+    if (distance < 7) {
+      const ears = this.voice('blast-ears', listener, listener, true, 2.4, 1, PRIORITY.world);
+      if (ears) this.tone(ears, ears.at + .05, 2.2, 3850 + this.rand() * 250, 3700, .03 * (1 - distance / 7));
+    }
+  }
+
+  /** A flying canister striking the ground or a wall: a dull thud on soft ground, a click and ring on hard surfaces. */
+  grenadeImpact(source: SoundSource, listener: Listener, strength: number, surface: ImpactSurface): void {
+    if (strength < .8 || Math.hypot(source.x - listener.x, source.z - listener.z) > 32) return;
+    const voice = this.voice('grenade-contact', source, listener, false, .32, Math.min(1, strength / 9) * .6, PRIORITY.world + 2);
+    if (!voice) return;
+    const { at } = voice;
+    const pitch = .94 + this.rand() * .12;
+    switch (surface) {
+      case 'snow': case 'sand':
+        this.noise(voice, at, .07, 'lowpass', 360 * pitch, .7, .5, .003);
+        break;
+      case 'metal':
+        this.noise(voice, at, .02, 'bandpass', 3600 * pitch, 4, .42, .0008);
+        this.tone(voice, at, .24, 2650 * pitch, 2560 * pitch, .13, 'triangle');
+        this.tone(voice, at + .002, .14, 4150 * pitch, 4080 * pitch, .06, 'triangle');
+        break;
+      case 'rock': case 'frozen-rock': case 'concrete': case 'ice':
+        this.noise(voice, at, .022, 'bandpass', 2500 * pitch, 3, .5, .0008);
+        this.noise(voice, at, .05, 'lowpass', 520 * pitch, .7, .3, .002);
+        this.tone(voice, at, .09, 1950 * pitch, 1780 * pitch, .1, 'triangle');
+        break;
+      case 'wood':
+        this.noise(voice, at, .06, 'bandpass', 900 * pitch, 2.5, .55, .001);
+        this.tone(voice, at, .07, 430 * pitch, 380 * pitch, .16);
+        break;
+      default:
+        this.noise(voice, at, .08, 'lowpass', 680 * pitch, .7, .55, .002);
+        this.noise(voice, at, .03, 'bandpass', 1600 * pitch, 2, .18, .001);
+    }
   }
 
   private mechanics(owner: string, source: SoundSource, listener: Listener, own: boolean, steps: [number, number, number, number][]): void {
@@ -311,9 +375,12 @@ export class WeaponAudio {
 
   grenadeRelease(operator: string, source: SoundSource, listener: Listener, own: boolean): void {
     if (!own && Math.hypot(source.x - listener.x, source.z - listener.z) > 30) return;
-    const voice = this.voice(`${operator}-throw`, source, listener, own, .18, .50, PRIORITY.world + 4);
+    const voice = this.voice(`${operator}-throw`, source, listener, own, .3, own ? .62 : .5, PRIORITY.world + 4);
     if (!voice) return;
-    this.noise(voice, voice.at, .06, 'bandpass', 1650, 3.8, .25, .007, 740);
+    // Arm swish, then the spoon flips off the fuse with a short metallic ping.
+    this.noise(voice, voice.at, .12, 'bandpass', 1300, 2.2, .3, .03, 520);
+    this.noise(voice, voice.at + .02, .014, 'bandpass', 4200, 5, .16, .0006);
+    this.tone(voice, voice.at + .02, .1, 3350, 3150, .05, 'triangle');
   }
 
   meleeSwing(operator: string, source: SoundSource, listener: Listener, own: boolean): void {

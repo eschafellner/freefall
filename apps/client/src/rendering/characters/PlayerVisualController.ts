@@ -12,6 +12,7 @@ import { CharacterAnimation } from './CharacterAnimation.ts';
 import { CharacterClipPlayer } from './CharacterClipPlayer.ts';
 import { SkeletonOverlay } from './animation/SkeletonOverlay.ts';
 import { OperatorRig } from './operator/OperatorRig.ts';
+import { throwWeight } from './operator/GrenadeThrow.ts';
 import { CONVICT_LOOK, DEFAULT_LOOK } from './operator/Catalog.ts';
 import type { OperatorLook, OperatorWardrobe } from './operator/Wardrobe.ts';
 import { CLIP_REQUIREMENT } from './animation/ClipLibrary.ts';
@@ -220,9 +221,13 @@ export class PlayerVisualController {
     }
     const handling = Math.sin(Math.PI * progress);
     this.animation.inject = action === 'stim' ? handling : 0;
-    this.animation.throwing = action === 'grenade' ? handling : 0;
-    this.animation.holdingGrenade = action === 'grenade' && !!gear &&
-      gearTick < (gear.actionAt ?? gear.started + Math.ceil(FRAG.releaseSeconds * NET.tickHz));
+    const releaseTick = gear ? gear.actionAt ?? gear.started + Math.ceil(FRAG.releaseSeconds * NET.tickHz) : 0;
+    const throwing = action === 'grenade' && !!gear;
+    this.animation.throwProgress = throwing ? progress : -1;
+    this.animation.throwRelease = throwing
+      ? T.MathUtils.clamp((releaseTick - gear.started) / Math.max(1, gear.until - gear.started), .2, .75) : .44;
+    this.animation.throwing = throwing ? throwWeight(progress, this.animation.throwRelease) : 0;
+    this.animation.holdingGrenade = throwing && gearTick < releaseTick;
     // Melee: short wind-up, thrust peaking on the server impact tick, recovery. Fallback until a clip exists.
     const melee = BASE_LOADOUT.melee;
     const impact = action === 'melee' && gear?.actionAt !== undefined

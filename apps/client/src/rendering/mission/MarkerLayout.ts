@@ -4,7 +4,7 @@
  */
 
 /** Lower values win. Markers of the same priority keep their submission order. */
-export const MARKER_PRIORITY = { objective: 0, extraction: 1, pickup: 2, alarm: 3, nest: 4 } as const;
+export const MARKER_PRIORITY = { objective: 0, extraction: 1, ping: 2, pickup: 3, alarm: 4, nest: 5 } as const;
 
 /** Monospace 11 px, weight 650: advance width per character. */
 export const MARKER_CHAR_WIDTH = 6.6;

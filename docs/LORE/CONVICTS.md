@@ -8,6 +8,6 @@ Die Strafgefangenen dienen als Verstärkung für die Operator. Bei Einsätzen h�
 
 - Welche militärische oder zivile Stelle urteilt und die Einstufung vornimmt.
 - Welchen Rechtsstatus Convicts im Einsatz und bei Überleben haben.
-- Ob Einsätze zu Strafnachlass oder Begnadigung führen können.
+- Ob reguläre Einsätze zu Strafnachlass oder Begnadigung führen können. Entschieden (28.11.2026): Versprengte Convicts, die ein Trupp rettet, erhalten Strafnachlass ([Missionskonzept](../MISSIONSKONZEPT.md)).
 - Wie das Militär mit Überlebenden, Verlusten und der Rettung von Convicts verfahren.
 - Ob individuelle Convicts benannt werden und wie freiwillige und erzwungene Teilnahme im Spiel vermittelt werden.

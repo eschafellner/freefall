@@ -1,4 +1,4 @@
-import { ARENA_HALF, researchModifiers, BALANCE, ENEMY_TYPES, MAX_PLAYERS, MOVEMENT_INPUT, NET, advancePosture, allowsPostureAction,
+import { ARENA_HALF, carryInput, carryMobility, researchModifiers, BALANCE, ENEMY_TYPES, MAX_PLAYERS, MOVEMENT_INPUT, NET, advancePosture, allowsPostureAction,
   applyPostureInput, enemyProtection, enemyTraits, resolveLoadout, resolveSelection } from '@freefall/shared';
 import type {
   BalanceRegistry, CombatEvent, LoadoutSelection, EffectiveGrenade, EffectiveLoadout, EnemyGameplay, EnemyAIMetrics, EnemyAISample, EnemyTraits, GrenadeState, MovementDefinition, MovementBoundary, ShotEvent,
@@ -309,9 +309,11 @@ export class Battlefield {
       player.ack = move.seq;
       if (player.hp > 0 && this.canMove(player) && (move.life === undefined || move.life === player.life)) {
         const from = player.posture.current;
-        applyPostureInput(player, player.posture, move, this.tick, this.movementBalance,
-          this.movementWorld, this.movementBoundary(player), player.loadout.mobility, player.loadout.slide,
-          player.loadout.mobility, player.staminaState);
+        // Wer trägt, ist langsamer und sprintet und hechtet nicht (dieselbe Regel in der Client-Prediction).
+        const mobility = player.carry ? carryMobility(player.loadout.mobility) : player.loadout.mobility;
+        applyPostureInput(player, player.posture, player.carry ? carryInput(move) : move, this.tick, this.movementBalance,
+          this.movementWorld, this.movementBoundary(player), mobility, player.loadout.slide,
+          mobility, player.staminaState);
         const acceptedDive = player.posture.dive?.id === move.seq && player.posture.started === this.tick;
         if (acceptedDive) {
           player.protectedUntil = Math.min(player.protectedUntil, this.tick);

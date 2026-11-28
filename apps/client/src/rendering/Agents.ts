@@ -128,6 +128,15 @@ export class PlayerView {
 
   drawBatches(camera: T.Camera): void { this.batches.draw(camera); }
 
+  /** Weltlage eines Punkts im lokalen Raum des sichtbaren Modells eines Slots (Tragegegenstand am Rücken). */
+  anchor(slot: number, local: T.Vector3, target: T.Vector3): boolean {
+    const root = this.models[slot]?.root;
+    if (!root?.visible) return false;
+    root.updateWorldMatrix(true, false);
+    root.localToWorld(target.copy(local));
+    return true;
+  }
+
   hideLocal(id: string): void {
     const me = this.latest?.players.find((player) => player.id === id);
     if (me) this.models[me.slot].root.visible = false;

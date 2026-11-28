@@ -6,6 +6,8 @@ import { BIND, BODY, FOREARM, OPERATOR_BONES, SHIN, THIGH, UPPER_ARM, boneOf, cr
 import type { OperatorBone, Side } from './OperatorSkeleton.ts';
 import type { Channel, CompiledLook, OperatorLook, OperatorWardrobe } from './Wardrobe.ts';
 import { GRIP_POINT } from './kit/Parts.ts';
+import { grenadeInHand, sampleThrow } from './GrenadeThrow.ts';
+import type { ThrowPose } from './GrenadeThrow.ts';
 import { aimBone, hinge, localOf, solveTwoBone } from './Limb.ts';
 import { Spring, wobble } from './Springs.ts';
 
@@ -120,6 +122,7 @@ export class OperatorRig {
   private readonly toeBend = [0, 0];
   private readonly load = [0, 0];
   private readonly travel = [0, 0];
+  private readonly toss: ThrowPose = { hand: new T.Vector3(), turn: new T.Quaternion(), pole: new T.Vector3(), yaw: 0, pitch: 0, roll: 0, shift: 0 };
 
   constructor(wardrobe: OperatorWardrobe, team: number, weapon: WeaponVisualController, look: OperatorLook) {
     this.wardrobe = wardrobe;
@@ -264,6 +267,9 @@ export class OperatorRig {
     const roll = tactical.roll + topple * .5 * this.deathSide;
     const handling = smooth(reload, 0, .19) * (1 - smooth(reload, .81, 1));
     const strike = state.melee;
+    // Grenade throw: keyed overhand pose with the support hand, blended in by its weight.
+    const toss = state.throwing > 0 && state.throwProgress >= 0 ? state.throwing : 0;
+    if (toss) sampleThrow(state.throwProgress, state.throwRelease, this.toss);
     const upright = (1 - low) * (1 - slide);
     const rest = 1 - smooth(state.speed, .3, 1.5);
     const still = rest * upright * (airborne ? 0 : 1) * (1 - buckle);
@@ -305,7 +311,7 @@ export class OperatorRig {
     let hy = STAND - .012 * heavy * upright - gait * (.032 + .035 * state.sprint) + bob
       + still * (breathe * (.0018 + .006 * fatigue) - Math.abs(shift) * .01);
     let hx = gait * (loadR - loadL) * lerp(.028, .012, run) + still * shift * .026;
-    let hz = .02 * crouch;
+    let hz = .02 * crouch + this.toss.shift * toss;
     hy = lerp(hy - lerp(.29, .4, kneel) * crouch, .31 + .08 * supine + .12 * tuck - .075 * landing, low);
     if (slide > .001) hy -= .15 * slide;
     hx += .18 * lateral;
@@ -343,13 +349,13 @@ export class OperatorRig {
     const sway = this.spring.roll.step(clamp(state.accelStrafe, -30, 30) * .003 * upright, 2.2, .6, dt);
     const bodyPitch = -.04 - .13 * gait * run - .12 * state.sprint - .03 * heavy * gait - .12 * fatigue * still * (1 - aim)
       + gasp * .04 + aim * (pitch * .34 - .03) + kick * .035
-      - .16 * crouch + handling * .11 - strike * .12 + lean + still * breathe * .012 - .1 * buckle;
+      - .16 * crouch + handling * .11 - strike * .12 + lean + still * breathe * .012 - .1 * buckle + this.toss.pitch * toss * upright;
     // Rifle stance: the chest turns the right shoulder back so the support arm reaches the handguard. The weapon is
     // posed without this static twist (see below), so it still points where the operator looks.
-    const shoulders = lerp(-.36, -.3, aim) * (1 - .55 * state.sprint) * upright * (1 - buckle) * (1 - .5 * handling);
+    const shoulders = lerp(-.36, -.3, aim) * (1 - .55 * state.sprint) * upright * (1 - buckle) * (1 - .5 * handling) * (1 - .7 * toss);
     const bodyYaw = shoulders + lerp(-.14, -.03, aim) * (1 - upright) + Math.sin(phase) * gait * .055 * upright - handling * .21
-      + .23 * lateral + strike * .18 + twist;
-    const bodyRoll = Math.cos(phase) * gait * .028 * upright - .15 * lateral + sway;
+      + .23 * lateral + strike * .18 + twist + this.toss.yaw * toss * (1 - low);
+    const bodyRoll = Math.cos(phase) * gait * .028 * upright - .15 * lateral + sway + this.toss.roll * toss * upright;
     this.qUpper.copy(this.qBase).multiply(this.q1.setFromEuler(this.euler.set(bodyPitch, bodyYaw, bodyRoll)));
     // Distribute the rotation between pelvis and chest over the spine: 36 % lumbar, 34 % thoracic, the rest above.
     // Each bone takes its share of what is still missing, so the chest ends exactly on target.
@@ -368,7 +374,7 @@ export class OperatorRig {
     this.torsoWorld.multiplyMatrices(this.root.matrixWorld, this.torsoRig);
     this.torsoWorldInverse.copy(this.torsoWorld).invert();
     this.injector.visible = state.inject > .08;
-    this.frag.visible = state.holdingGrenade;
+    this.frag.visible = state.holdingGrenade && (state.throwProgress < 0 || grenadeInHand(state.throwProgress, state.throwRelease));
     const gun = weapon.root;
     const lower = Math.max(state.lower, topple);
     // Inertia: the weapon lags behind acceleration and turns, bounces on foot strikes, drifts slightly at rest.
@@ -437,9 +443,9 @@ export class OperatorRig {
         this.target.lerp(this.v1.set(-.1, .15, -.24), state.inject);
         this.qHand.slerp(this.q1.setFromEuler(this.euler.set(-.4, -.6, 1.2)), state.inject);
       }
-      if (!i && state.throwing > 0) {
-        this.target.lerp(this.v1.set(-.33, .4, state.holdingGrenade ? .09 : -.4), state.throwing);
-        this.qHand.slerp(this.q1.setFromEuler(this.euler.set(state.holdingGrenade ? 2.4 : 1.2, 0, .3)), state.throwing);
+      if (!i && toss) {
+        this.target.lerp(this.toss.hand, toss);
+        this.qHand.slerp(this.toss.turn, toss);
       }
       // Into rig space; the wrist sits behind the fist centre.
       this.target.applyMatrix4(this.torsoRig);
@@ -463,7 +469,9 @@ export class OperatorRig {
       this.fk(shoulder);
       this.fk(upper);
       // Elbows down and out, a little back; on the back they point at the ground beside the body.
-      this.pole.set(side * .83, -1 + 1.4 * supine, .36).applyQuaternion(this.rq.UpperChest);
+      this.pole.set(side * .83, -1 + 1.4 * supine, .36);
+      if (!i && toss) this.pole.lerp(this.toss.pole, toss);
+      this.pole.applyQuaternion(this.rq.UpperChest);
       solveTwoBone(this.rp[upper], this.target, UPPER_ARM, FOREARM, this.pole, this.joint, this.end);
       this.orient(upper, aimBone(this.q1, this.rp[upper], this.joint, this.pole, 1));
       hinge(this.bones[lowerArm].quaternion, this.rq[upper], this.joint, this.end, 0, 2.7);

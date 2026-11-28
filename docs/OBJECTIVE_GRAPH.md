@@ -8,4 +8,6 @@ Der Plan enthält stabile Ziel-IDs, die konkreten Definitionen, Location-Referen
 - `complete` nach gültiger Aktivierung, vollendeter Verteidigung oder bestätigter Zerstörung des Zielnests.
 - `failed` für offene Hauptziele bei Einsatzabbruch, `cancelled` für offene optionale Ziele am Einsatzende.
 
+Gestufte Ziele (`staged`, seit 8.4A) bleiben `available`, solange ihre Stufen laufen. Stufe und Teilaufgaben stehen in `stage` und `tasks` des Zielzustands. [Zielstufen](ZIELSTUFEN.md)
+
 Wenn ein gebundenes Zielnest vor der Freischaltung zerstört wurde, merkt sich die Laufzeit das Ereignis. Die Anrechnung erfolgt erst nach erfüllten Abhängigkeiten. Mehrfachinteraktionen und wiederholte Nestereignisse verbrauchen keine zusätzlichen Ziele. Fehlendes Pflichtnest beim Deployment führt zu einem terminalen Ergebnis. Ein Teamwipe beendet ebenfalls den Einsatz. Ende, Belohnung und die erste Extraktionsfreigabe werden je Einsatz einmal erzeugt. Eine abgebrochene Albatross-Extraktion darf bei erfüllten Hauptzielen erneut angefordert werden.

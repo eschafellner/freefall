@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Room, ServerError } from '@colyseus/core';
 import type { AuthContext, Client } from '@colyseus/core';
-import { ACCOUNT_PROGRESS_MESSAGE, BALANCE_VERSION_MESSAGE, RESEARCH_STAGES, BODENBRUCH, LOADOUT_MESSAGE, validateLoadoutSelection, MAX_PLAYERS, NET, RECONNECT_SECONDS, ROSTER_MESSAGE, UNLOCKS, WIDE_POSITION_SCALE } from '@freefall/shared';
+import { ACCOUNT_PROGRESS_MESSAGE, BALANCE_VERSION_MESSAGE, RESEARCH_STAGES, BODENBRUCH, STAGE_TESTFIELD, LOADOUT_MESSAGE, validateLoadoutSelection, MAX_PLAYERS, NET, RECONNECT_SECONDS, ROSTER_MESSAGE, UNLOCKS, WIDE_POSITION_SCALE } from '@freefall/shared';
 import type { AccountProfile, AccountProgress, LoadoutReply, LoadoutSelection, AtmosphereState, MissionResult, RosterEntry, ServerMetrics } from '@freefall/shared';
 import type { AccountService } from '../accounts/AccountService.ts';
 import { missionRecord } from '../accounts/MissionSettlement.ts';
@@ -100,6 +100,7 @@ export class FreefallRoom extends Room {
       });
       this.onMessage('mission-action', (client, action: unknown) => simulation.action(client.sessionId, action));
       this.onMessage('mission-interact', (client) => simulation.interact(client.sessionId));
+      this.onMessage('mission-ping', (client, payload: unknown) => simulation.ping(client.sessionId, payload));
       this.onMessage('mission-debug', (client, payload: unknown) => {
         if (this.debug && client.sessionId === this.host) simulation.debug(client.sessionId, payload);
       });
@@ -321,6 +322,14 @@ export class BodenbruchRoom extends FreefallRoom {
 
 export class LocalMissionDebugRoom extends BodenbruchRoom {
   protected get debug(): boolean { return true; }
+
+  /** `FREEFALL_STAGE_TESTFIELD=1` startet das Testgelände der Zielstufen statt Operation Bodenbruch (nur lokal im Debug-Raum). */
+  protected createSimulation(seed: number): MissionInstance {
+    if (process.env.FREEFALL_STAGE_TESTFIELD !== '1') return super.createSimulation(seed);
+    const mission = new MissionInstance(seed, STAGE_TESTFIELD);
+    mission.captureMissionTelemetry = process.env.FREEFALL_MISSION_TELEMETRY === '1';
+    return mission;
+  }
 }
 
 /**

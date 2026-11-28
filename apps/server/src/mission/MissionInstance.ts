@@ -2,11 +2,11 @@ import { randomInt, randomUUID } from 'node:crypto';
 import {
   ALBATROSS, BALANCE, BOARDING_TICKS, allowsPostureAction, CARRIER_CONSOLE, CARRIER_SHIP, CARRIER_SPAWN, CARRIER_WORLD, DEPLOYMENT_PHASES,
   WEATHER_VERSION, WORLD_PROFILES, isTimeOfDay, planetWeather, MISSION_REWARDS, NET, SAMPLE_IDS, missionResourceReward, sampleLimits, spawnPoiLoot, groundHeight, isWorldSeed, PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RESULT_TICKS,
-  canSecureExtraction, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
+  MISSION_PING, MISSION_REGISTRY, canSecureExtraction, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
 } from '@freefall/shared';
 import type {
   BalanceRegistry, DeploymentPhase, EffectiveGrenade, GrenadeState, MissionBalance, MissionDefinition, MissionEvent, MissionResult,
-  MissionFallback, MissionGenerationSelection, MissionSelection, MissionSnapshot, MissionState, PositionXZ, SampleAmounts, SampleId, ShotEvent, WorldDefinition,
+  MissionFallback, MissionGenerationSelection, MissionPing, MissionSelection, MissionSnapshot, MissionState, PositionXZ, SampleAmounts, SampleId, ShotEvent, WorldDefinition,
 } from '@freefall/shared';
 import { Battlefield, seededRandom } from '../simulation/Battlefield.ts';
 import { cancelEquipment, clearMoves, refillPlayer, reloading, respawnPlayer } from '../simulation/Player.ts';
@@ -23,6 +23,8 @@ import { ExtractionSystem } from './ExtractionSystem.ts';
 import { MissionAtmosphere } from './MissionAtmosphere.ts';
 import { MissionTelemetry } from './MissionTelemetry.ts';
 import { ObjectiveManager } from './ObjectiveManager.ts';
+import { MissionStructures } from './MissionStructures.ts';
+import { CarrySystem } from './CarryItems.ts';
 import { isMissionSeed, missionGenerator } from './MissionGenerator.ts';
 import type { GenerationResult } from './MissionGenerator.ts';
 import { landingOperatorPosition } from './MissionLocations.ts';
@@ -32,6 +34,8 @@ const DEFAULT_DIFFICULTY = 'normal';
 const SHIP_RANGE = 36;
 /** A thruster raider keeps raiding until its operator target is this much closer than the nearest intact pod. */
 const RAID_HYSTERESIS = 1.4;
+/** Enemies within this range of an exposed mission structure (running uplink) consider it as a target. */
+const STRUCTURE_RANGE = 30;
 
 const transitions: Readonly<Record<MissionState, readonly MissionState[]>> = {
   CARRIER_HUB: ['MISSION_SELECTION'],
@@ -79,6 +83,9 @@ export class MissionInstance extends Battlefield {
   private readonly ready = new Set<string>();
   private readonly returnVotes = new Set<string>();
   private readonly roster = new Set<string>();
+  /** Squad waypoints, one per operator, and the earliest tick each operator may place the next one. */
+  private readonly pings = new Map<string, MissionPing>();
+  private readonly nextPing = new Map<string, number>();
   /** Beute der Points of Interest und getragene Proben (ab dem Einsatzstart). */
   private pickups?: PickupSystem;
   private pickupRevision = 0;
@@ -96,7 +103,14 @@ export class MissionInstance extends Battlefield {
     return this.albatross?.departed ? missionGround(this.definition.world, false) : this.generatedSurface ?? this.staticSurface;
   }
   private readonly waveRandom: () => number;
+  private readonly objectiveSeed: number;
   private objectives: ObjectiveManager;
+  /** Strukturen und Tragegegenstände gestufter Ziele (8.4A), neu je Auswahl und Einsatz. */
+  private structures!: MissionStructures;
+  private carry = new CarrySystem();
+  private carryRevision = 0;
+  /** Horde id of each vehicle-target caste that raids an exposed structure instead of its operator (0: none). */
+  private readonly structureRaiders = new Uint32Array(this.horde.id.length);
   private pendingEvents: MissionEvent[] = [];
   /** Balance shown in the carrier before a run starts (default difficulty). */
   private readonly lobbyBalance: MissionBalance;
@@ -111,10 +125,11 @@ export class MissionInstance extends Battlefield {
   constructor(seed: number, definition: MissionDefinition, registry: BalanceRegistry = BALANCE) {
     super(seed, definition.world, registry);
     this.waveRandom = seededRandom(~seed);
+    this.objectiveSeed = seed;
     this.baseDefinition = definition;
     this.lobbyBalance = resolveMissionBalance(registry, DEFAULT_DIFFICULTY);
     this.staticSurface = missionGround(definition.world);
-    this.objectives = new ObjectiveManager(definition.objectives, this.emit);
+    this.objectives = this.createObjectives();
     this.director = this.createDirector();
     this.combatTargets = this.director.nests;
     this.destination = (slot, output) => {
@@ -133,6 +148,22 @@ export class MissionInstance extends Battlefield {
       }
       return this.secondaryTargets[slot];
     };
+  }
+
+  /**
+   * Ziele des aktuellen Auftrags mit ihren Strukturen und Tragegegenständen. Der Zufallsstrom der Ziele leitet sich aus
+   * dem Raumseed ab und ist von allen anderen Strömen getrennt, damit Missionen ohne gestufte Ziele unverändert laufen.
+   */
+  private createObjectives(): ObjectiveManager {
+    const objectives = this.definition.objectives;
+    this.structures = new MissionStructures(objectives.flatMap((objective) => objective.kind === 'staged' ? objective.structures ?? [] : []), this.emit);
+    this.carry = new CarrySystem();
+    this.carryRevision = 0;
+    return new ObjectiveManager(objectives, this.emit, {
+      feedback: (id, code) => { this.feedback.push({ id, code }); },
+      random: seededRandom(this.objectiveSeed ^ 0x51a6e),
+      structures: this.structures, carry: this.carry, difficultyLevel: this.difficulty.level,
+    });
   }
 
   private readonly emit = (event: MissionEvent): void => {
@@ -212,6 +243,8 @@ export class MissionInstance extends Battlefield {
     clearMoves(player);
     this.ready.delete(id);
     this.returnVotes.delete(id);
+    if (this.pings.delete(id)) this.flowRevision++;
+    if (player.carry) this.carry.drop(player);
     if (this.extraction.current?.phase !== 'LIFT') this.extraction.release(id);
   }
 
@@ -241,7 +274,10 @@ export class MissionInstance extends Battlefield {
     const planet = PLANET_REGISTRY.get(planetId);
     const generatedWorld = WORLD_PROFILES.has(planetId);
     if (timeOfDay !== undefined && (!generatedWorld || !isTimeOfDay(timeOfDay))) return false;
-    if (!planet || (!generatedWorld && !planet.missions.includes(this.baseDefinition.id)) ||
+    // Eine Basismission auf der Welt einer Planetenmission (Testgelände im Debug-Raum) gilt als Mission dieses Planeten.
+    const onPlanet = planet?.missions.some((entry) => entry === this.baseDefinition.id ||
+      MISSION_REGISTRY.get(entry)?.world.id === this.baseDefinition.world.id);
+    if (!planet || (!generatedWorld && !onPlanet) ||
         (generatedWorld && missionId !== PROCEDURAL_CONTRACT_ID) ||
         (worldSeed !== undefined && (!generatedWorld || !isWorldSeed(worldSeed)))) return false;
     if (missionId !== PROCEDURAL_CONTRACT_ID && missionId !== this.baseDefinition.id) return false;
@@ -272,7 +308,7 @@ export class MissionInstance extends Battlefield {
     this.generatedSurface = generated && missionGround(generated.definition.world);
     this.fallback = fallback;
     this.selection = { planetId, missionId: generated?.plan.id ?? this.baseDefinition.id, difficultyId };
-    this.objectives = new ObjectiveManager(this.definition.objectives, this.emit);
+    this.objectives = this.createObjectives();
     if (this.state === 'CARRIER_HUB') this.transition('MISSION_SELECTION');
     else this.flowRevision++;
     return true;
@@ -410,6 +446,38 @@ export class MissionInstance extends Battlefield {
     return true;
   }
 
+  /**
+   * Places, moves or removes the operator's squad waypoint. Accepted only from a living participant in the field, inside
+   * the world and not faster than `MISSION_PING.cooldown`. Pinging next to the own ping or sending `null` removes it.
+   */
+  ping(id: string, payload: unknown): boolean {
+    const player = this.player(id);
+    if (!player || !this.simulatesCombat || this.phase !== 'DEPLOYED' || !this.roster.has(id) || this.disconnected.has(id)) return false;
+    const own = this.pings.get(id);
+    if (payload === null) {
+      if (!own) return false;
+      this.pings.delete(id);
+      this.flowRevision++;
+      return true;
+    }
+    if (player.hp <= 0 || !payload || typeof payload !== 'object') return false;
+    const { x, z } = payload as Record<string, unknown>;
+    const half = this.definition.world.half;
+    if (typeof x !== 'number' || typeof z !== 'number' || !Number.isFinite(x) || !Number.isFinite(z) ||
+      Math.abs(x) > half || Math.abs(z) > half) return false;
+    if (this.tick < (this.nextPing.get(id) ?? 0)) return false;
+    this.nextPing.set(id, this.tick + Math.ceil(MISSION_PING.cooldown * NET.tickHz));
+    if (own && own.until > this.tick && distanceSquared(own, { x, z }) <= MISSION_PING.toggleRadius ** 2) this.pings.delete(id);
+    else this.pings.set(id, { operatorId: id, x, z, at: this.tick, until: this.tick + Math.ceil(MISSION_PING.lifetime * NET.tickHz) });
+    this.flowRevision++;
+    return true;
+  }
+
+  private activePings(): MissionPing[] {
+    for (const [id, ping] of this.pings) if (ping.until <= this.tick) this.pings.delete(id);
+    return [...this.pings.values()];
+  }
+
   private vote(id: string): boolean {
     if (!this.returnVotes.delete(id)) this.returnVotes.add(id);
     return true;
@@ -443,13 +511,40 @@ export class MissionInstance extends Battlefield {
       player.pendingResupply = container.id;
       return true;
     }
+    const carried = this.simulatesCombat && this.canMove(player) ? this.carryInteraction(player) : undefined;
+    if (carried !== undefined) return carried;
     if (this.state === 'ACTIVE_MISSION') {
       const accepted = (!this.plan || isOperatorGrounded(player, this.surface)) && this.objectives.interact(player, this.tick);
       if (this.telemetry) this.telemetry.interactions[accepted ? 'objectivesAccepted' : 'objectivesRejected']++;
       return accepted;
     }
+    if (this.simulatesCombat && this.objectives.hasStaged && isOperatorGrounded(player, this.surface) &&
+      this.objectives.interactStaged(player, this.tick)) return true;
     if (this.state === 'EXTRACTION_AVAILABLE') return this.action(id, 'albatross');
     return this.action(id, 'secure');
+  }
+
+  /**
+   * E mit Tragegegenstand: an der passenden Abgabe abgeben, sonst ablegen. Ohne Gegenstand: einen am Boden aufnehmen.
+   * Liefert undefined, wenn kein Tragegegenstand beteiligt ist; dann gelten die übrigen Interaktionen.
+   */
+  private carryInteraction(player: SimPlayer): boolean | undefined {
+    if (player.carry) {
+      if (isOperatorGrounded(player, this.surface) && this.objectives.interactStaged(player, this.tick)) return true;
+      // In der Kabine oder am Rettungsseil gilt E der Extraktion; der Gegenstand reist mit.
+      const extraction = this.extraction.current;
+      if ((this.state === 'EXTRACTION_AVAILABLE' && this.albatross && inAlbatross(player, this.albatross.position)) ||
+        (this.state === 'EXTRACTION_IN_PROGRESS' && extraction?.method === 'balloon' &&
+          distanceSquared(player, extraction) <= extraction.radius ** 2)) return undefined;
+      this.carry.drop(player);
+      this.feedback.push({ id: player.id, code: 'carry-dropped' });
+      return true;
+    }
+    if (!this.carry.size) return undefined;
+    const item = this.carry.pickUp(player);
+    if (!item) return undefined;
+    this.feedback.push({ id: player.id, code: 'carry-picked' });
+    return true;
   }
 
   protected get respawns(): boolean { return false; }
@@ -491,7 +586,8 @@ export class MissionInstance extends Battlefield {
     for (let i = 0; i < horde.count; i++) {
       const slot = horde.active[i];
       const operator = this.director.patrols.targetFor(this.targetPlayers, slot);
-      horde.target[slot] = operator && !(ship && this.raids(ship, slot, operator)) ? operator.slot : -1;
+      horde.target[slot] = operator && !(ship && this.raids(ship, slot, operator)) &&
+        !(this.structures.targets.length && this.raidsStructure(slot, operator)) ? operator.slot : -1;
     }
   }
 
@@ -518,6 +614,40 @@ export class MissionInstance extends Battlefield {
     return true;
   }
 
+  /**
+   * Castes that attack vehicles (Durchbruchskäfer) go for an exposed mission structure when one of its strike points is
+   * closer than their operator target, with the same hysteresis as the thruster raid.
+   */
+  private raidsStructure(slot: number, operator: PositionXZ): boolean {
+    const horde = this.horde;
+    const raiding = this.structureRaiders[slot] === horde.id[slot];
+    this.structureRaiders[slot] = 0;
+    if (!this.traits[horde.type[slot]]?.vehicleTargets || !this.director.patrols.canPursueSecondary(slot)) return false;
+    const x = horde.x[slot], z = horde.z[slot];
+    let point = Infinity;
+    for (const part of this.structures.targets) if (part.hp > 0) point = Math.min(point, (part.x - x) ** 2 + (part.z - z) ** 2);
+    if (point > STRUCTURE_RANGE ** 2) return false;
+    const reach = (operator.x - x) ** 2 + (operator.z - z) ** 2;
+    if (!(point < reach * (raiding ? RAID_HYSTERESIS ** 2 : 1))) return false;
+    this.structureRaiders[slot] = horde.id[slot];
+    return true;
+  }
+
+  /** Nearest strike point of an exposed mission structure within `STRUCTURE_RANGE`. */
+  private structureTarget(slot: number): { target: MeleeObject; distance: number } | undefined {
+    if (!this.structures.targets.length || !this.director.patrols.canPursueSecondary(slot)) return undefined;
+    const x = this.horde.x[slot], z = this.horde.z[slot];
+    let target: MeleeObject | undefined;
+    let distance = STRUCTURE_RANGE ** 2;
+    for (const candidate of this.structures.targets) {
+      const range = (candidate.x - x) ** 2 + (candidate.z - z) ** 2;
+      if (!candidate.hp || range >= distance) continue;
+      distance = range;
+      target = candidate;
+    }
+    return target && { target, distance };
+  }
+
   protected onBlast(g: GrenadeState, owner: string, grenade: EffectiveGrenade): void {
     const structure = this.balance.nest.id;
     for (const nest of this.director.nests.active.values()) {
@@ -535,6 +665,15 @@ export class MissionInstance extends Battlefield {
   }
 
   private readonly findSecondary = (slot: number): MeleeObject | undefined => {
+    const structure = this.structureTarget(slot);
+    const vehicle = this.findVehicleSecondary(slot);
+    if (!structure) return vehicle;
+    if (!vehicle) return structure.target;
+    const x = this.horde.x[slot], z = this.horde.z[slot];
+    return (vehicle.x - x) ** 2 + (vehicle.z - z) ** 2 <= structure.distance ? vehicle : structure.target;
+  };
+
+  private readonly findVehicleSecondary = (slot: number): MeleeObject | undefined => {
     const ship = this.albatross;
     if (!ship || !this.convicts || !this.director.patrols.canPursueSecondary(slot)) return;
     const x = this.horde.x[slot], z = this.horde.z[slot];
@@ -627,7 +766,9 @@ export class MissionInstance extends Battlefield {
     this.phaseAt = this.phaseUntil = this.boardingUntil = this.resultUntil = this.returnUntil = 0;
     this.primaryCompleted = false;
     this.ready.clear(); this.roster.clear(); this.returnVotes.clear(); this.pickups = undefined;
-    this.objectives = new ObjectiveManager(this.definition.objectives, this.emit);
+    this.pings.clear(); this.nextPing.clear();
+    for (const player of this.players) if (player) player.carry = undefined;
+    this.objectives = this.createObjectives();
     this.director = this.createDirector();
     this.combatTargets = this.director.nests;
     this.extraction = new ExtractionSystem();
@@ -692,9 +833,12 @@ export class MissionInstance extends Battlefield {
       for (const player of this.players) if (player && player.hp <= 0) this.pickups.drop(player.id, player);
       if (this.pickups.revision !== this.pickupRevision) { this.pickupRevision = this.pickups.revision; this.flowRevision++; }
     }
+    // Gefallene Operator lassen ihren Tragegegenstand fallen.
+    for (const player of this.players) if (player?.carry && player.hp <= 0) this.carry.drop(player);
     const beforeObjectives = this.profileEnemyAI ? performance.now() : 0;
     this.objectives.update(this.tick, this.director.nests.destroyed, living, this.surface);
     if (this.profileEnemyAI) this.objectiveUpdateMs = performance.now() - beforeObjectives;
+    if (this.carry.revision !== this.carryRevision) { this.carryRevision = this.carry.revision; this.flowRevision++; }
     if (this.state === 'ACTIVE_MISSION' && this.objectives.allPrimaryComplete) {
       this.primaryCompleted = true;
       this.transition('OBJECTIVES_COMPLETED');
@@ -852,6 +996,9 @@ export class MissionInstance extends Battlefield {
       extraction: this.extraction.snapshot(), albatross: ship, convicts,
       ...(this.pickups && !aboardCarrier && { pickups: this.pickups.snapshot(),
         samples: { limits: this.pickups.limits, team: this.pickups.teamCarried(), carried: this.pickups.carriedSnapshot() } }),
+      ...(this.simulatesCombat && { pings: this.activePings() }),
+      ...(this.structures.size && !aboardCarrier && { structures: this.structures.snapshot() }),
+      ...(this.carry.size && !aboardCarrier && { carryItems: this.carry.snapshot() }),
       operators: this.players.flatMap((player) => player ? [{
         id: player.id, connected: !this.disconnected.has(player.id),
         participating: this.roster.has(player.id) || (this.acceptsNewOperators && !this.disconnected.has(player.id)),

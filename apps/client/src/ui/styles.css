@@ -187,6 +187,8 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .world-marker.extraction { color: #bde0cb; }
 .world-marker.alarm { color: #ffc183; }
 .world-marker.nest { color: #e9c3a1; }
+.world-marker.ping:not(.at-edge) .marker-icon { width: 10px; height: 10px; border: 0; border-radius: 50% 50% 50% 0; rotate: -45deg; background: currentColor; }
+.world-marker.ping > span:nth-child(2) { border-color: currentColor; }
 .marker-meter { width: 100%; height: 3px; margin-top: 1px; background: #181b17; }
 .marker-meter::after { display: block; content: ''; width: calc(var(--progress) * 100%); height: 100%; background: currentColor; }
 @media (max-width: 900px) {
@@ -386,6 +388,12 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .intel .field-objectives li em { font: normal 9px var(--mono); color: var(--hud-dim); letter-spacing: .1em; text-transform: uppercase; margin-left: 6px; }
 .intel .field-objectives small { font: 11px var(--mono); color: var(--hud-dim); }
 .intel .field-objectives li.complete small { color: #9fe0bf; }
+/* 8.4A: Teilaufgaben der laufenden Stufe eines gestuften Ziels. */
+.intel .field-objectives .stage-tasks { grid-column: 2 / -1; display: grid; gap: 5px; list-style: none; margin: 2px 0 0; padding: 0 0 0 10px;
+  border-left: 1px solid #ffffff22; }
+.intel .field-objectives .stage-tasks li { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; color: #d3d7c9; }
+.intel .field-objectives .stage-tasks li.complete { color: #9fe0bf; }
+.intel .field-objectives .stage-tasks li.active small { color: var(--accent); }
 .threat { margin-bottom: 12px; }
 .threat b { color: #ffbe83; }
 .threat i { background: linear-gradient(90deg, #f2b464, #ff7f5c); }
@@ -393,9 +401,70 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .intel-params div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid #ffffff10; font-size: 12px; }
 .intel-params dt { color: var(--hud-dim); }
 .intel-params dd { margin: 0; font: 600 12px var(--mono); text-align: right; }
+
+/* Minimap oben rechts: kursfest, 80 m Radius; weicht der Telemetrie (F2) aus und verschwindet, solange TAB die Lagekarte zeigt. */
+.minimap { position: absolute; top: max(22px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); width: clamp(140px, 11.5vw, 210px);
+  aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 6px 16px #0009); }
+.minimap canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.freefall:has(.telemetry) .minimap { right: 290px; }
+
+/* Lagekarte im Feld-Overlay (TAB): große Karte links, Ziele und Lage rechts gestapelt. */
+.intel.field-intel { --map-size: clamp(220px, min(46vh, 22vw), 460px); width: min(1040px, calc(100vw - 2 * min(320px, 36vw) - 40px));
+  max-height: calc(100vh - 24px); overflow: hidden; }
+.intel-body.with-map { grid-template-columns: var(--map-size) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 18px 26px; }
+.intel-body.with-map .intel-map { grid-row: span 2; }
+.tactical-map { margin: 0; display: grid; gap: 8px; }
+.tactical-map svg { display: block; width: 100%; aspect-ratio: 1; background: #0b1314; outline: 1px solid var(--hud-line); }
+.map-grid path { stroke: #ffffff14; stroke-width: 1; vector-effect: non-scaling-stroke; fill: none; }
+.map-frame text, .map-pin text { font: 600 8.5px var(--mono); letter-spacing: .06em; fill: var(--hud-ink); paint-order: stroke;
+  stroke: #050a0b; stroke-width: 2.6px; stroke-linejoin: round; }
+.map-frame text { fill: var(--hud-dim); font-size: 8px; }
+.map-frame path { stroke: var(--hud-dim); stroke-width: 1.5; fill: none; }
+.map-pulse { fill: none; stroke: currentColor; stroke-width: 1; opacity: .45; transform-box: fill-box; transform-origin: center; }
+.map-pin.live .map-pulse { animation: map-pulse 1.4s ease-out infinite; }
+@keyframes map-pulse { from { transform: scale(.6); opacity: .9; } to { transform: scale(1.7); opacity: 0; } }
+[data-reduced-motion='true'] .map-pin.live .map-pulse { animation: none; }
+/* Symbolfarben über --pin (Füllung) und --pin-edge; der Zustand überschreibt sie. */
+.map-pin { --pin: var(--accent); --pin-edge: #050a0b; color: var(--pin); }
+.map-pin.secondary { --pin: #8fd3e6; }
+.map-pin.extraction { --pin: #9fe0bf; }
+.map-pin.done { --pin: #9fe0bf; opacity: .72; }
+.map-pin.inactive, .map-pin.lost { --pin: #5b6461; --pin-edge: #2a3230; opacity: .8; }
+.map-pin .map-shape { fill: var(--pin); stroke: var(--pin-edge); stroke-width: 1.3; stroke-linejoin: round; }
+.map-pin.secondary:not(.done) .map-shape { fill: #0b1314; stroke: var(--pin); stroke-width: 2; }
+.map-pin .map-badge { fill: #0b1314; stroke: var(--pin); stroke-width: 1.5; }
+.map-pin.albatross .map-shape { stroke: none; }
+.map-pin .map-tether { fill: none; stroke: var(--pin); stroke-width: 1.2; }
+.map-pin .map-glyph, .map-operator .map-glyph { fill: none; stroke: #061012; stroke-width: 1.6; stroke-linecap: round; }
+.map-pin.lost .map-glyph { stroke: #ff9a7a; }
+.map-pin.done text { fill: #9fe0bf; }
+.map-pin.inactive text, .map-pin.lost text { fill: #8a938f; }
+.map-zone { fill: #9fe0bf14; stroke: #9fe0bf; stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-zone.live { fill: #9fe0bf26; }
+.map-operator > path:not(.map-glyph) { fill: var(--slot-color); stroke: #050a0b; stroke-width: 1.2; stroke-linejoin: round; }
+.map-operator.own > path:not(.map-glyph) { stroke: #fff; stroke-width: 1.4; filter: drop-shadow(0 0 2px var(--slot-color)); }
+.map-operator.down .map-glyph { stroke: #d0705a; stroke-width: 2; }
+.map-operator.offline { opacity: .35; }
+.map-ping > path { fill: var(--slot-color); stroke: #050a0b; stroke-width: 1.3; stroke-linejoin: round; }
+.map-ping.own > path { stroke: #fff; stroke-width: 1.1; }
+.map-ping-dot { fill: #050a0b; }
+.map-ping-flash { fill: none; stroke: var(--slot-color); stroke-width: 1.4; opacity: 0; animation: map-ping-flash .8s ease-out 2; transform-box: fill-box; transform-origin: center; }
+@keyframes map-ping-flash { from { opacity: .95; transform: scale(.8); } to { opacity: 0; transform: scale(2.6); } }
+@media (prefers-reduced-motion: reduce) { .map-ping-flash { animation: none; } }
+.map-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font: 9px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--hud-dim); }
+.map-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.map-legend i { width: 7px; height: 7px; transform: rotate(45deg); }
+.map-legend .legend-primary i { background: var(--accent); }
+.map-legend .legend-secondary i { border: 1.5px solid #8fd3e6; }
+.map-legend .legend-extraction i { background: #9fe0bf; border-radius: 50%; transform: none; }
+.map-legend .legend-inactive i { background: #5b6461; }
+.map-legend .legend-ping i { background: #eef1e8; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+
 @media (max-width: 900px) {
-  .intel { width: calc(100vw - 32px); }
-  .intel-body { grid-template-columns: 1fr; }
+  .intel, .intel.field-intel { width: calc(100vw - 32px); }
+  .intel-body, .intel-body.with-map { grid-template-columns: 1fr; }
+  .intel-body.with-map .intel-map { grid-row: auto; }
+  .tactical-map { max-width: 320px; }
   .squad.team, .loadout { width: min(280px, 46vw); }
 }
 

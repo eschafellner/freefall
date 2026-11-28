@@ -39,7 +39,12 @@ export function updateEquipment(p: SimPlayer, tick: number, hooks: EquipmentHook
   const gear = p.equipment;
   const { grenade, medical, melee, maxHealth } = p.loadout;
   const interrupt = medical.interruptedBy;
-  const command = p.pendingEquipment && allowed(p.pendingEquipment) ? p.pendingEquipment : undefined;
+  let command = p.pendingEquipment && allowed(p.pendingEquipment) ? p.pendingEquipment : undefined;
+  // Wer trägt, benutzt nur die Sekundärwaffe: keine Primärwaffe, keine Granate; die Waffe wechselt von selbst.
+  if (p.carry) {
+    if (command === 'primary' || command === 'grenade') command = undefined;
+    if (!command && gear.slot === 'primary' && !gear.action && p.hp > 0 && allowed('secondary')) command = 'secondary';
+  }
   const supply = p.pendingResupply;
   p.pendingEquipment = undefined;
   p.pendingResupply = undefined;

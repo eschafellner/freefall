@@ -34,7 +34,8 @@ export class DesktopInput {
   private readonly listeners = new AbortController();
   private readonly canvas: HTMLCanvasElement;
 
-  constructor(canvas: HTMLCanvasElement, onLock: (locked: boolean) => void, onError: () => void, onIdle: () => void, onInteract: () => void, onBalloon: () => void) {
+  constructor(canvas: HTMLCanvasElement, onLock: (locked: boolean) => void, onError: () => void, onIdle: () => void, onInteract: () => void, onBalloon: () => void,
+    onPing: () => void = () => {}) {
     this.canvas = canvas;
     const options = { signal: this.listeners.signal };
     const clear = () => {
@@ -69,6 +70,7 @@ export class DesktopInput {
       this.lastAction = action;
       if (action === 'INTERACT') onInteract();
       if (action === 'BALLOON') onBalloon();
+      if (action === 'PING') onPing();
       if (action === 'RELOAD') this.reloadPressed = true;
       if (action in EQUIPMENT) this.equipment = EQUIPMENT[action as keyof typeof EQUIPMENT];
       if (action in POSTURE) {

@@ -85,6 +85,10 @@ export class MissionAudio {
     this.previous = state;
     if (DEPLOYMENT_SOUND) this.flight.update(state);
     if (!previous) return;
+    // Neue Markierung eines Operators: kurzer, heller Hinweiston (nicht über die Alarmwarteschlange).
+    if (state.pings?.some((ping) => !previous.pings?.some((old) => old.operatorId === ping.operatorId && old.at === ping.at))) {
+      this.engine.play('confirm', { bus: 'ui', level: .38, pitch: 1.55, priority: PRIORITY.alert, owner: 'mission-ping' });
+    }
     if (state.result && state.result.id !== previous.result?.id) this.alert(state.result.extractionSucceeded ? 'confirm' : 'radio', true);
     else if (state.extraction?.method === 'albatross' && state.extraction.lastCallAt !== undefined &&
         previous.extraction?.lastCallAt === undefined && state.extraction.phase === 'COUNTDOWN') this.callout('voice/callout-go');

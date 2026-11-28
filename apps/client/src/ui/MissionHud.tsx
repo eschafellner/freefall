@@ -5,6 +5,7 @@ import type { GameStatus } from '../game/Game.ts';
 import { OperatorManifest, missionParams, missionTitle } from './CarrierConsole.tsx';
 import { AlertStack, FieldAlerts, IntelOverlay, seconds } from './FieldHud.tsx';
 import type { Alert } from './FieldHud.tsx';
+import type { PoseSource } from './tacticalMap.ts';
 
 export { seconds };
 
@@ -79,7 +80,8 @@ function CarrierIntel({ mission, status, open }: { mission: MissionSnapshot; sta
 }
 
 /** Mission overlays. In the field only urgent alerts stay on screen; objectives and parameters open with TAB. */
-export function MissionHud({ mission, status, intel = false }: { mission: MissionSnapshot; status: GameStatus; intel?: boolean }) {
+export function MissionHud({ mission, status, intel = false, pose }: { mission: MissionSnapshot; status: GameStatus; intel?: boolean;
+  pose?: PoseSource }) {
   const name = mission.plan?.displayName ?? MISSION_REGISTRY.get(mission.missionId)?.displayName;
   if (!name || mission.result) return null;
   const difficulty = DIFFICULTY_REGISTRY.get(mission.difficultyId);
@@ -101,7 +103,7 @@ export function MissionHud({ mission, status, intel = false }: { mission: Missio
     {!carrier && !deployment && <>
       <FieldAlerts mission={mission} status={status}/>
       <SampleHud mission={mission} ownId={status.ownId}/>
-      <IntelOverlay mission={mission} status={status} open={intel}/>
+      <IntelOverlay mission={mission} status={status} open={intel} pose={pose}/>
     </>}
     {status.interaction && !deployment && <div className="interact-hint"><kbd>{bindings.label('INTERACT')}</kbd> {status.interaction}</div>}
     {own?.hp === 0 && <div className="respawn" role="status"><strong>Außer Gefecht</strong><span>Der Einsatztrupp bleibt im Feld.</span></div>}

@@ -5,6 +5,7 @@ import type { MissionPlan } from './missionPlan.ts';
 import type { ResourceAmounts, SampleAmounts } from '../definitions/resources.ts';
 import type { PickupSnapshot } from '../world/PointsOfInterest.ts';
 import { MISSION_REGISTRY } from '../definitions/missions.ts';
+import type { CarryItemSnapshot, StructureSnapshot, TaskSnapshot } from '../definitions/objectiveStages.ts';
 import { BALANCE } from '../balance/defaults.ts';
 
 export type MissionState = 'CARRIER_HUB' | 'MISSION_SELECTION' | 'BOARDING' | 'DEPLOYMENT' |
@@ -98,6 +99,27 @@ export interface MissionFallback { seed: number; reason: string }
 
 export type MissionAction = 'ready' | 'balloon' | 'secure' | 'albatross' | 'return-vote';
 
+/** Squad waypoint ("Markierung") an operator places in the field. One per operator, validated and expired by the server. */
+export interface MissionPing extends PositionXZ {
+  operatorId: string;
+  /** Server tick of the placement; a new placement on the same operator gets a new tick. */
+  at: number;
+  /** Tick from which the ping is no longer shown. */
+  until: number;
+}
+/** Client request on `mission-ping`: a position, or `null` to remove the own ping. */
+export type MissionPingRequest = PositionXZ | null;
+export const MISSION_PING = {
+  /** Seconds a ping stays visible. */
+  lifetime: 20,
+  /** Minimum seconds between two placements of the same operator. */
+  cooldown: 1.2,
+  /** Pinging this close to the own ping removes it instead of placing a new one. */
+  toggleRadius: 4,
+  /** Furthest distance the client looks for a target point along the view. */
+  range: 300,
+} as const;
+
 export const isCarrierScene = (state: MissionState, phase: DeploymentPhase): boolean =>
   state === 'CARRIER_HUB' || state === 'MISSION_SELECTION' || state === 'BOARDING' ||
   (state === 'DEPLOYMENT' && phase !== 'TOUCHDOWN');
@@ -107,7 +129,15 @@ export type PatrolState = 'PATROLLING' | 'SUSPICIOUS' | 'INVESTIGATING' | 'ALERT
 
 export type NestState = 'EMERGING' | 'ACTIVE' | 'DAMAGED' | 'DESTROYING' | 'DESTROYED';
 export type ObjectiveState = 'locked' | 'available' | 'defending' | 'complete' | 'failed' | 'cancelled';
-export interface ObjectiveSnapshot { id: string; state: ObjectiveState; progress: number; completeAt: number }
+export interface ObjectiveSnapshot {
+  id: string;
+  state: ObjectiveState;
+  progress: number;
+  completeAt: number;
+  /** Gestufte Ziele: Index der laufenden Stufe (frühere sind erfüllt, spätere gesperrt) und ihre Teilaufgaben. */
+  stage?: number;
+  tasks?: TaskSnapshot[];
+}
 export interface NestSnapshot extends PositionXZ {
   id: number;
   rotation: number;
@@ -243,6 +273,12 @@ export interface MissionSnapshot {
   pickups?: PickupSnapshot[];
   /** Getragene Proben: Truppenlimit, Summe des Trupps und je Operator. */
   samples?: { limits: Required<SampleAmounts>; team: Required<SampleAmounts>; carried: Record<string, SampleAmounts> };
+  /** Squad waypoints (only in the field). Absent from older servers. */
+  pings?: MissionPing[];
+  /** Missionsstrukturen gestufter Ziele (nur im Einsatz, nur wenn die Mission welche hat). */
+  structures?: StructureSnapshot[];
+  /** Tragegegenstände am Boden und in den Händen der Operator (nur im Einsatz, nur wenn es welche gibt). */
+  carryItems?: CarryItemSnapshot[];
 }
 
 export function missionObjectives(snapshot: MissionSnapshot) {
@@ -253,6 +289,11 @@ export function missionObjectives(snapshot: MissionSnapshot) {
 interface MissionEventData {
   MissionStarted: { missionId: string; difficultyId: string; balanceHash?: string };
   ObjectiveUpdated: ObjectiveSnapshot;
+  /** Ein gestuftes Ziel beginnt eine Stufe (Index in `stages`). */
+  ObjectiveStageStarted: { objectiveId: string; stage: number };
+  StructureDisabled: { structureId: string };
+  StructureRepaired: { structureId: string; operatorId: string; hp: number };
+  CarryItemDelivered: { itemId: string; objectiveId: string; taskId: string; operatorId: string };
   PatrolAlerted: { groupId: number };
   ReinforcementCallStarted: AlarmSnapshot;
   ReinforcementCallInterrupted: { groupId: number; reason: 'caller-killed' | 'channel-unavailable' | 'mission-ended' };

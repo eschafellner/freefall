@@ -331,7 +331,8 @@ export function fireWeapon(h: HordeManager, player: SimPlayer, ray: AimRay, tick
   const weapon = player.loadout.weapons[slot];
   const { recoil, spread } = weapon.handling;
   recoverRecoil(player.recoil, recoil, spread, tick);
-  if (!allowsPostureAction(player.posture, 'fire', balance) || player.equipment.action || !player.activeInput || !player.input.fire || player.hp <= 0 || !player.ammo || reloading(player) || tick < player.fireAt) return;
+  if (!allowsPostureAction(player.posture, 'fire', balance) || player.equipment.action || !player.activeInput || !player.input.fire || player.hp <= 0 || !player.ammo || reloading(player) || tick < player.fireAt ||
+    (player.carry && slot === 'primary')) return;
   player.ammo--;
   player.fireAt = nextShotAt(player.fireAt, tick, weapon.fireInterval);
   const random = context.random ?? noRandom;

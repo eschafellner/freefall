@@ -123,6 +123,8 @@ export interface PlayerState {
   stamina?: StaminaSnapshot;
   /** Maximum health with the operator's research. Absent: the standard `operator.maxHealth`. */
   maxHp?: number;
+  /** Tragegegenstand (8.4A): langsamer, kein Sprint und Hechtsprung, nur die Sekundärwaffe. Absent: hands free. */
+  carry?: import('../definitions/objectiveStages.ts').CarryKind;
 }
 
 /**

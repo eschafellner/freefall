@@ -1,12 +1,14 @@
 import {
   ALBATROSS, BALANCE, BASE_LOADOUT, BODENBRUCH, BODENBRUCH_ROOM, CARRIER_CONSOLE, CARRIER_ROOMS, CARRIER_SHIP, CARRIER_WORLD,
-  NET, PLAYER, PLAYER_MOTION, WEAPONS, allowsPostureAction, applyShotRecoil, canSecureExtraction, canSprint, createRecoilState, distanceSquared, impactSurface, inAlbatross, isCarrierScene,
+  MISSION_PING, NET, PLAYER, PLAYER_MOTION, WEAPONS, allowsPostureAction, applyShotRecoil, canSecureExtraction, canSprint, createRecoilState, distanceSquared, impactSurface, inAlbatross, isCarrierScene,
   isOperatorGrounded, missionGround, missionObjectives, postureCollider, postureProgress,
   nextShotAt, recoverRecoil, resetRecoil, restoreWorld,
 } from '@freefall/shared';
+import { stagedPrompt } from '../ui/objectiveStages.ts';
 import type {
   CombatEvent, GrenadeReleaseEvent, HordeSize, MeleeEvent, MissionAction, MissionDebugAction, MissionGenerationSelection, MissionSnapshot, PlayerInput, PlayerState,
   AccountProgress, EffectiveLoadout, LoadoutReply, LoadoutSelection, RosterEntry, ServerMetrics, ShotEvent, SupplyContainerSnapshot, WeaponSlot,
+  WorldDefinition,
 } from '@freefall/shared';
 import { shotRays } from '@freefall/shared';
 import { POI_LOOT } from '@freefall/shared';
@@ -31,6 +33,7 @@ import { DryTrigger, weaponEmpty } from './DryFire.ts';
 import { DamageFeedback } from './DamageFeedback.ts';
 import { MissionPresentation, PresentationNotices } from './MissionPresentation.ts';
 import type { QualityName } from '../rendering/GraphicsQuality.ts';
+import type { MapPose } from '../ui/tacticalMap.ts';
 import { ArenaView } from '../rendering/ArenaView.ts';
 import { Prediction } from './Prediction.ts';
 import { remotePose } from './RemoteInterpolation.ts';
@@ -128,6 +131,8 @@ export interface GameStatus {
   /** Last refusal of a loadout change. */
   loadoutError?: string;
   mission?: MissionSnapshot;
+  /** World of the current mission scene (terrain and obstacles) for the TAB map. Absent: the fixed Bodenbruch world. */
+  missionWorld?: WorldDefinition;
   serverTick: number;
   interaction: string;
   notice: string;
@@ -274,6 +279,7 @@ export class Game {
   /** Mission surface without the Albatross, used once it has left empty. */
   private openSurface = missionGround(BODENBRUCH.world, false);
   private scenePlanId?: string;
+  private readonly pose = { x: 0, z: 0, yaw: 0 };
   private incompatibleWorld = false;
   private telemetry = false;
   private readonly frameTimes = new Float32Array(240);
@@ -305,7 +311,8 @@ export class Game {
     },
     () => {
       if (this.match) this.match.input(this.input.sample(++this.seq, true));
-    }, () => this.interact(), () => this.action('balloon'));
+    }, () => this.interact(), () => this.action('balloon'), () => this.ping());
+    this.view.onGrenadeImpact = (impact) => this.weaponAudio.grenadeImpact(impact, this.listener, impact.strength, impact.surface);
     this.frame = requestAnimationFrame(this.draw);
   }
 
@@ -407,6 +414,7 @@ export class Game {
               : BODENBRUCH;
             this.surface = missionGround(definition.world);
             this.openSurface = missionGround(definition.world, false);
+            this.status.missionWorld = definition.world;
             this.view.setMission(definition, generated && plan
               ? [...generated.relays, ...generated.balloonSites, plan.extraction.albatross, plan.extraction.balloon,
                 ...(generated.world.pointsOfInterest ?? [])]
@@ -558,6 +566,7 @@ export class Game {
         this.incompatibleWorld = false;
         this.surface = missionGround(BODENBRUCH.world);
         this.openSurface = missionGround(BODENBRUCH.world, false);
+        this.status.missionWorld = undefined;
         this.view.setMission(BODENBRUCH);
       }
       this.emit();
@@ -651,7 +660,7 @@ export class Game {
         const listener = this.listener;
         const distance = Math.hypot(listener.x - event.x, listener.y - event.y, listener.z - event.z);
         this.view.explosion(event, distance, this.hp > 0, now);
-        this.weaponAudio.explosion(event, listener, distance);
+        this.weaponAudio.explosion(event, listener, distance, event.contact?.surface);
         if (event.contact) this.impactAudio.at(event.contact.surface, event, this.audioListener, false, now, false, 'blast');
         continue;
       }
@@ -807,6 +816,14 @@ export class Game {
   }
   action(action: MissionAction): void { this.match?.action(action); }
 
+  /** Squad ping on the point under the crosshair. The server toggles it off when the own ping is hit again. */
+  private ping(): void {
+    const mission = this.status.mission;
+    if (!this.match || !mission || mission.phase !== 'DEPLOYED' || isCarrierScene(mission.state, mission.phase) || this.hp <= 0) return;
+    const point = this.view.aimPoint(MISSION_PING.range);
+    if (point) this.match.ping(point);
+  }
+
   private interact(): void {
     if (!this.status.missionRoom) return;
     const mission = this.status.mission;
@@ -849,6 +866,15 @@ export class Game {
   cancelBoarding(): void { if (this.status.host && this.status.mission?.state === 'BOARDING') this.match?.cancelBoarding(); }
   debug(action: MissionDebugAction): void { if (this.status.host && this.status.mission?.debug) this.match?.debug(action); }
   toggleRoutes(): void { if (this.status.mission?.debug) this.debugRoutes = !this.debugRoutes; }
+
+  /** Own operator as rendered this frame (prediction, not the last server snapshot) with the camera heading, for the maps. */
+  localPose(): MapPose | undefined {
+    if (!this.status.ready) return undefined;
+    this.pose.x = this.prediction.rendered.x;
+    this.pose.z = this.prediction.rendered.z;
+    this.pose.yaw = this.input.yaw;
+    return this.pose;
+  }
   toggleWeather(): void { if (this.status.mission?.debug) this.view.toggleDebugWeather(); }
 
   async leave(): Promise<void> {
@@ -994,6 +1020,11 @@ export class Game {
     if (mission.state === 'EXTRACTION_IN_PROGRESS' && extraction?.phase !== 'LIFT' && extraction?.method === 'balloon' &&
       !extraction.securedIds.includes(this.status.ownId) && distanceSquared(position, extraction) <= extraction.radius ** 2)
       return !canSecure ? 'Für die Extraktion aufrichten' : 'Am Rettungsseil sichern';
+    if (combat && (mission.carryItems?.length || mission.structures?.length || mission.objectives.some(({ tasks }) => tasks))) {
+      const own = this.status.players.find((player) => player.id === this.status.ownId);
+      const staged = stagedPrompt(mission, position, this.status.ownId, own?.carry, mission.tick);
+      if (staged) return staged;
+    }
     if (mission.state !== 'ACTIVE_MISSION' || (mission.plan && !isOperatorGrounded(position, this.prediction.world))) return '';
     for (const objective of missionObjectives(mission)) {
       if (objective.kind !== 'activate' || distanceSquared(objective, position) > objective.radius ** 2) continue;

@@ -5,7 +5,10 @@ import type { MissionSnapshot, PlayerState } from '@freefall/shared';
 import type { GameStatus } from '../game/Game.ts';
 import { bindings } from '../input/Bindings.ts';
 import { KitIcon, Pips } from './HudIcons.tsx';
+import { TacticalMap } from './TacticalMap.tsx';
+import type { PoseSource } from './tacticalMap.ts';
 import { playerWeapon, reserveLabel } from '../game/Loadouts.ts';
+import { stagedAlerts, stagedDetail, taskLines } from './objectiveStages.ts';
 
 export function seconds(until: number, status: GameStatus): number {
   return Math.max(0, Math.ceil((until - Math.max(status.mission?.tick ?? 0, status.serverTick)) / NET.tickHz));
@@ -74,10 +77,10 @@ export function TeamPanel({ status, mission, expanded }: { status: GameStatus; m
 export interface Alert { tone: string; label: string; value?: string }
 
 /** Hinweiszeilen oben in der Mitte, darunter der TAB-Hinweis (Einsatz und Carrier). */
-export function AlertStack({ items }: { items: readonly Alert[] }) {
+export function AlertStack({ items, map = false }: { items: readonly Alert[]; map?: boolean }) {
   return <div className="field-alerts" role="status">
     {items.map((item) => <div key={item.label} className={`field-alert ${item.tone}`}><span>{item.label}</span>{item.value && <strong>{item.value}</strong>}</div>)}
-    <div className="intel-hint"><kbd>Tab</kbd> Einsatzinfo</div>
+    <div className="intel-hint"><kbd>Tab</kbd> {map ? 'Karte & Einsatzinfo' : 'Einsatzinfo'}</div>
   </div>;
 }
 
@@ -121,12 +124,13 @@ export function FieldAlerts({ mission, status }: { mission: MissionSnapshot; sta
     if (mission.albatross && !mission.albatross.extractionAvailable) items.push({ tone: 'warn',
       label: mission.albatross.lifecycleState === 'DEPARTED' ? 'Albatross 02 abgeflogen' : 'Albatross 02 flugunfähig', value: 'Nur Ballon-Extraktion' });
   }
+  items.push(...stagedAlerts(mission, Math.max(mission.tick, status.serverTick), own?.carry));
   if (mission.activeBreaches > 0) items.push({ tone: 'warn', label: 'Schwarmdurchbruch', value: `${mission.activeBreaches} aktiv` });
-  return <AlertStack items={items}/>;
+  return <AlertStack items={items} map/>;
 }
 
-/** TAB overlay: objectives and the mission parameters. */
-export function IntelOverlay({ mission, status, open }: { mission: MissionSnapshot; status: GameStatus; open: boolean }) {
+/** TAB overlay: map, objectives and the mission parameters. */
+export function IntelOverlay({ mission, status, open, pose }: { mission: MissionSnapshot; status: GameStatus; open: boolean; pose?: PoseSource }) {
   const name = mission.plan?.displayName ?? MISSION_REGISTRY.get(mission.missionId)?.displayName ?? '';
   const objectives = missionObjectives(mission);
   const difficulty = DIFFICULTY_REGISTRY.get(mission.difficultyId);
@@ -148,27 +152,37 @@ export function IntelOverlay({ mission, status, open }: { mission: MissionSnapsh
       albatross.thrusters.filter(({ state }) => state !== 'DESTROYED').length}/4 Düsen`],
     ...(mission.plan ? [['Sammelpunkt', mission.plan.extraction.balloon.label] as [string, string]] : []),
   ];
-  return <section className={`intel ${open ? 'open' : ''}`} aria-label="Einsatzinformationen" aria-hidden={!open}>
+  return <section className={`intel field-intel ${open ? 'open' : ''}`} aria-label="Einsatzinformationen" aria-hidden={!open}>
     <header className="intel-head">
       <span>Operation · {planet}</span>
       <h2>{name}</h2>
       <div className="intel-progress"><span>{mission.primaryObjectivesCompleted ? 'Extraktion' : 'Primärziele'}</span>
         <b>{completed} / {primary.length}</b><i style={{ width: `${primary.length ? completed / primary.length * 100 : 0}%` }}/></div>
     </header>
-    <div className="intel-body">
+    <div className="intel-body with-map">
+      <div className="intel-map">
+        <h3>Lagekarte</h3>
+        {open && <TacticalMap mission={mission} status={status} pose={pose}/>}
+      </div>
       <div>
         <h3>Ziele</h3>
         <ol className="field-objectives">
           {objectives.map((objective) => {
             const entry = mission.objectives.find((item) => item.id === objective.id);
             if (!entry) return null;
+            const tick = Math.max(mission.tick, status.serverTick);
+            const lines = objective.kind === 'staged' ? taskLines(objective, entry, mission, tick) : [];
             const detail = entry.state === 'failed' ? 'Gescheitert' : entry.state === 'cancelled' ? 'Beendet' :
+              objective.kind === 'staged' && entry.state === 'available' ? stagedDetail(objective, entry) :
               objective.kind === 'destroy-nests' ? `${entry.progress} / ${objective.count}`
               : entry.state === 'defending' ? (entry.completeAt ? `Verbindung · ${seconds(entry.completeAt, status)} s` :
                 `Relais besetzen · ${Math.round(entry.progress * 100)} %`)
               : entry.state === 'complete' ? 'Erfüllt' : entry.state === 'locked' ? 'Gesperrt' : 'Bereit';
             return <li key={entry.id} className={entry.state}>
               <i aria-hidden="true"/><span>{objective.label}{isOptionalObjective(objective) && <em> optional</em>}</span><small>{detail}</small>
+              {lines.length > 0 && <ul className="stage-tasks">
+                {lines.map((line) => <li key={line.id} className={line.state}><span>{line.label}</span><small>{line.detail}</small></li>)}
+              </ul>}
             </li>;
           })}
         </ol>

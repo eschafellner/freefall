@@ -38,7 +38,12 @@ export class CharacterAnimation {
   reload = -1;
   lower = 0;
   inject = 0;
+  /** Weight of the grenade throw pose (0..1). */
   throwing = 0;
+  /** Progress of the running throw (0..1), −1 without a throw. */
+  throwProgress = -1;
+  /** Fraction of the throw at which the canister leaves the hand (server release tick). */
+  throwRelease = .44;
   /** Melee strike: negative = wind-up, 1 = full thrust at the impact frame. */
   melee = 0;
   holdingGrenade = false;
@@ -64,6 +69,7 @@ export class CharacterAnimation {
     this.actionProgress = 0;
     this.weaponSlot = 'primary';
     this.lower = this.inject = this.throwing = this.melee = 0;
+    this.throwProgress = -1;
     this.stride = this.turn = this.lean = 0;
     this.reload = -1;
     this.velocityForward = this.velocityStrafe = this.accelForward = this.accelStrafe = 0;

@@ -6,6 +6,7 @@ export * from './definitions/combat.ts';
 export * from './definitions/enemies.ts';
 export * from './definitions/difficulty.ts';
 export * from './definitions/missions.ts';
+export * from './definitions/objectiveStages.ts';
 export * from './contracts/mission.ts';
 export * from './contracts/accounts.ts';
 export * from './definitions/progression.ts';

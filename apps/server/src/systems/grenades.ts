@@ -1,6 +1,6 @@
 import { ARENA_HALF, BALANCE, BASE_LOADOUT, ENEMY_PROTECTION, ENEMY_TRAITS, MUZZLE_HEIGHT, armorMultiplier, directionalArmorClass, resistanceMultiplier, NET, clearGroundLine, groundHeight, impactNormal,
   impactSurface, obstacleIntersection, postureCollider, terrainIntersection } from '@freefall/shared';
-import type { DamagePolicy, EffectiveGrenade, ExplosionEvent, GrenadeState, Obstacle, WorldDefinition } from '@freefall/shared';
+import type { DamagePolicy, EffectiveGrenade, ExplosionEvent, GrenadeState, ImpactSurface, Obstacle, WorldDefinition } from '@freefall/shared';
 import type { HordeManager } from '../ecs/HordeManager.ts';
 import type { UniformGrid } from '../ecs/UniformGrid.ts';
 import type { SimPlayer } from '../simulation/Player.ts';
@@ -17,7 +17,23 @@ interface Projectile extends GrenadeState {
   definition: EffectiveGrenade;
   release: NonNullable<GrenadeState['release']>;
   obstacle?: Obstacle;
+  /** Hops so far; the fourth floor contact always ends in rolling. */
+  bounces: number;
+  /** On the ground: no gravity integration, only friction and slope. */
+  rolling: boolean;
+  /** Rolling friction of the surface it settled on, m/s². */
+  decel: number;
 }
+
+/**
+ * Contact response per surface: [restitution of the normal speed, kept share of the tangential speed, rolling
+ * deceleration in m/s²]. Snow and sand swallow the canister, ice and metal let it skid on.
+ */
+const BOUNCE: Record<ImpactSurface, readonly [number, number, number]> = {
+  snow: [.08, .25, 15], ice: [.3, .8, 3], sand: [.1, .28, 13], dirt: [.22, .38, 10], grass: [.2, .35, 11],
+  'forest-floor': [.18, .35, 11], wood: [.32, .48, 7.5], rock: [.36, .5, 6.5], 'frozen-rock': [.34, .58, 5],
+  concrete: [.36, .5, 6.5], metal: [.42, .55, 6], neutral: [.25, .42, 9],
+};
 
 /**
  * Linear falloff from `baseDamage` at the center to zero at `blastRadius`. Cover blocks the blast: the ground line
@@ -57,38 +73,118 @@ export class Grenades {
     const id = ++this.serial;
     this.items.push({ x: release.x, y: release.y, z: release.z, id, owner: player.id, release,
       vx: Math.sin(player.yaw) * speed, vz: -Math.cos(player.yaw) * speed, vy: Math.sin(angle) * toss.speed,
-      resting: false, detonates: tick + definition.fuseTicks, definition });
+      resting: false, rolling: false, bounces: 0, decel: 0, detonates: tick + definition.fuseTicks, definition });
     context.events?.push({ type: 'grenade-release', id, owner: player.id, ...release });
   }
 
   private advance(g: Projectile, world?: WorldDefinition): void {
     const dt = 1 / NET.tickHz;
+    const half = world?.half ?? ARENA_HALF;
+    if (g.rolling) { this.roll(g, world, dt, half); return; }
     g.vy -= g.definition.throw.gravity * dt;
     const dx = g.vx * dt, dy = g.vy * dt, dz = g.vz * dt;
-    const half = world?.half ?? ARENA_HALF;
     let fraction = Math.min(1, terrainIntersection(world, g.x, g.y, g.z, dx, dy, dz, 0, 1, .09));
+    let hit: Obstacle | undefined;
     for (const obstacle of world?.obstacles ?? []) {
-      const hit = obstacleIntersection(obstacle, g.x, g.y, g.z, dx, dy, dz, 0, fraction, .075);
-      if (hit < fraction) g.obstacle = obstacle;
-      fraction = Math.min(fraction, hit);
+      const t = obstacleIntersection(obstacle, g.x, g.y, g.z, dx, dy, dz, 0, fraction, .075, .075);
+      if (t < fraction) { fraction = t; hit = obstacle; }
     }
     const step = Math.max(0, fraction - (fraction < 1 ? .002 : 0));
-    g.x = Math.max(-half, Math.min(half, g.x + dx * step));
-    g.z = Math.max(-half, Math.min(half, g.z + dz * step));
+    g.x += dx * step;
+    g.y += dy * step;
+    g.z += dz * step;
+    this.boundary(g, half);
     const base = groundHeight(world, g.x, g.z);
-    g.y = Math.max(base + .09, g.y + dy * step);
-    // Contact stops horizontal travel. A wall impact drops to the ground on subsequent ticks.
-    if (fraction < 1 || Math.max(Math.abs(g.x), Math.abs(g.z)) >= half) {
-      g.vx = g.vz = 0;
-      g.vy = Math.min(g.vy, 0);
-      g.resting = g.y <= base + .10 || (dx === 0 && dz === 0 && fraction < 1);
+    if (g.y < base + .09) {
+      g.y = base + .09;
+      if (fraction >= 1) { fraction = 0; hit = undefined; }
     }
+    if (fraction >= 1) return;
+    if (hit) g.obstacle = hit;
+    // Bounce: the surface keeps part of the normal speed (restitution) and brakes the tangential speed.
+    const [nx, ny, nz] = impactNormal(world, g.x, g.y, g.z, hit);
+    const [restitution, keep, decel] = BOUNCE[impactSurface(world, g.x, g.z, hit)];
+    const vn = g.vx * nx + g.vy * ny + g.vz * nz;
+    const rebound = vn < 0 ? -vn * restitution : 0;
+    if (vn < 0) {
+      g.vx = (g.vx - vn * nx) * keep + nx * rebound;
+      g.vy = (g.vy - vn * ny) * keep + ny * rebound;
+      g.vz = (g.vz - vn * nz) * keep + nz * rebound;
+    }
+    g.bounces++;
+    // A weak rebound on a floor-like surface ends the hops: the canister rolls out on terrain, stops on a solid.
+    if (ny > .6 && (rebound < 1.1 || g.bounces >= 4)) {
+      if (hit) {
+        g.vx = g.vy = g.vz = 0;
+        g.resting = true;
+        return;
+      }
+      g.rolling = true;
+      g.vy = 0;
+      g.decel = decel;
+      g.resting = Math.hypot(g.vx, g.vz) < .25;
+    }
+  }
+
+  /** Rolling on terrain: friction of the last surface, gravity along the slope, wall contacts reflect. */
+  private roll(g: Projectile, world: WorldDefinition | undefined, dt: number, half: number): void {
+    const [nx, ny, nz] = impactNormal(world, g.x, g.y, g.z);
+    const slope = g.definition.throw.gravity * ny * .7;
+    g.vx += slope * nx * dt;
+    g.vz += slope * nz * dt;
+    const speed = Math.hypot(g.vx, g.vz);
+    const next = Math.max(0, speed - g.decel * dt);
+    if (next < .25 && slope * Math.hypot(nx, nz) < g.decel) {
+      g.vx = g.vz = 0;
+      g.resting = true;
+      return;
+    }
+    g.vx *= next / Math.max(1e-6, speed);
+    g.vz *= next / Math.max(1e-6, speed);
+    const dx = g.vx * dt, dz = g.vz * dt;
+    let fraction = 1;
+    let hit: Obstacle | undefined;
+    for (const obstacle of world?.obstacles ?? []) {
+      const t = obstacleIntersection(obstacle, g.x, g.y, g.z, dx, 0, dz, 0, fraction, .075);
+      if (t < fraction) { fraction = t; hit = obstacle; }
+    }
+    const step = Math.max(0, fraction - (fraction < 1 ? .002 : 0));
+    const x = g.x + dx * step, z = g.z + dz * step;
+    const base = groundHeight(world, x, z) + .09;
+    // A step too high to roll over acts like a wall.
+    if (base - g.y > .3) {
+      g.vx = g.vz = 0;
+      g.resting = true;
+      return;
+    }
+    g.x = x;
+    g.z = z;
+    if (g.y - base > .25) {
+      // Rolled over an edge: falls again.
+      g.rolling = false;
+      g.vy = 0;
+    } else g.y = base;
+    if (hit) {
+      g.obstacle = hit;
+      const [wx, , wz] = impactNormal(world, g.x, g.y, g.z, hit);
+      const vn = g.vx * wx + g.vz * wz;
+      if (vn < 0) {
+        g.vx -= 1.3 * vn * wx;
+        g.vz -= 1.3 * vn * wz;
+      }
+    }
+    this.boundary(g, half);
+  }
+
+  private boundary(g: Projectile, half: number): void {
+    if (Math.abs(g.x) > half) { g.x = Math.sign(g.x) * half; g.vx *= -.3; }
+    if (Math.abs(g.z) > half) { g.z = Math.sign(g.z) * half; g.vz *= -.3; }
   }
 
   private contact(g: Projectile, world?: WorldDefinition): ExplosionEvent['contact'] {
     // A canister that slid along a solid uses that surface only while it is still adjacent to it.
     const { x, y, z, obstacle } = g;
-    if (obstacle && obstacleIntersection(obstacle, x, y, z, 0, 0, 0, 0, 1, .13, .045) === 0) {
+    if (obstacle && obstacleIntersection(obstacle, x, y, z, 0, 0, 0, 0, 1, .13, .1) === 0) {
       return { surface: impactSurface(world, x, z, obstacle), normal: impactNormal(world, x, y, z, obstacle) };
     }
     if (y - groundHeight(world, x, z) <= .18) {

@@ -318,7 +318,7 @@ for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficu
           mission.step();
         }
         for (const operator of crew) if (operator.hp) input(mission, operator, operator.yaw, 0);
-      } else {
+      } else if (definition.kind === 'destroy-nests') {
         const target = definition.target!;
         travel({ x: target.x - .86, z: target.z + 13 }, .05);
         let hits = 0;

@@ -37,7 +37,7 @@ Aktuelle Version: Release `8.3C`, Schema 7 (8.3C: der Albatross bleibt flugfähi
 | `throwSeconds` / `releaseSeconds` / `fuseSeconds` | 0,52 / 0,22 / 1,65 s | `FRAG` |
 | `baseDamage`, `blastRadius`, `falloff` | **165** (110 × 1,5), **10,5 m** (7 × 1,5), linear | `FRAG`, Formel in `systems/grenades.ts` |
 | `structureDamageMultipliers.structure.swarm_nest` | **2,0** (7.2A: 1,45) | zentraler Damage Resolver, [GRENADE_BALANCING](GRENADE_BALANCING.md) |
-| `throw.speed` / `pitchOffset` / `minPitch` / `gravity` / `releaseHeight` | 13 / 0,34 / −0,35 / 13 / 1,35 m | Magic Numbers in `systems/grenades.ts` |
+| `throw.speed` / `pitchOffset` / `minPitch` / `gravity` / `releaseHeight` | 15,1 (bis 2026-11-28: 13) / 0,34 / −0,35 / 13 / 1,35 m | Magic Numbers in `systems/grenades.ts` |
 | Heilstim `maxCharges` | **5** | `combat.ts` (`STIM`) |
 | `applicationSeconds` (Ticks) | 1,2 (36) | `STIM.seconds` |
 | `healFractionOfMaxHealth` (Heilung) | 0,4 (40 HP) | `STIM.fraction` |

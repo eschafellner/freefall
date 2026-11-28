@@ -1,16 +1,20 @@
 import * as T from 'three';
-import { NET, NEST_HIT_HEIGHT, clearGroundLine, distanceSquared, groundHeight, missionObjectives } from '@freefall/shared';
-import type { HordeFrame, MissionDefinition, MissionSnapshot, NestSnapshot, PositionXZ } from '@freefall/shared';
+import { NET, NEST_HIT_HEIGHT, TEAM_COLORS, clearGroundLine, distanceSquared, groundHeight, missionObjectives, CARRY_ITEMS } from '@freefall/shared';
+import type { HordeFrame, MissionDefinition, MissionSnapshot, NestSnapshot, PlayerState, PositionXZ } from '@freefall/shared';
 import { MARKER_PRIORITY, MarkerLayout } from './MarkerLayout.ts';
 import type { MarkerPlacement, MarkerRequest } from './MarkerLayout.ts';
 
-type MarkerKind = 'objective' | 'extraction' | 'alarm' | 'nest';
+type MarkerKind = 'objective' | 'extraction' | 'ping' | 'alarm' | 'nest';
+/** CSS colour of each team slot for squad pings. */
+const SLOT_COLORS = TEAM_COLORS.map((color) => `#${color.toString(16).padStart(6, '0')}`);
 
 interface PendingMarker extends MarkerRequest {
   kind: MarkerKind;
   progress: number;
   blocked: boolean;
   angle?: number;
+  /** Inline colour (squad pings use the colour of their operator). */
+  color: string;
 }
 
 interface Marker {
@@ -24,6 +28,7 @@ interface Marker {
   width?: number;
   arrow?: number;
   progress?: number;
+  color?: string;
 }
 
 export class MissionMarkers {
@@ -54,7 +59,7 @@ export class MissionMarkers {
       this.root.append(node);
       this.slots.push({ node, caption, icon, meter, shown: false });
       this.requests.push({ key: '', priority: 0, x: 0, y: 0, label: '', compactLabel: '', meter: false, kind: 'objective',
-        progress: -1, blocked: false });
+        progress: -1, blocked: false, color: '' });
     }
   }
 
@@ -64,7 +69,7 @@ export class MissionMarkers {
   }
 
   private place(camera: T.Camera, x: number, y: number, z: number, kind: MarkerKind, key: string, label: string,
-    compactLabel: string, progress: number, offscreen: boolean): void {
+    compactLabel: string, progress: number, offscreen: boolean, color = ''): void {
     const request = this.requests[this.used];
     if (!request) return;
     this.p.set(x, y, z);
@@ -82,6 +87,7 @@ export class MissionMarkers {
     }
     this.used++;
     request.kind = kind;
+    request.color = color;
     request.priority = MARKER_PRIORITY[kind === 'extraction' && key === 'pickup' ? 'pickup' : kind];
     request.key = key;
     request.label = label;
@@ -119,6 +125,10 @@ export class MissionMarkers {
         marker.py = py;
         marker.width = this.width;
       }
+      if (marker.color !== request.color) {
+        marker.node.style.color = request.color;
+        marker.color = request.color;
+      }
       if (marker.arrow !== request.angle) {
         marker.icon.style.transform = request.angle === undefined ? '' : `rotate(${request.angle}rad)`;
         marker.arrow = request.angle;
@@ -135,13 +145,13 @@ export class MissionMarkers {
   }
 
   update(definition: MissionDefinition, state: MissionSnapshot, camera: T.Camera, position: PositionXZ, tick: number,
-    horde: HordeFrame | undefined, enabled: boolean): void {
+    horde: HordeFrame | undefined, enabled: boolean, players: readonly PlayerState[] = []): void {
     this.used = 0;
     if (this.root.hidden === enabled) this.root.hidden = !enabled;
     if (!enabled) return;
     const base = (x: number, z: number) => groundHeight(definition.world, x, z);
     for (const objective of missionObjectives(state)) {
-      const target = objective.kind === 'activate' ? objective : objective.target;
+      const target = objective.kind === 'destroy-nests' ? objective.target : objective;
       if (!target) continue;
       const entry = state.objectives.find((item) => item.id === objective.id);
       if (entry?.state !== 'available' && entry?.state !== 'defending') continue;
@@ -149,6 +159,14 @@ export class MissionMarkers {
       const label = objective.label.replace('Kommunikationsanlage ', '');
       this.place(camera, target.x, base(target.x, target.z) + 2.7, target.z, 'objective', objective.id, `${label} · ${distance} m`,
         `${distance} m`, -1, true);
+    }
+    // Tragegegenstände am Boden (gestufte Ziele): der Trupp muss sie finden und bringen.
+    for (const item of state.carryItems ?? []) {
+      if (item.carrier) continue;
+      const distance = Math.round(Math.sqrt(distanceSquared(position, item)));
+      if (distance > 160) continue;
+      this.place(camera, item.x, base(item.x, item.z) + 1.4, item.z, 'objective', 'carry:' + item.id,
+        `${CARRY_ITEMS[item.kind].displayName} · ${distance} m`, `${distance} m`, -1, true);
     }
     if (state.primaryObjectivesCompleted && (state.extraction || state.albatross?.extractionAvailable)) {
       const zone = state.extraction ?? state.albatross!;
@@ -162,6 +180,13 @@ export class MissionMarkers {
       const distance = Math.round(Math.sqrt(distanceSquared(position, pickup)));
       this.place(camera, pickup.x, base(pickup.x, pickup.z) + 2.6, pickup.z, 'extraction', 'pickup',
         `Ballon · ${pickup.label} · ${distance} m`, `${distance} m`, -1, true);
+    }
+    for (const ping of state.pings ?? []) {
+      const slot = players.find(({ id }) => id === ping.operatorId)?.slot;
+      if (slot === undefined || ping.until <= state.tick) continue;
+      const distance = Math.round(Math.sqrt(distanceSquared(position, ping)));
+      this.place(camera, ping.x, base(ping.x, ping.z) + 1.6, ping.z, 'ping', `ping:${ping.operatorId}`, `Markierung · ${distance} m`,
+        `${distance} m`, -1, true, SLOT_COLORS[slot] ?? '#ffffff');
     }
     if (horde) {
       for (const alarm of state.alarms) {

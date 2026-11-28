@@ -2,6 +2,7 @@ import type { Heightfield } from '../world/Terrain.ts';
 import { placePointsOfInterest } from '../world/PointsOfInterest.ts';
 import type { PointOfInterest } from '../world/PointsOfInterest.ts';
 import type { PositionXZ } from '../config/movement.ts';
+import type { ObjectiveStage, StructureDefinition } from './objectiveStages.ts';
 
 export interface Circle extends PositionXZ { radius: number }
 export interface PlayerSpawnRegion extends Circle { facing: number }
@@ -44,6 +45,8 @@ interface ObjectiveRules {
 export type ObjectiveDefinition = ObjectiveRules & (
   | (Circle & { kind: 'activate'; defenseSeconds?: number; defenseRequiresPresence?: true })
   | { kind: 'destroy-nests'; count: number; target?: PositionXZ }
+  /** Gestuftes Ziel (8.4A): Ort der Anlage, Stufen mit Teilaufgaben und die Strukturen der Anlage. */
+  | (Circle & { kind: 'staged'; stages: readonly ObjectiveStage[]; structures?: readonly StructureDefinition[] })
 );
 
 /** Legacy nest quotas were optional by default. Generated objectives declare their role explicitly. */
@@ -132,6 +135,36 @@ export const BODENBRUCH: MissionDefinition = {
   ],
 };
 
+/**
+ * Testgelände der Zielstufen (8.4A, nur im lokalen Debug-Raum mit `FREEFALL_STAGE_TESTFIELD=1`): eine Relaisstation am Ort
+ * von Alpha mit allen Bausteinen. Die Anlage selbst (Mast, Kästen, Konsolen) baut 8.4B; hier zeigen nur Marker die Punkte.
+ */
+const testSwitch = { x: -104, z: 30, radius: 1.8 };
+export const STAGE_TESTFIELD: MissionDefinition = {
+  id: 'mission.stage_testfield',
+  displayName: 'Testgelände Zielstufen',
+  briefing: 'Relaisstation am Ort von Alpha: Diagnose, Instandsetzung mit Reparatur, Brennstoffzelle und Ausrichtung, danach der Uplink.',
+  world: BODENBRUCH_WORLD,
+  objectives: [
+    {
+      id: 'relay', kind: 'staged', label: 'Relaisstation Alpha', x: -100, z: 34, radius: 12,
+      structures: [{ id: 'mast', label: 'Antennenmast', x: -100, z: 34, radius: .8, maxHp: 600, repairSeconds: 6, repairRestore: .4 }],
+      stages: [
+        { id: 'diagnose', label: 'Lage erfassen', tasks: [{ id: 'console', kind: 'interact', label: 'Diagnose', x: -97.5, z: 34, radius: 1.8 }] },
+        { id: 'repair', label: 'Instandsetzen', tasks: [
+          { id: 'cable', kind: 'interact', label: 'Schaltkasten reparieren', ...testSwitch, holdSeconds: 4 },
+          { id: 'power', kind: 'deliver', label: 'Brennstoffzelle einsetzen', item: 'fuel-cell', sources: [{ x: -118, z: 30 }], x: -101.5, z: 36.5, radius: 1.8 },
+          { id: 'align', kind: 'sync', label: 'Antenne ausrichten', points: [{ x: -94, z: 31, radius: 1.6 }, { x: -106, z: 37.5, radius: 1.6 }],
+            windowSeconds: 1.5, soloWindowSeconds: 8 },
+        ] },
+        { id: 'uplink', label: 'Uplink', tasks: [{ id: 'uplink', kind: 'uplink', label: 'Uplink', structure: 'mast', x: -100, z: 34, radius: 9,
+          overload: { minSeconds: 20, maxSeconds: 30, holdSeconds: 2, points: [testSwitch, { x: -95, z: 39, radius: 1.8 }] } }] },
+      ],
+    },
+    { id: 'nests', kind: 'destroy-nests', label: 'Schwarmnester zerstören', count: 1 },
+  ],
+};
+
 export const WORLD_REGISTRY: ReadonlyMap<string, WorldDefinition> = new Map([[BODENBRUCH_WORLD.id, BODENBRUCH_WORLD]]);
-export const MISSION_REGISTRY: ReadonlyMap<string, MissionDefinition> = new Map([[BODENBRUCH.id, BODENBRUCH]]);
+export const MISSION_REGISTRY: ReadonlyMap<string, MissionDefinition> = new Map([[BODENBRUCH.id, BODENBRUCH], [STAGE_TESTFIELD.id, STAGE_TESTFIELD]]);
 export const BODENBRUCH_ROOM = 'bodenbruch';

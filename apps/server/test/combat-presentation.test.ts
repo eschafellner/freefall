@@ -6,8 +6,9 @@ import { playerSnapshot } from '../src/networking/snapshots.ts';
 import { Battlefield } from '../src/simulation/Battlefield.ts';
 
 const ground: WorldDefinition = { ...BODENBRUCH.world, obstacles: [], half: 40 };
+// A low, deep container: the canister hops onto its roof and comes to rest there.
 const barrier: WorldDefinition = {
-  ...ground, obstacles: [{ x: 0, z: -3, halfX: 3, halfZ: .25, height: 5, kind: 'container' }],
+  ...ground, obstacles: [{ x: 0, z: -5, halfX: 3, halfZ: 3, height: .6, kind: 'container' }],
 };
 
 function setup(world: WorldDefinition) {
@@ -54,7 +55,8 @@ test('release, projectile and fuse share an ID; detonation uses the server conta
     const [end] = field.grenades.snapshot()!;
     assert.deepEqual([blast.x, blast.y, blast.z], [end.x, end.y, end.z]);
     assert.equal(blast.contact?.surface, world === ground ? 'dirt' : 'metal');
-    assert.deepEqual(blast.contact?.normal?.map((value) => value || 0), world === ground ? [0, 1, 0] : [0, 0, 1]);
+    assert.deepEqual(blast.contact?.normal?.map((value) => value || 0), [0, 1, 0]);
+    if (world === barrier) assert.ok(Math.abs(blast.y - .675) < .01 && blast.z < -2 && blast.z > -8, `rests on the roof: ${blast.y} ${blast.z} ${blast.contact?.surface}`);
     for (let i = 0; i < 24; i++) assert.ok(!step().some((event) => event.type === 'blast'));
     assert.equal(field.grenades.snapshot(), undefined);
   }

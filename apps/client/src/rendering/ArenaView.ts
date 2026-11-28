@@ -10,12 +10,13 @@ import { shotRays } from '@freefall/shared';
 import type { AtmosphereState, Circle, ExplosionEvent, HordeFrame, MeleeEvent, MissionDefinition, MissionSnapshot, OperatorPosition, PlanetAtmosphereProfile, PlayerState, PlayersSnapshot, PositionXZ, PostureState, ShotEvent, WeaponSlot, WorldDefinition } from '@freefall/shared';
 import { MissionEnvironment } from './mission/MissionEnvironment.ts';
 import { disposeMissionMeshes } from './mission/disposeMissionMeshes.ts';
+import { CARRY_BACK_OFFSET, CarryItemsView } from './mission/CarryItemsView.ts';
 import { MissionMarkers } from './mission/MissionMarkers.ts';
 import { SwarmBreachController } from './mission/SwarmBreachController.ts';
 import {
   CAMERA_BACK, CARRIER_WORLD, WORLD_PROFILES, groundHeight, GROUND_HIT_ZONES, MAX_PITCH, MUZZLE_HEIGHT, WEAPONS, aimRay, allowsPostureAction, groundHitZoneTop,
   isCarrierScene, isGroundPosture, landingShip, missionGround, newPosture, postureCollider, postureDistanceSquared, shotWorldLimit,
-  tacticalAimPitch, tacticalAimYaw, tacticalMuzzle, tacticalShotLimit,
+  obstacleIntersection, tacticalAimPitch, tacticalAimYaw, tacticalMuzzle, tacticalShotLimit, terrainIntersection,
 } from '@freefall/shared';
 import { AlbatrossView } from './mission/AlbatrossView.ts';
 import { Carrier } from './mission/Carrier.ts';
@@ -62,6 +63,23 @@ function dropCamera(phase: string, e: number): [number, number, number, number, 
 }
 
 export class ArenaView {
+  /**
+   * Ground point under the crosshair (terrain and obstacles of the mission surface) for a squad ping. Looking into the
+   * sky or past `range` returns the point `range` metres along the view, so a ping still marks the direction.
+   */
+  aimPoint(range: number): PositionXZ | undefined {
+    const world = this.mission?.surface;
+    if (!world || !this.missionActive) return undefined;
+    const { x, y, z } = this.camera.getWorldPosition(this.pingOrigin);
+    const { x: dx, y: dy, z: dz } = this.camera.getWorldDirection(this.pingDirection);
+    let distance = Math.min(range, terrainIntersection(world, x, y, z, dx, dy, dz, 0, range));
+    for (const obstacle of world.obstacles) distance = Math.min(distance, obstacleIntersection(obstacle, x, y, z, dx, dy, dz, 0, distance));
+    const half = world.half;
+    return { x: Math.max(-half, Math.min(half, x + dx * distance)), z: Math.max(-half, Math.min(half, z + dz * distance)) };
+  }
+  private readonly pingOrigin = new T.Vector3();
+  private readonly pingDirection = new T.Vector3();
+
   /** Own weapons for camera kick and reticle range (the server-accepted loadout). */
   ownWeapons: Readonly<Record<WeaponSlot, EffectiveWeapon>> = WEAPONS;
   readonly canvas: HTMLCanvasElement;
@@ -95,6 +113,7 @@ export class ArenaView {
     environment: MissionEnvironment;
     breach: SwarmBreachController;
     pois: PointsOfInterestView;
+    carry: CarryItemsView;
     surface: MissionDefinition['world'];
     /** Surface once the Albatross has left empty: the landing site is open ground. */
     openSurface: MissionDefinition['world'];
@@ -166,12 +185,14 @@ export class ArenaView {
       environment.root.add(breach.root);
       const pois = new PointsOfInterestView(definition.world);
       environment.root.add(pois.root);
+      const carry = new CarryItemsView(definition.world);
+      environment.root.add(carry.root);
       this.scene.add(environment.root);
       const surface = missionGround(definition.world);
       const openSurface = missionGround(definition.world, false);
       breach.world = surface;
       const atmosphere = surface.terrain && surface.planetId ? WORLD_PROFILES.get(surface.planetId)?.atmosphere : undefined;
-      this.mission = { definition, environment, breach, pois, surface, openSurface, atmosphere };
+      this.mission = { definition, environment, breach, pois, carry, surface, openSurface, atmosphere };
       if (!this.operation) {
         const carrier = new Carrier(), ship = new AlbatrossView(), recovery = new RecoveryView();
         const convicts = new ConvictView(this.scene);
@@ -353,8 +374,11 @@ export class ArenaView {
 
   explosion(event: ExplosionEvent, distance: number, alive: boolean, now: number): void {
     this.grenades.explode(event, now, this.camera);
-    if (alive && distance < 22) this.cameraRig.blast((1 - distance / 22) ** 2);
+    if (alive && distance < 26) this.cameraRig.blast((1 - distance / 26) ** 2);
   }
+
+  /** Contacts of flying grenades with the ground or walls (for their sound). */
+  set onGrenadeImpact(listener: GrenadeView['onImpact']) { this.grenades.onImpact = listener; }
 
   melee(event: MeleeEvent, own: boolean, alive: boolean, now: number): void {
     if (own && alive && event.damage > 0) this.cameraRig.impulse('melee', .24);
@@ -496,6 +520,8 @@ export class ArenaView {
         operation.carrier.update(now, state, low, this.renderer.getPixelRatio(), operators);
         operation.ship.update(state, missionTick, this.quality, latest, mission.surface, cameraPreferences.reducedMotion);
         mission.pois.update(state.pickups, now, cameraPreferences.reducedMotion);
+        mission.carry.update(carrier ? undefined : state.carryItems, latest?.players,
+          (slot, target) => this.players.anchor(slot, CARRY_BACK_OFFSET, target), now, cameraPreferences.reducedMotion);
         operation.recovery.update(state.result || state.state === 'RETURN_TO_CARRIER' ? undefined : state.extraction,
           missionTick, dt, latest, own, position, mission.surface);
         const ship = operation.ship.root;
@@ -552,7 +578,7 @@ export class ArenaView {
           mission.environment.debug.visible = debug;
           mission.breach.update(state.nests, missionTick, this.camera, low);
           this.markers.update(mission.definition, state, this.camera, position, missionTick, hAlpha > .5 ? h2 : h1,
-            showMarkers && state.state !== 'DEPLOYMENT' && !securedLift);
+            showMarkers && state.state !== 'DEPLOYMENT' && !securedLift, latest?.players);
         } else this.markers.root.hidden = true;
       } else operation.convicts.draw([], missionTick, now, dt, this.camera, true);
     }

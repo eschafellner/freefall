@@ -357,6 +357,43 @@ test('grenade blasts respect friendly fire and self damage, and only query cells
   assert.ok(events.some((event) => event.type === 'blast'));
 });
 
+test('grenades carry about 30 % farther, bounce off ground and walls and roll out before the fuse ends', () => {
+  const field = new Range(open);
+  const thrower = field.addPlayer('t');
+  const horde = new HordeManager();
+  const grid = new UniformGrid(open.half);
+  const track = (world: WorldDefinition, z: number, speed = grenade.throw.speed) => {
+    place(thrower, 0, z);
+    const grenades = new Grenades();
+    const definition = { ...grenade, throw: { ...grenade.throw, speed } };
+    grenades.launch({ ...thrower, pitch: 0, yaw: 0, loadout: { ...thrower.loadout, grenade: definition } } as SimPlayer, 0);
+    const path: GrenadeState[] = [];
+    for (let tick = 1; tick < definition.fuseTicks; tick++) {
+      grenades.update(tick, horde, grid, world, [], () => {});
+      path.push({ ...grenades.snapshot()![0] });
+    }
+    return path;
+  };
+  const landing = (path: GrenadeState[], z: number) => z - path.find(({ y }) => y <= .1)!.z;
+  const metal = track(open, 20), old = track(open, 20, 13);
+  assert.equal(grenade.throw.speed, 15.1);
+  const ratio = landing(metal, 20) / landing(old, 20);
+  assert.ok(ratio > 1.24 && ratio < 1.36, `carry ratio ${ratio}`);
+  const first = metal.findIndex(({ y }) => y <= .1);
+  assert.ok(metal.slice(first).some(({ y }) => y > .25), 'the canister hops after the first ground contact');
+  const dirt = track({ ...open, id: 'world.bodenbruch' }, 20);
+  const rest = dirt.at(-1)!;
+  assert.deepEqual(dirt.at(-2), rest, 'on soil the canister lies still before it detonates');
+  const roll = 20 - rest.z - landing(dirt, 20);
+  assert.ok(roll > .5 && roll < 2.5, `it rolls out ${roll} m after landing`);
+  // The carrier deck lets it skid on much farther than soil.
+  assert.ok(20 - metal.at(-1)!.z > 20 - rest.z + 1.5, `metal ${20 - metal.at(-1)!.z} vs dirt ${20 - rest.z}`);
+  // A wall reflects the canister back towards the thrower instead of letting it pass or stick.
+  const bounced = track(wall, 1);
+  assert.ok(bounced.every(({ z }) => z > -1.8), 'never passes the barrier');
+  assert.ok(bounced.at(-1)!.z > -1.5, `rests in front of the barrier at ${bounced.at(-1)!.z}`);
+});
+
 // ---------------------------------------------------------------------------------------------------------------
 // 15.4 Melee
 

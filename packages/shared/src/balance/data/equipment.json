@@ -15,7 +15,7 @@
         "structure.swarm_nest": 2
       },
       "throw": {
-        "speed": 13,
+        "speed": 15.1,
         "pitchOffset": 0.34,
         "minPitch": -0.35,
         "gravity": 13,

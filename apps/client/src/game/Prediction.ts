@@ -1,5 +1,5 @@
 import {
-  BALANCE, BASE_LOADOUT, advancePosture, applyPostureInput, constrainTether, copyPosture, diveEnvelope, freshStamina,
+  BALANCE, BASE_LOADOUT, advancePosture, applyPostureInput, carryInput, carryMobility, constrainTether, copyPosture, diveEnvelope, freshStamina,
   groundHeight, isGroundPosture, lerpAngle, newPosture, postureCollider, postureSweep, sampleDive, staminaFromSnapshot,
 } from '@freefall/shared';
 import type { EffectiveLoadout, EffectiveMobility, PlayerInput, PlayerState, PositionXZ, PostureState, StaminaState, WorldDefinition } from '@freefall/shared';
@@ -30,6 +30,8 @@ export class Prediction {
   /** Speeds, dive, slide and stamina of the own armor; set from the confirmed loadout. */
   mobility: EffectiveMobility = BASE_LOADOUT.mobility;
   slide = BASE_LOADOUT.slide;
+  /** Trägt der Operator einen Gegenstand (aus dem bestätigten Snapshot)? Dann gelten die Trage-Regeln wie am Server. */
+  carrying = false;
   /** Predicted stamina, re-based on every snapshot like the position. */
   stamina: StaminaState = freshStamina(BASE_LOADOUT.mobility.stamina);
   posture = newPosture();
@@ -56,8 +58,9 @@ export class Prediction {
     advancePosture(this.position, this.posture, this.tick, this.balance, this.world, this.tether);
     // Like the server: an input of an earlier life is acknowledged but does not move the operator.
     if (input.life !== undefined && input.life !== this.life) return;
-    applyPostureInput(this.position, this.posture, input, this.tick, this.balance, this.world, this.tether,
-      this.mobility, this.slide, this.mobility, this.stamina);
+    const mobility = this.carrying ? carryMobility(this.mobility) : this.mobility;
+    applyPostureInput(this.position, this.posture, this.carrying ? carryInput(input) : input, this.tick, this.balance, this.world, this.tether,
+      mobility, this.slide, mobility, this.stamina);
   }
 
   /** Armor of the own loadout: speeds, dive, slide and stamina rules. */
@@ -93,6 +96,7 @@ export class Prediction {
     this.tick = serverTick;
     this.posture = player.posture ? copyPosture(player.posture) : newPosture(player.bodyYaw ?? player.yaw);
     this.stamina = staminaFromSnapshot(player.stamina, this.mobility.stamina);
+    this.carrying = !!player.carry;
     while (this.pending[0] && this.pending[0].seq <= player.ack) this.pending.shift();
     if (snap) this.pending.length = 0;
     if (this.alive) for (const input of this.pending) this.move(input);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ARENA_HALF, BODENBRUCH, ENEMY_TYPES, FRAG, HordeFrame, MAX_ENEMIES, NET, PLAYER, RUNNER_TYPE, TEST_RIFLE, aimRay, decodeHorde,
+  groundHeight,
 } from '@freefall/shared';
 import type { PlayerInput } from '@freefall/shared';
 import { HordeManager } from '../src/ecs/HordeManager.ts';
@@ -202,7 +203,8 @@ test('simultaneous blasts in a full grid credit each kill once and respect dista
   const fuse = Math.ceil(FRAG.fuseSeconds * NET.tickHz);
   for (let t = 1; t < fuse; t++) grenades.update(t, arena.horde, grid, world, arena.players, record);
   const landed = grenades.snapshot()![0];
-  assert.ok(landed.z < 1 && landed.z > 0 && landed.y <= .11);
+  // The canisters rebound off the wall and stay on the thrower's side.
+  assert.ok(landed.z < .7 && landed.y - groundHeight(world, landed.x, landed.z) <= .11, `landed at ${landed.z}`);
   assert.equal(blastDamage(landed, 0, .5, 2, world), 0);
   assert.equal(blastDamage(landed, 40, .5, 0, world), 0);
   assert.ok(blastDamage(landed, 3, .5, 0, world) < blastDamage(landed, 0, .5, 0, world));

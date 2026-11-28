@@ -94,14 +94,16 @@ const GOLDEN_TRACES = {
   // walk to their posts, so every mission trace shifts. Without the pod colliders (and with the old strike points and
   // disabledThrusters 2) every previous fingerprint is reproduced exactly; the 60 s takeoff is not part of the trace and
   // the arena is unchanged.
-  arena: 'f52a57b052421856f0b7b5a5e783d5760bb6397e8c54799d1def266cbf03967f',
-  'mission.easy': '9f207a89874b075b1df01df07a811b64d2bff0b4835f25f433e409e5b9f6facb',
-  'mission.normal': '9c953e8888bbc0b4f08b975ae095c86eaf7f32fcca925227150fb07a4373c8b2',
-  'mission.challenging': '96a2646336f387949d43f2bccc332128f701793df98a99a0824451d70508666d',
-  'mission.hard': '0c3298418c19a6a7d01f1f730b7d78740d9093aaa91da91efcf133b8364f4443',
-  'mission.extreme': '56e2439bce630e9aef622c26ae4b9e42756a16a303b741c17c81098a73e9d7cd',
-  'mission.nightmare': '673e252859b5f638e0d885428a04fa3fc1f0fb83456b8c89401bd580ab99b81b',
-  'mission.freefall': '127a15696c27843496b65edd8521c5558e1e4a14a5ddea3097529052c5815cc6',
+  // 2026-11-28: grenades are thrown at 15.1 instead of 13 m/s (about 30 % more carry) and bounce, skid and roll out per
+  // surface instead of stopping at the first contact. Blast points, hits and kills shift in every trace.
+  arena: 'db1e1ec1f31a0561d107196aaaff2f6e943984de528559f460189a137239c7ca',
+  'mission.easy': 'cd173b0a5f25a049c273b09bf1866256f992346ad2efe31d54e6dfb01ad157c7',
+  'mission.normal': 'be350cca1b70063d33e3e464086fab8312752418395aeed86ea5d3dfd37496da',
+  'mission.challenging': '7ca90ee4609c3fe7ec0d5aedc5347d61490444eb0919d7f85c1cb119b115ab35',
+  'mission.hard': '5c9586f2ce724bf681a44b48d383de7988f65b70e246ce3df8ddcd4cfd3d43cc',
+  'mission.extreme': 'd90c5b34dc3685e58bb2df17f541caf41a7833e955555c89e26a903473e96048',
+  'mission.nightmare': '0aee3b7eceb70c6041506679591b70f203184d3619c8e564249970a8fe191581',
+  'mission.freefall': '8b07dd8b731f293cf3decaf871d7d9c6c23ed6b4f101dbbd08739971d08cc783',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
