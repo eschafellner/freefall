@@ -66,6 +66,8 @@ export interface GrenadeState {
   detonates: number;
   /** Launch sample carried by the first snapshots to interpolate into the flight. */
   release?: CombatPosition & { tick: number };
+  /** Granate des Sperrfeuers (8.4B): fällt aus dem Himmel, der Client zeichnet keinen Kanister. */
+  shell?: true;
 }
 
 export const ARENA_ROOM = 'freefall';

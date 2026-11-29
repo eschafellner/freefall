@@ -6,7 +6,7 @@ const urls = new WeakMap<WorldDefinition, string>();
 /** Auflösung des Geländebilds: 768 px auf 480 m, scharf genug für die Minimap (80 m Radius). */
 export const RELIEF_SIZE = 768;
 
-const SOLID = new Set(['rock', 'ice', 'arch-pier', 'arch-span', 'bunker', 'barrier', 'container']);
+const SOLID = new Set(['rock', 'ice', 'arch-pier', 'arch-span', 'bunker', 'barrier', 'container', 'relay']);
 
 /**
  * Schummerung des Geländes als Bild für die Lagekarte: Höhenstufen, Hangschatten aus Nordwest, Höhenlinien alle

@@ -3,7 +3,7 @@ import type { MissionSnapshot, PlayerState, PositionXZ } from '@freefall/shared'
 
 /**
  * Lagekarte (TAB): nur Operator, Markierungen, Ziele, Albatross und Ballon-Extraktion. Points of Interest, Nester, Gegner und
- * Pickups bleiben bewusst draußen. Die Zustände steuern die Darstellung:
+ * Pickups bleiben bewusst draußen, außer in Gebieten, die das Funkfenster „Aufklärung“ aufgedeckt hat (Nester, Fundorte). Die Zustände steuern die Darstellung:
  * - `inactive`: noch nicht aktiv (gesperrtes Ziel, Extraktion vor den Hauptzielen), ausgegraut.
  * - `active`: jetzt erreichbar. `live`: läuft gerade (Verteidigung, Countdown).
  * - `done`: erfüllt. `lost`: gescheitert, abgebrochen, zerstört oder abgeflogen.
@@ -49,17 +49,33 @@ const FRESH_PING = Math.round(1.6 * NET.tickHz);
 export interface MapPose extends PositionXZ { readonly yaw: number }
 export type PoseSource = () => MapPose | undefined;
 
+/** Aufgeklärtes Gebiet (Funkfenster Aufklärung, 8.4B) mit den Nestern und Fundorten darin. */
+export interface MapIntel {
+  readonly areas: readonly (PositionXZ & { radius: number })[];
+  readonly nests: readonly PositionXZ[];
+  readonly finds: readonly PositionXZ[];
+}
+
 export interface TacticalMapModel {
   readonly objectives: readonly MapObjective[];
+  readonly intel?: MapIntel;
   readonly albatross?: MapExtraction;
   readonly balloon?: MapExtraction;
   readonly operators: readonly MapOperator[];
   readonly pings: readonly MapPing[];
 }
 
-const shortLabel = (label: string) => label.replace(/^Kommunikationsanlage /, '');
+const shortLabel = (label: string) => label.replace(/^(Kommunikationsanlage|Relaisstation) /, '');
 
-export function tacticalMapModel(mission: MissionSnapshot, players: readonly PlayerState[], ownId: string): TacticalMapModel {
+export function tacticalMapModel(mission: MissionSnapshot, players: readonly PlayerState[], ownId: string,
+  finds: readonly PositionXZ[] = []): TacticalMapModel {
+  const areas = mission.support?.intel ?? [];
+  const inside = (point: PositionXZ) => areas.some((area) => (point.x - area.x) ** 2 + (point.z - area.z) ** 2 <= area.radius ** 2);
+  const intel: MapIntel | undefined = areas.length ? {
+    areas,
+    nests: mission.nests.filter((nest) => nest.state !== 'DESTROYING' && nest.state !== 'DESTROYED' && inside(nest)).map(({ x, z }) => ({ x, z })),
+    finds: finds.filter(inside),
+  } : undefined;
   const objectives: MapObjective[] = [];
   for (const objective of missionObjectives(mission)) {
     const target = objective.kind === 'destroy-nests' ? objective.target : objective;
@@ -67,8 +83,9 @@ export function tacticalMapModel(mission: MissionSnapshot, players: readonly Pla
     if (!target || !entry) continue;
     const state: MapMarkerState = entry.state === 'locked' ? 'inactive' : entry.state === 'available' ? 'active'
       : entry.state === 'defending' ? 'live' : entry.state === 'complete' ? 'done' : 'lost';
+    const live = state === 'active' && entry.tasks?.some((task) => task.state === 'active') ? 'live' : state;
     objectives.push({ id: objective.id, x: target.x, z: target.z, label: shortLabel(objective.label),
-      primary: !isOptionalObjective(objective), state });
+      primary: !isOptionalObjective(objective), state: live });
   }
 
   const extraction = mission.extraction;
@@ -106,7 +123,7 @@ export function tacticalMapModel(mission: MissionSnapshot, players: readonly Pla
         fresh: mission.tick - ping.at < FRESH_PING }] : [];
   });
 
-  return { objectives, albatross, balloon, operators, pings };
+  return { objectives, albatross, balloon, operators, pings, ...(intel && { intel }) };
 }
 
 /**

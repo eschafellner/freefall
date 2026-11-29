@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ALBATROSS, BALANCE, BALLOON, extractionLiftTicks, FRAG, BOARDING_TICKS, BODENBRUCH, CARRIER_ROOM_SIZE, CARRIER_ROOMS, CARRIER_SHIP, DIFFICULTIES, LANDING_STAGE_TICKS, HordeFrame, MAX_ENEMIES, NET, SCHABE_TYPE, BREACHER_TYPE, WIDE_POSITION_SCALE, decodeHorde,
-  distanceSquared, inAlbatross, missionGround, newPosture, openGround, resolveMissionBalance,
+  NEST_ANATOMY, distanceSquared, inAlbatross, missionGround, newPosture, openGround, resolveMissionBalance,
 } from '@freefall/shared';
 import type { DifficultyDefinition, MissionDefinition, MissionEvent, PatrolRegion, PositionXZ } from '@freefall/shared';
 import { GroundNavigation } from '../src/mission/GroundNavigation.ts';
@@ -12,10 +12,13 @@ import { HordeManager } from '../src/ecs/HordeManager.ts';
 import { createPlayer } from '../src/simulation/Player.ts';
 import { damageEnemy } from '../src/systems/combat.ts';
 import { encodeHorde, playerSnapshot } from '../src/networking/snapshots.ts';
+import { relaySite, relayTask } from './support/relays.ts';
 
 const alpha = BODENBRUCH.objectives[0];
 const bravo = BODENBRUCH.objectives[1];
-assert.ok(alpha.kind === 'activate' && bravo.kind === 'activate');
+assert.ok(alpha.kind === 'staged' && bravo.kind === 'staged');
+const alphaSite = relaySite(alpha);
+const bravoSite = relaySite(bravo);
 
 function advance(mission: MissionInstance, count: number): void {
   for (let i = 0; i < count; i++) mission.step();
@@ -174,11 +177,17 @@ test('a mission reconnect restores an airborne dive, which lands without a secon
 test('Alpha gates Bravo and an Albatross departure rewards only living passengers aboard', () => {
   const { mission, player, players } = deployed('easy', BODENBRUCH, 2);
   assert.equal(mission.action(player.id, 'balloon'), false);
-  assert.equal(visit(mission, player, bravo), false);
-  assert.equal(visit(mission, player, alpha), true);
-  assert.equal(mission.snapshot().objectives[0].state, 'defending');
-  advance(mission, 8 * NET.tickHz);
-  assert.equal(visit(mission, player, bravo), true);
+  assert.equal(visit(mission, player, bravoSite.console), false);
+  assert.equal(visit(mission, player, alphaSite.console), true);
+  assert.equal(mission.snapshot().objectives[0].stage, 1, 'the diagnosis opens the repair stage');
+  assert.ok(mission.debug(player.id, 'objective-stage'));
+  assert.equal(visit(mission, player, alphaSite.console), true);
+  assert.equal(relayTask(mission, 'alpha', 'uplink')?.state, 'active');
+  assert.ok(mission.debug(player.id, 'objective-stage'));
+  assert.equal(mission.snapshot().objectives[0].state, 'complete');
+  assert.equal(visit(mission, player, bravoSite.console), true);
+  assert.ok(mission.debug(player.id, 'objective-stage'));
+  assert.ok(mission.debug(player.id, 'objective-stage'));
   advance(mission, 2);
   assert.equal(mission.state, 'EXTRACTION_AVAILABLE');
   const ship = mission.snapshot().albatross!;
@@ -491,8 +500,11 @@ test('rifle hits persistent nest, destroys it and leaves spawned enemies alive',
     shots += mission.shots.filter((shot) => shot.nest === nest.id).length;
     if (!mission.director.nests.active.has(nest.id)) break;
   }
-  assert.ok(shots >= Math.ceil(nest.maxHp / 24));
+  // Since 8.4C open vents take triple damage and the exposed heart 1.5-fold, so fewer rounds than maxHp / 24 can do it.
+  assert.ok(shots >= Math.ceil(nest.maxHp / (24 * NEST_ANATOMY.ventMultiplier)));
   assert.equal(mission.snapshot().nests[0].state, 'DESTROYING');
+  assert.ok(mission.snapshot().pickups!.filter(({ kind, x, z }) => kind === 'tissue' && distanceSquared({ x, z }, nest) < 5 ** 2).length >= NEST_ANATOMY.tissue[0],
+    'the remains hold tissue samples');
   assert.equal(mission.snapshot().nestsDestroyed, 1);
   assert.ok(mission.snapshot().threat < threatBefore);
   assert.equal(mission.snapshot().objectives[2].state, 'complete');
@@ -501,7 +513,9 @@ test('rifle hits persistent nest, destroys it and leaves spawned enemies alive',
   advance(mission, 40 * NET.tickHz);
   assert.equal(mission.snapshot().nests[0].state, 'DESTROYED');
   assert.equal(mission.horde.count, lastCount);
-  assert.ok(mission.drainEvents().some((event) => event.type === 'SwarmNestDamaged' && event.nestId === nest.id));
+  const events = mission.drainEvents();
+  assert.ok(events.some((event) => event.type === 'SwarmNestDamaged' && event.nestId === nest.id));
+  assert.deepEqual(events.filter((event) => event.type === 'SwarmNestPhase').map((event) => event.type === 'SwarmNestPhase' && event.phase), [1, 2]);
 });
 
 test('difficulty parameters and per-tick enemy budgets apply at all seven levels', () => {
@@ -577,7 +591,8 @@ for (const [count, method] of [[1, 'albatross'], [2, 'balloon'], [4, 'albatross'
       mission.movementBalance.colliders.STANDING.radius);
     const go = (operator: typeof player, target: PositionXZ, radius: number, surface = false): boolean => {
       const steering = { ...target };
-      for (let i = 0; i < 60 * NET.tickHz; i++) {
+      // 90 s: since 8.4B the route leaves the Bravo compound through a gap of its sandbag ring.
+      for (let i = 0; i < 90 * NET.tickHz; i++) {
         if (distanceSquared(operator, target) <= radius ** 2) return true;
         Object.assign(steering, target);
         if (surface) nav.steer(operator.x, operator.z, steering);
@@ -602,9 +617,14 @@ for (const [count, method] of [[1, 'albatross'], [2, 'balloon'], [4, 'albatross'
     advance(mission, BOARDING_TICKS + LANDING_STAGE_TICKS + 1);
     assert.equal(mission.state, 'ACTIVE_MISSION');
     assert.ok(go(player, { x: player.x, z: player.z + 7 }, 1, true));
-    for (const target of [alpha, bravo]) {
-      assert.ok(go(player, target, 3, true), JSON.stringify({ target, x: player.x, z: player.z }));
+    for (const site of [alphaSite, bravoSite]) {
+      const target = site.console;
+      assert.ok(go(player, target, 1.2, true), JSON.stringify({ target, x: player.x, z: player.z }));
       assert.ok(mission.interact(player.id));
+      assert.ok(mission.debug(player.id, 'objective-stage'));
+      advance(mission, 7);
+      assert.ok(mission.interact(player.id));
+      assert.ok(mission.debug(player.id, 'objective-stage'));
       advance(mission, 2);
     }
     const ship = mission.snapshot().albatross!;

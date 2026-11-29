@@ -1,4 +1,4 @@
-import { NET, distanceSquared, openGround } from '@freefall/shared';
+import { NEST_ANATOMY, NET, STAGE_RULES, distanceSquared, openGround } from '@freefall/shared';
 import type {
   MissionBalance, MissionDefinition, MissionEvent, MissionState, PatrolRegion, PositionXZ, SwarmBreachRegion,
 } from '@freefall/shared';
@@ -44,6 +44,11 @@ export class EncounterDirector {
   private nextGlobalCall = 0;
   private nextExtractionPressure = 0;
   private extractionFocus?: PositionXZ;
+  /** Laufender Uplink eines gestuften Ziels und der nächste Verstärkungsversuch dorthin. */
+  private objectiveFocus?: PositionXZ;
+  private nextObjectivePressure = 0;
+  /** Larven der Wucherungen je Ziel-Schlüssel (eine Gruppe je Anlage). */
+  private readonly larvaGroups = new Map<string, PatrolGroup>();
   private alertHeat = 0;
   private readonly regionalCalls = new Map<string, number>();
   private readonly garrisons = new Map<number, PatrolGroup>();
@@ -88,6 +93,25 @@ export class EncounterDirector {
     this.spawns = new SpawnManager(mission, horde, this.patrols.navigation, players, balance,
       (position) => this.nests.blocksSpawn(position, ENEMY_GROUND_RADIUS));
     this.pacing = new HordeDirector(mission.world, balance, horde, this.spawns, this.patrols, waveRandom, emit);
+    // Ein Nest, das zum Bau wächst, bekommt ab Normal einen Durchbruchskäfer als Wache dazu.
+    this.nests.onGrow = (nest) => {
+      if (nest.stage !== 'burrow' || this.balance.castes.breacherNestGuards <= 0) return;
+      const entry = this.breachers.get(nest.id);
+      if (entry) entry.guards++;
+      else this.breachers.set(nest.id, { guards: 1, called: 0 });
+    };
+  }
+
+  /**
+   * Schrei eines verwundeten Nests (8.4C): Lärm wie ein Rettungssignal alarmiert die Gruppen ringsum, und das Nest stößt
+   * sofort einige Jäger aus (auf Leicht Schaben).
+   */
+  nestScream(nestId: number, tick: number): void {
+    const nest = this.nests.active.get(nestId);
+    if (!nest) return;
+    this.patrols.reportNoise(nest, 'beacon', tick);
+    nest.rush += NEST_ANATOMY.screamHunters + Math.floor(this.level / 3);
+    nest.spawnCooldown = Math.min(nest.spawnCooldown, tick + 1);
   }
 
   deploy(tick: number): void {
@@ -267,7 +291,9 @@ export class EncounterDirector {
       this.liveAssaultBreakers(this.horde) < castes.maxActiveAssaultBreakers;
     const owed = this.breachers.get(nest.id);
     const breacher = !assault && !!owed && (owed.called > 0 || owed.guards > 0);
-    const type = assault ? castes.assaultBreakerWireType : breacher ? castes.breacherWireType : this.balance.nest.spawnWireType;
+    const screaming = !assault && !breacher && nest.rush > 0;
+    const type = assault ? castes.assaultBreakerWireType : breacher ? castes.breacherWireType
+      : screaming && castes.hunterPatrolShare > 0 ? castes.hunterWireType : this.balance.nest.spawnWireType;
     const slot = this.spawns.spawnAuthored('nest', exit, nest, 'nest-' + nest.id, type);
     if (slot === SPAWN_DEFERRED) return;
     if (slot < 0) return false;
@@ -279,6 +305,8 @@ export class EncounterDirector {
       if (owed!.called > 0) owed!.called--;
       else owed!.guards--;
       this.casteSpawns.breachers++;
+    } else if (screaming && type === castes.hunterWireType) {
+      this.casteSpawns.hunters++;
     }
     let group = this.garrisons.get(nest.id);
     if (!group || group.state === 'ELIMINATED' || group.members.size >= this.limits.patrolMaxSize ||
@@ -301,12 +329,32 @@ export class EncounterDirector {
   private updateThreat(defending: boolean, extracting: boolean): void {
     const t = this.threatConfig;
     this.threat = Math.round(Math.min(100, t.base + this.level * t.perDifficultyLevel +
-      this.nests.active.size * t.perActiveNest + this.alertHeat + (defending ? t.defending : 0) +
+      this.nests.weight * t.perActiveNest + this.alertHeat + (defending ? t.defending : 0) +
       (extracting ? t.extractingBonus : 0)));
   }
 
+  /**
+   * Larve einer Wucherung: eine Schabe am Austritt, in einer kleinen Gruppe um die Anlage. Liefert undefined, wenn der
+   * Spawn auf einen späteren Tick verschoben ist.
+   */
+  spawnLarva(exit: PositionXZ, anchor: PositionXZ, key: string): boolean | undefined {
+    const slot = this.spawns.spawnAuthored('nest', exit, anchor, key, this.balance.nest.spawnWireType);
+    if (slot === SPAWN_DEFERRED) return undefined;
+    if (slot < 0) return false;
+    let group = this.larvaGroups.get(key);
+    if (!group || group.state === 'ELIMINATED' || group.members.size >= this.limits.patrolMaxSize) {
+      const waypoints = [0, 1, 2, 3].map((k) => ({ x: anchor.x + [7, 0, -7, 0][k], z: anchor.z + [0, 7, 0, -7][k] }))
+        .filter((point) => openGround(this.mission.world, point.x, point.z, 1));
+      const region: PatrolRegion = { id: key, x: anchor.x, z: anchor.z, radius: 7, route: { waypoints: waypoints.length ? waypoints : [exit] } };
+      group = this.patrols.create(region, 0, 0, exit);
+      this.larvaGroups.set(key, group);
+    }
+    this.patrols.attach(group, slot);
+    return true;
+  }
+
   update(tick: number, state: MissionState, defending: boolean, connected: readonly SimPlayer[], living: readonly SimPlayer[],
-    targetPlayers: readonly (SimPlayer | undefined)[], attacking: number, profileAI: boolean): void {
+    targetPlayers: readonly (SimPlayer | undefined)[], attacking: number, profileAI: boolean, focus?: PositionXZ): void {
     if (tick <= this.lastTick) return;
     this.lastTick = tick;
     this.spawns.beginTick(tick, living, profileAI);
@@ -317,6 +365,18 @@ export class EncounterDirector {
       this.patrols.reportNoise(this.extractionFocus, 'beacon', tick);
       this.nextExtractionPressure = tick + this.balance.extraction.pressureIntervalTicks;
     }
+    if (focus && state === 'ACTIVE_MISSION') {
+      // Uplink: der Schwarm bricht in regelmäßigen Abständen nahe der Anlage durch oder verstärkt ein Nest dort.
+      if (!this.objectiveFocus || distanceSquared(this.objectiveFocus, focus) > 1) {
+        this.objectiveFocus = focus;
+        this.nextObjectivePressure = tick + Math.ceil(STAGE_RULES.uplinkPressureFirstSeconds * NET.tickHz);
+      }
+      if (tick >= this.nextObjectivePressure) {
+        this.request(focus, tick);
+        this.patrols.reportNoise(focus, 'beacon', tick);
+        this.nextObjectivePressure = tick + Math.ceil(STAGE_RULES.uplinkPressureSeconds * NET.tickHz);
+      }
+    } else this.objectiveFocus = undefined;
     this.patrols.update(targetPlayers, tick, this.reinforcements < this.limits.reinforcementBudget, this.request, profileAI);
     this.updateThreat(defending, extracting);
     const pressure = 1 + this.threat / this.threatConfig.nestPressureThreatDivisor + (extracting ? this.threatConfig.extractionNestRate : 0);

@@ -9,6 +9,8 @@ import type { CombatContext } from './combat.ts';
 import { protectionOf, resolveDamage } from './damage.ts';
 
 interface Projectile extends GrenadeState {
+  /** Sperrfeuer: liegt bis zur Detonation still und ist für den Client kein Kanister. */
+  shell?: true;
   owner: string;
   vx: number;
   vy: number;
@@ -75,6 +77,16 @@ export class Grenades {
       vx: Math.sin(player.yaw) * speed, vz: -Math.cos(player.yaw) * speed, vy: Math.sin(angle) * toss.speed,
       resting: false, rolling: false, bounces: 0, decel: 0, detonates: tick + definition.fuseTicks, definition });
     context.events?.push({ type: 'grenade-release', id, owner: player.id, ...release });
+  }
+
+  /**
+   * Granate des Sperrfeuers: detoniert an `detonates` am Boden bei (x, z). Schaden, Deckung und Ereignisse laufen wie bei
+   * einer geworfenen Granate, der Besitzer ist der Operator, der das Sperrfeuer gerufen hat.
+   */
+  drop(x: number, z: number, world: WorldDefinition | undefined, tick: number, detonates: number, owner: string, definition: EffectiveGrenade): void {
+    const y = groundHeight(world, x, z) + .09;
+    this.items.push({ x, y, z, id: ++this.serial, owner, release: { x, y, z, tick }, vx: 0, vy: 0, vz: 0, resting: true,
+      rolling: false, bounces: 0, decel: 0, detonates, definition, shell: true });
   }
 
   private advance(g: Projectile, world?: WorldDefinition): void {
@@ -278,9 +290,10 @@ export class Grenades {
   clear(): void { this.items.length = 0; }
 
   snapshot(tick?: number): GrenadeState[] | undefined {
-    if (this.items.length) return this.items.map(({ id, x, y, z, detonates, release }) => ({
+    if (this.items.length) return this.items.map(({ id, x, y, z, detonates, release, shell }) => ({
       id, x, y, z, detonates,
       ...(tick !== undefined && tick - release.tick <= 6 && { release }),
+      ...(shell && { shell }),
     }));
   }
 }

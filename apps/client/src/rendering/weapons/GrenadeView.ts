@@ -508,14 +508,15 @@ export class GrenadeView {
       if (!a || a.tick < this.snapshotFloor) a = b;
       tick = T.MathUtils.lerp(a.tick, b.tick, alpha);
       const cutoff = Math.max(head, this.detonationTick);
-      for (const g of b.grenades ?? []) if (cutoff < g.detonates) this.observe(g, b.tick, now);
+      // Granaten des Sperrfeuers (8.4B) fallen aus dem Himmel: kein Kanister, keine Wurf- und Aufprallgeräusche.
+      for (const g of b.grenades ?? []) if (cutoff < g.detonates && !g.shell) this.observe(g, b.tick, now);
       for (const g of a.grenades ?? []) {
-        if (cutoff >= g.detonates || tick >= g.detonates || (g.release && tick < g.release.tick)) continue;
+        if (g.shell || cutoff >= g.detonates || tick >= g.detonates || (g.release && tick < g.release.tick)) continue;
         this.projectile(g.id, g, b.grenades?.find((next) => next.id === g.id) ?? g, alpha, now, flash, camera);
       }
       for (const g of b.grenades ?? []) {
         const release = g.release;
-        if (!release || tick < release.tick || cutoff >= g.detonates || a.grenades?.some((before) => before.id === g.id)) continue;
+        if (g.shell || !release || tick < release.tick || cutoff >= g.detonates || a.grenades?.some((before) => before.id === g.id)) continue;
         this.projectile(g.id, release, g, b.tick > release.tick ? (tick - release.tick) / (b.tick - release.tick) : 0, now, flash, camera);
       }
     }

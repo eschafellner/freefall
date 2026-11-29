@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { NET, NEST_HIT_HEIGHT, TEAM_COLORS, clearGroundLine, distanceSquared, groundHeight, missionObjectives, CARRY_ITEMS } from '@freefall/shared';
+import { NET, NEST_HIT_HEIGHT, TEAM_COLORS, clearGroundLine, distanceSquared, groundHeight, missionObjectives, CARRY_ITEMS, NEST_STAGES } from '@freefall/shared';
 import type { HordeFrame, MissionDefinition, MissionSnapshot, NestSnapshot, PlayerState, PositionXZ } from '@freefall/shared';
 import { MARKER_PRIORITY, MarkerLayout } from './MarkerLayout.ts';
 import type { MarkerPlacement, MarkerRequest } from './MarkerLayout.ts';
@@ -156,7 +156,7 @@ export class MissionMarkers {
       const entry = state.objectives.find((item) => item.id === objective.id);
       if (entry?.state !== 'available' && entry?.state !== 'defending') continue;
       const distance = Math.round(Math.sqrt(distanceSquared(position, target)));
-      const label = objective.label.replace('Kommunikationsanlage ', '');
+      const label = objective.label.replace(/^(Kommunikationsanlage|Relaisstation) /, '');
       this.place(camera, target.x, base(target.x, target.z) + 2.7, target.z, 'objective', objective.id, `${label} · ${distance} m`,
         `${distance} m`, -1, true);
     }
@@ -223,7 +223,9 @@ export class MissionMarkers {
     }
     if (selectedNest) {
       const { x, z, hp, maxHp } = selectedNest;
-      this.place(camera, x, base(x, z) + 4, z, 'nest', 'nest', 'Schwarmnest', '', hp / maxHp, false);
+      const stage = selectedNest.stage ? NEST_STAGES[selectedNest.stage].displayName : '';
+      this.place(camera, x, base(x, z) + 4 * NEST_STAGES[selectedNest.stage ?? 'mound'].scale, z, 'nest', 'nest',
+        stage ? 'Schwarmnest · ' + stage : 'Schwarmnest', '', hp / maxHp, false);
     }
     this.flush();
     for (let i = this.used; i < this.slots.length; i++) {

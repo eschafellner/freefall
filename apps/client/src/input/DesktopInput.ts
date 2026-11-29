@@ -1,3 +1,4 @@
+import type { SupportKind } from '@freefall/shared';
 import { MAX_PITCH, wrapAngle } from '@freefall/shared';
 import type { DiveIntent, EquipmentCommand, PlayerInput, PostureCommand } from '@freefall/shared';
 
@@ -35,7 +36,7 @@ export class DesktopInput {
   private readonly canvas: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement, onLock: (locked: boolean) => void, onError: () => void, onIdle: () => void, onInteract: () => void, onBalloon: () => void,
-    onPing: () => void = () => {}) {
+    onPing: () => void = () => {}, onSupport: (kind: SupportKind) => void = () => {}) {
     this.canvas = canvas;
     const options = { signal: this.listeners.signal };
     const clear = () => {
@@ -71,6 +72,8 @@ export class DesktopInput {
       if (action === 'INTERACT') onInteract();
       if (action === 'BALLOON') onBalloon();
       if (action === 'PING') onPing();
+      if (action === 'SUPPORT_SUPPLY') onSupport('supply');
+      if (action === 'SUPPORT_BARRAGE') onSupport('barrage');
       if (action === 'RELOAD') this.reloadPressed = true;
       if (action in EQUIPMENT) this.equipment = EQUIPMENT[action as keyof typeof EQUIPMENT];
       if (action in POSTURE) {

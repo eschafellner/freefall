@@ -27,10 +27,9 @@ Die Zielart `staged` (`ObjectiveDefinition`) hat einen Ort (Kreis um die Anlage)
 `MissionStructures` (`apps/server/src/mission/MissionStructures.ts`) führt die Strukturen aller gestuften Ziele: Lebenspunkte, Zustand `INTACT`, `DAMAGED` oder `DISABLED` und `exposed`. Exponiert ist eine Struktur, solange ihr Uplink läuft. Nur dann greift der Schwarm sie an:
 
 - Jede Struktur bietet vier Angriffspunkte knapp vor ihrer Oberfläche, wie die Albatross-Düsen.
-- Gegner ohne Operator-Ziel nehmen eine exponierte Struktur in 30 m Umkreis als Ersatzziel, wenn sie näher liegt als Schiff oder Convicts.
-- Kasten mit Fahrzeugzielen (Durchbruchskäfer) verlassen ihren Operator für die Struktur, sobald sie näher liegt, mit derselben Hysterese wie beim Düsenangriff.
+- Nur die schweren Kasten (Durchbruchskäfer, Assaultbreaker) greifen exponierte Strukturen an. Ohne Operator-Ziel nehmen sie sie im Umkreis von 30 m als Ersatzziel, mit Operator-Ziel verlassen sie es für die Struktur, sobald diese näher liegt (dieselbe Hysterese wie beim Düsenangriff).
 
-Treffer der Operator und Granaten beschädigen Strukturen nicht. Die Kollision der Anlage kommt mit ihren Bauplänen in 8.4B.
+Treffer der Operator beschädigen Strukturen nicht, Granaten kosten sie seit 8.4B die Hälfte ihres Schadens.
 
 ## Tragegegenstände
 
@@ -57,17 +56,11 @@ Reihenfolge von **E** im Einsatz: Nachschubcontainer → Gegenstand eines Points
 
 Ältere Clients ignorieren die optionalen Felder. Im Client zeigen `apps/client/src/ui/objectiveStages.ts` den Hinweis an **E**, die Teilaufgaben im TAB-Overlay und dringende Zeilen ohne TAB (laufender Uplink mit Integrität, Ausfall, getragener Gegenstand). `CarryItemsView` zeichnet die Gegenstände: am Boden mit Lichtsäule in ihrer Farbe, getragen am Rücken. Marker zeigen Gegenstände am Boden bis 160 m.
 
-## Testgelände
+## Erprobung
 
-`STAGE_TESTFIELD` (`mission.stage_testfield`) ist eine Relaisstation am Ort von Alpha mit allen Bausteinen außer `hold` und `destroy`: Diagnose, dann Schaltkasten, Brennstoffzelle und Ausrichtung, dann Uplink mit zwei Überlastpunkten. Es steht im Missionsregister, aber auf keiner Planetenliste.
-
-```bash
-FREEFALL_MISSION_DEBUG=1 FREEFALL_STAGE_TESTFIELD=1 npm run dev
-```
-
-Der lokale Debug-Raum startet dann das Testgelände. Mit „Direkt landen“ im Debug-Menü beginnt der Einsatz. Die Anlage hat noch keine Modelle, die Punkte zeigen nur Marker und Hinweise.
+Das Testgelände aus 8.4A ist durch Operation Bodenbruch v2 ersetzt. Dort sind Alpha und Bravo Relaisstationen ([Relaisstation](RELAISSTATION.md)). Im Debug-Menü schließt „Stufe abschließen“ die laufende Stufe ab.
 
 ## Prüfung
 
 - `apps/server/test/objective-stages.test.ts`: Stufenfolge, Haltezeit und Abbruch, Sync-Fenster allein und im Trupp, Lieferung, Uplink mit Zone, Überlast, Ausfall, Rasten und Reparatur, Dauer nach Schwierigkeit, Nestziel, Debug-Abschluss, Trage-Regeln im Einsatz (Tempo, Sprint, Waffe, Ablegen, Tod) und der Durchbruchskäfer am exponierten Mast.
-- `scripts/playtest-stages.mjs [Ausgabe]`: spielt das Testgelände im Browser durch und nimmt Hinweise, Overlay, Gegenstand am Boden und am Rücken, Haltezeit, Uplink, Ausfall und Reparatur auf.
+- `scripts/playtest-relay.mjs [Ausgabe]`: Browser-Aufnahmen an der Relaisstation Alpha von Bodenbruch ([Relaisstation](RELAISSTATION.md)).

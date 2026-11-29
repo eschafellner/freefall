@@ -240,6 +240,8 @@ export function updateReload(player: SimPlayer, tick: number, context?: CombatCo
 export interface CombatTargets {
   /** Armor class of the targets (swarm nests). Default 1, unarmored. */
   readonly armorClass?: number;
+  /** Armor class of one target when the set mixes structures (nests and growths). */
+  armorClassOf?(id: number): number;
   intersect(ray: AimRay, max: number, min?: number): { nestId: number; distance: number } | undefined;
   /** Returns the health actually removed. */
   hit(nestId: number, amount: number, tick: number, shooter: string): number;
@@ -454,7 +456,7 @@ function tracePellet(h: HordeManager, player: SimPlayer, ray: AimRay, yaw: numbe
     allyOperator = allyConvict = undefined;
     end = nest.distance;
     const { amount } = resolveDamage(policy, { source: 'bullet', attacker: 'operator', target: 'structure', base: weapon.damage,
-      falloffMultiplier: falloffAt(end), armor: armorOf(player.loadout, weapon.projectile.penetration, targets?.armorClass ?? 1) });
+      falloffMultiplier: falloffAt(end), armor: armorOf(player.loadout, weapon.projectile.penetration, targets?.armorClassOf?.(nest.nestId) ?? targets?.armorClass ?? 1) });
     const dealt = targets?.hit(nest.nestId, amount, tick, player.id) ?? 0;
     if (dealt > 0) impact = { kind: 'nest' };
     if (stats) { countHit(); stats.damage[slot] += dealt; }

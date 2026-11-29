@@ -1,5 +1,5 @@
-// Browser check of the staged objectives (8.4A) on the stage testfield: prompts, overlay, carry item, uplink alerts.
-// PLAYWRIGHT_MODULE=… node --conditions=development scripts/playtest-stages.mjs [outputDir]
+// Browser check of the nest anatomy (8.4C) in Operation Bodenbruch: seed, mound and burrow, open vents, heart and acid.
+// PLAYWRIGHT_MODULE=… node --conditions=development scripts/playtest-nest.mjs [outputDir]
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,18 +7,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { matchMaker } from '@colyseus/core';
 import { build, preview } from 'vite';
-import { BODENBRUCH_ROOM, STAGE_TESTFIELD } from '@freefall/shared';
+import { BODENBRUCH_ROOM, NET } from '@freefall/shared';
 import { clearMoves } from '../apps/server/src/simulation/Player.ts';
 import { startServer } from '../apps/server/src/server.ts';
 import { AccountService } from '../apps/server/src/accounts/AccountService.ts';
 import { AccountStore } from '../apps/server/src/accounts/AccountStore.ts';
 
 process.env.FREEFALL_MISSION_DEBUG = '1';
-process.env.FREEFALL_STAGE_TESTFIELD = '1';
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const angle = process.env.FREEFALL_BROWSER_ANGLE ?? 'swiftshader';
-const output = process.argv[2] ?? await mkdtemp(join(tmpdir(), 'freefall-stages-'));
-const outDir = await mkdtemp(join(tmpdir(), 'freefall-stages-dist-'));
+const output = process.argv[2] ?? await mkdtemp(join(tmpdir(), 'freefall-nest-'));
+const outDir = await mkdtemp(join(tmpdir(), 'freefall-nest-dist-'));
 console.log('Aufnahmen', output);
 const server = await startServer(0, '127.0.0.1', false, { accounts: new AccountService(new AccountStore(':memory:')) });
 const url = 'http://127.0.0.1:' + server.transport.server.address().port;
@@ -48,8 +47,7 @@ try {
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (entry) => { if (entry.type() === 'error') errors.push(entry.text()); });
   const shot = async (name) => { await page.screenshot({ path: join(output, name + '.png') }); console.log('shot', name); };
-  const site = 'http://127.0.0.1:' + web.httpServer.address().port;
-  await page.goto(site);
+  await page.goto('http://127.0.0.1:' + web.httpServer.address().port);
   await page.getByLabel('Operatorname').fill('Testoperator');
   await page.getByLabel('Passwort').fill('geheimes-passwort-1');
   await page.getByRole('button', { name: 'Anmelden' }).click();
@@ -61,84 +59,45 @@ try {
   const mission = matchMaker.getLocalRoomById(found.roomId).arena;
   await until(() => mission.players[0], 'Operator');
   const operator = mission.players[0];
-  if (mission.definition.id !== STAGE_TESTFIELD.id) throw new Error('Kein Testgelände: ' + mission.definition.id);
   mission.debug(operator.id, 'land');
   await until(() => mission.state === 'ACTIVE_MISSION', 'Landung', 30000);
   await delay(2500);
-  const objective = () => mission.snapshot().objectives.find(({ id }) => id === 'relay');
-  // Stand the operator so that the point lies ahead of the camera (yaw from the client) at the given distance.
-  const stand = async (point, distance = 4, wait = 1600) => {
+  const nests = mission.director.nests;
+  const stand = async (point, distance, wait = 1800) => {
     const f = { x: -Math.sin(operator.yaw), z: -Math.cos(operator.yaw) };
     Object.assign(operator, { x: point.x - f.x * distance, z: point.z - f.z * distance, y: 0, protectedUntil: Infinity, life: operator.life + 1 });
     clearMoves(operator);
     await delay(wait);
   };
-  const at = async (point, wait = 1200) => {
-    Object.assign(operator, { x: point.x, z: point.z, y: 0, protectedUntil: Infinity, life: operator.life + 1 });
-    clearMoves(operator);
-    await delay(wait);
-  };
-  const press = () => { mission.lastInteraction?.delete?.(operator); return mission.interact(operator.id); };
-  const prompt = async () => (await page.locator('.interact-hint').allTextContents()).join(' | ');
-  const tab = async (name) => { await page.keyboard.down('Tab'); await delay(700); await shot(name); await page.keyboard.up('Tab'); };
-  const relay = STAGE_TESTFIELD.objectives[0];
-
-  await stand(relay, 9);
-  await shot('01-anlage');
-  await at({ x: -97.5, z: 34 });
-  report.diagnosePrompt = await prompt();
-  await shot('02-diagnose-hinweis');
-  report.diagnose = press();
-  await delay(800);
-  report.stage = objective().stage;
-  await tab('03-overlay-instandsetzen');
-
-  await stand({ x: -118, z: 30 }, 3.5, 1800);
-  await shot('04-brennstoffzelle-am-boden');
-  await at({ x: -118, z: 30 });
-  report.pickupPrompt = await prompt();
-  report.pickup = press();
-  await delay(1500);
-  report.carry = operator.carry;
-  await stand({ x: -110, z: 30 }, 0, 1500);
-  await shot('05-traegt-brennstoffzelle');
-  await at({ x: -101.5, z: 36.5 });
-  report.deliverPrompt = await prompt();
-  report.deliver = press();
-  await delay(900);
-
-  await at({ x: -104, z: 30 });
-  report.repairPrompt = await prompt();
-  report.repairStart = press();
-  await delay(2000);
-  report.repairRunning = await prompt();
-  await shot('06-schaltkasten-haltezeit');
-  await delay(2600);
-
-  await at({ x: -94, z: 31 }, 600);
-  report.sync1 = press();
-  await at({ x: -106, z: 37.5 }, 600);
-  report.syncPrompt = await prompt();
-  report.sync2 = press();
-  await delay(900);
-  report.stageAfterRepair = objective().stage;
-
-  await at({ x: -100, z: 37 });
-  report.uplinkPrompt = await prompt();
-  report.uplink = press();
-  await delay(2500);
-  await shot('07-uplink-laeuft');
-  await tab('08-overlay-uplink');
-  mission.structures.damage('mast', 10000, mission.tick);
-  await delay(1500);
-  await shot('09-mast-ausgefallen');
-  await at({ x: -100, z: 35.5 });
-  report.mastPrompt = await prompt();
-  report.mastRepair = press();
-  await delay(7000);
-  report.afterRepair = mission.snapshot().structures?.[0];
-  report.uplinkTask = objective().tasks?.[0];
-  await shot('10-nach-reparatur');
+  // Hügel (Startnest) mit offenem Schlund.
+  const mound = [...nests.active.values()][0];
+  await stand(mound, 14, 2200);
+  mound.spawnCooldown = mission.tick + 20;
+  await delay(400);
+  report.moundVents = nests.vents(mound, mission.tick);
+  await shot('01-huegel-offener-schlund');
+  // Keim aus einem Durchbruch, dann Wachstum zum Bau.
+  const seed = nests.create({ x: mound.x + 26, z: mound.z + 6 }, mission.tick);
+  seed.stage = 'seed'; seed.exits = 1; seed.maxHp = seed.hp = Math.round(seed.maxHp * .4); seed.growsAt = mission.tick + 99999;
+  await stand(seed, 9, 2000);
+  await shot('02-keim');
+  seed.growsAt = mission.tick + 1;
+  await delay(600);
+  seed.growsAt = mission.tick + 1;
+  await delay(1200);
+  report.grown = seed.stage;
+  await stand(seed, 15, 2000);
+  await shot('03-bau');
+  // Phasen: Schrei und Säure mit freiliegendem Herz.
+  nests.hit(seed.id, seed.maxHp * .4, mission.tick, operator.id, false);
+  nests.hit(seed.id, seed.maxHp * .3, mission.tick, operator.id, false);
+  await delay(1600);
+  report.hazards = mission.snapshot().hazards;
+  await shot('04-saeure-herz');
+  nests.hit(seed.id, seed.maxHp, mission.tick, operator.id, false);
+  await delay(2400);
+  report.tissue = mission.snapshot().pickups.filter(({ kind, x, z }) => kind === 'tissue' && (x - seed.x) ** 2 + (z - seed.z) ** 2 < 30).length;
+  await shot('05-kollaps-gewebe');
   report.errors = errors;
 } finally {
   console.log(JSON.stringify(report, null, 2));

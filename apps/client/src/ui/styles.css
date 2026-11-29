@@ -388,6 +388,10 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .intel .field-objectives li em { font: normal 9px var(--mono); color: var(--hud-dim); letter-spacing: .1em; text-transform: uppercase; margin-left: 6px; }
 .intel .field-objectives small { font: 11px var(--mono); color: var(--hud-dim); }
 .intel .field-objectives li.complete small { color: #9fe0bf; }
+/* 8.4B: Aufklärung auf der Lagekarte (Funkfenster). */
+.map-intel-area { fill: #4ab0ff10; stroke: #4ab0ff66; stroke-dasharray: 6 5; stroke-width: 1.2px; vector-effect: non-scaling-stroke; }
+.map-intel-find { fill: #e8d49a; stroke: #20262a; stroke-width: 1px; vector-effect: non-scaling-stroke; }
+.map-intel-nest { stroke: #ff6a4a; stroke-width: 2.4px; vector-effect: non-scaling-stroke; }
 /* 8.4A: Teilaufgaben der laufenden Stufe eines gestuften Ziels. */
 .intel .field-objectives .stage-tasks { grid-column: 2 / -1; display: grid; gap: 5px; list-style: none; margin: 2px 0 0; padding: 0 0 0 10px;
   border-left: 1px solid #ffffff22; }

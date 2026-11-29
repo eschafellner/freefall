@@ -175,7 +175,7 @@ export class SpawnManager {
     if (source === 'wave') {
       if (distanceSquared(position, world.deployment) < (world.deployment.radius + calls.deploymentClearance) ** 2 ||
           (world.serviceApron && distanceSquared(position, world.serviceApron) < (world.serviceApron.radius + calls.serviceApronClearance) ** 2) ||
-          objectives.some((objective) => objective.kind === 'activate' &&
+          objectives.some((objective) => objective.kind !== 'destroy-nests' &&
             distanceSquared(position, objective) < (objective.radius + calls.objectiveClearance) ** 2)) return 'protected-area';
       if (!this.players.some((player) => distanceSquared(player, position) <= calls.breachSearchRadius ** 2)) return 'operator-distance';
     }

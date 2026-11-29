@@ -103,6 +103,14 @@ export class PickupSystem {
     return `pickup-${kind}`;
   }
 
+  /** Legt einen Gegenstand aus (Nachschubabwurf). */
+  add(kind: PickupKind, position: PositionXZ): string {
+    const id = 'support/' + this.dropped++;
+    this.items.set(id, { id, kind, x: Math.round(position.x * 100) / 100, z: Math.round(position.z * 100) / 100 });
+    this.revision++;
+    return id;
+  }
+
   /** Ein gefallener Operator lässt seine Proben einzeln um seine Position fallen. */
   drop(operatorId: string, position: PositionXZ): number {
     const samples = this.carried.get(operatorId);

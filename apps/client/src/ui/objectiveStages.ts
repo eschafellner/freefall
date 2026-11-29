@@ -1,4 +1,5 @@
-import { CARRY_ITEMS, NET, STAGE_RULES, distanceSquared, missionObjectives } from '@freefall/shared';
+import { CARRY_ITEMS, NET, STAGE_RULES, SUPPORT, distanceSquared, missionObjectives } from '@freefall/shared';
+import { bindings } from '../input/Bindings.ts';
 import type { CarryKind, MissionSnapshot, ObjectiveDefinition, ObjectiveSnapshot, PositionXZ, StageTask, TaskSnapshot } from '@freefall/shared';
 
 /** Anzeige gestufter Ziele (8.4A): Zeilen im Einsatz-Overlay, Hinweis an der Interaktion und dringende HUD-Zeilen. */
@@ -79,6 +80,43 @@ export function stagedAlerts(mission: MissionSnapshot, tick: number, carry?: Car
     }
   }
   if (carry) alerts.push({ tone: 'extract', label: CARRY_ITEMS[carry].displayName, value: 'Nur Sekundärwaffe · E zum Ablegen' });
+  alerts.push(...contactAlerts(mission), ...supportAlerts(mission, tick));
+  return alerts;
+}
+
+/** Himmelsrichtung von `from` nach `to` (Norden ist −z wie auf der Lagekarte). */
+export function bearing(from: PositionXZ, to: PositionXZ): string {
+  const angle = Math.atan2(to.x - from.x, from.z - to.z);
+  const names = ['Nord', 'Nordost', 'Ost', 'Südost', 'Süd', 'Südwest', 'West', 'Nordwest'];
+  return names[(Math.round(angle / (Math.PI / 4)) + 8) % 8];
+}
+
+/** Während eines Uplinks: Richtung der Durchbrüche nahe der Anlage („Kontakt Nordost“). */
+function contactAlerts(mission: MissionSnapshot): { tone: string; label: string; value?: string }[] {
+  const sites = stagedObjectives(mission).filter(({ entry }) => entry.tasks?.some(({ id, state }) => id === 'uplink' && state === 'active'))
+    .map(({ objective }) => objective);
+  if (!sites.length) return [];
+  const contacts = new Set<string>();
+  for (const nest of mission.nests) {
+    if (nest.state !== 'EMERGING') continue;
+    for (const site of sites) if (distanceSquared(nest, site) < 75 ** 2) contacts.add(bearing(site, nest));
+  }
+  return contacts.size ? [{ tone: 'warn', label: 'Kontakt', value: [...contacts].join(' · ') }] : [];
+}
+
+/** Funkfenster: verbleibende Abrufe mit ihren Tasten und laufende Abrufe. */
+function supportAlerts(mission: MissionSnapshot, tick: number): { tone: string; label: string; value?: string }[] {
+  const support = mission.support;
+  if (!support) return [];
+  const alerts: { tone: string; label: string; value?: string }[] = [];
+  for (const call of support.calls) {
+    const seconds = secondsUntil(call.arrivesAt, tick);
+    if (seconds > 0) alerts.push({ tone: call.kind === 'barrage' ? 'warn' : 'extract', label: SUPPORT[call.kind].displayName,
+      value: `Einschlag in ${seconds} s` });
+  }
+  const ready = (['supply', 'barrage'] as const).filter((kind) => support.charges[kind]).map((kind) =>
+    `${bindings.label(kind === 'supply' ? 'SUPPORT_SUPPLY' : 'SUPPORT_BARRAGE')} ${SUPPORT[kind].displayName} ×${support.charges[kind]}`);
+  if (ready.length) alerts.push({ tone: 'extract', label: 'Funkfenster', value: ready.join(' · ') + ' · an die Markierung' });
   return alerts;
 }
 

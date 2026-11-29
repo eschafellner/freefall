@@ -311,7 +311,7 @@ export class Game {
     },
     () => {
       if (this.match) this.match.input(this.input.sample(++this.seq, true));
-    }, () => this.interact(), () => this.action('balloon'), () => this.ping());
+    }, () => this.interact(), () => this.action('balloon'), () => this.ping(), (kind) => this.match?.support(kind));
     this.view.onGrenadeImpact = (impact) => this.weaponAudio.grenadeImpact(impact, this.listener, impact.strength, impact.surface);
     this.frame = requestAnimationFrame(this.draw);
   }

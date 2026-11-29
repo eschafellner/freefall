@@ -5,13 +5,13 @@ import { WORLD_PROFILES, generateWorld, restoreWorld } from '@freefall/shared';
 import { createLighting } from '../src/rendering/environment/Lighting.ts';
 
 const referenceWorlds = [
-  ['green-plains', 17, '779d0f4383462fd5'],
-  ['desert', 31, '1b64d096e9a372da'],
-  ['ice', 48, '8494c32f2a2d7a0d'],
-  ['forest', 63, '7966b075bdc295ce'],
+  ['green-plains', 17, '5123f4da744d179c'],
+  ['desert', 31, '7e105321f0dffdd7'],
+  ['ice', 48, 'f444cc62fb8b9c8d'],
+  ['forest', 63, 'ead955e20c1372de'],
 ] as const;
 
-test('every generated planet has a distinct, readable atmosphere and retains its v3 world identity', () => {
+test('every generated planet has a distinct, readable atmosphere and retains its v4 world identity', () => {
   assert.equal(WORLD_PROFILES.size, referenceWorlds.length);
   const ids = new Set<string>();
   for (const [id, seed, hash] of referenceWorlds) {

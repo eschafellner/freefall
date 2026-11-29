@@ -3,6 +3,7 @@ export const DEFAULT_BINDINGS = {
   SPRINT: 'Shift', CROUCH: 'KeyC', DIVE: 'KeyX', STAND_UP: 'Space',
   AIM: 'Mouse2', FIRE: 'Mouse0', RELOAD: 'KeyR', MELEE: 'KeyV', THROW_GRENADE: 'KeyG',
   USE_STIM: 'KeyH', SWITCH_PRIMARY: 'Digit1', SWITCH_SECONDARY: 'Digit2', INTERACT: 'KeyE', BALLOON: 'KeyB', PING: 'Mouse1',
+  SUPPORT_SUPPLY: 'KeyT', SUPPORT_BARRAGE: 'KeyF',
 } as const;
 
 export type InputAction = keyof typeof DEFAULT_BINDINGS;
@@ -21,6 +22,7 @@ export const ACTION_LABELS: Record<InputAction, string> = {
   AIM: 'Zielen', FIRE: 'Feuern', RELOAD: 'Nachladen', MELEE: 'Nahkampf', THROW_GRENADE: 'Granate',
   USE_STIM: 'Heilstim', SWITCH_PRIMARY: 'Primärwaffe', SWITCH_SECONDARY: 'Sekundärwaffe',
   INTERACT: 'Interagieren', BALLOON: 'Rettungsballon', PING: 'Markieren',
+  SUPPORT_SUPPLY: 'Nachschubabwurf', SUPPORT_BARRAGE: 'Sperrfeuer',
 };
 
 const STORAGE_KEY = 'freefall.bindings.v1';

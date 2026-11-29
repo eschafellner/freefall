@@ -30,6 +30,17 @@ export class CarrySystem {
 
   has(id: string): boolean { return this.items.has(id); }
 
+  /** Entfernt Gegenstände einer erledigten Aufgabe (auch aus den Händen ihres Trägers). */
+  remove(ids: readonly string[]): void {
+    for (const id of ids) {
+      const item = this.items.get(id);
+      if (!item) continue;
+      if (item.carrier) item.carrier.carry = undefined;
+      this.items.delete(id);
+      this.revision++;
+    }
+  }
+
   carriedBy(player: SimPlayer): CarryItem | undefined {
     if (!player.carry) return undefined;
     for (const item of this.items.values()) if (item.carrier === player) return item;

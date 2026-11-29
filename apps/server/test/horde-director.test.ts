@@ -7,6 +7,7 @@ import { GroundNavigation } from '../src/mission/GroundNavigation.ts';
 import { MissionInstance } from '../src/mission/MissionInstance.ts';
 import { SPAWN_DEFERRED, SpawnManager } from '../src/mission/SpawnManager.ts';
 import { createPlayer } from '../src/simulation/Player.ts';
+import { relaySite } from './support/relays.ts';
 
 const regions = [
   { id: 'south', x: 0, z: 43, radius: 8 },
@@ -237,8 +238,10 @@ test('a live wave yields to defense, nest destruction and mission results withou
     const prior = spawns.totals.waveSpawned;
     if (reason === 'defense') {
       const objective = mission.definition.objectives[0];
-      assert.equal(objective.kind, 'activate');
-      Object.assign(host, objective);
+      assert.equal(objective.kind, 'staged');
+      assert.ok(mission.debug(host.id, 'objective-stage'));
+      assert.ok(mission.debug(host.id, 'objective-stage'));
+      Object.assign(host, relaySite(objective).console);
       assert.ok(mission.interact(host.id));
     } else if (reason === 'nest-destroyed') {
       const nest = [...nests.active.values()][0];

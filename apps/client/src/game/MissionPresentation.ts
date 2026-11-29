@@ -1,4 +1,4 @@
-import { NET, missionObjectives } from '@freefall/shared';
+import { GRANT_LABELS, NET, missionObjectives } from '@freefall/shared';
 import type { MissionEvent, MissionSnapshot } from '@freefall/shared';
 import { EventHistory } from '../networking/EventHistory.ts';
 
@@ -106,6 +106,23 @@ export class MissionPresentation {
         break;
       }
       case 'SwarmNestDestroyed': this.notices.offer('Schwarmnest zerstört', 'objective', now, 2600, key); break;
+      case 'SwarmNestGrew':
+        if (event.stage === 'burrow') this.notices.offer('Ein Schwarmnest ist zum Bau gewachsen', 'information', now, 3200, key);
+        break;
+      case 'SwarmNestPhase':
+        this.notices.offer(event.phase === 1 ? 'Nest schreit · Jäger schlüpfen' : 'Nest reißt auf · Säure, Herz liegt frei', 'damage', now, 3000, key);
+        break;
+      case 'ObjectiveStageStarted': {
+        const objective = missionObjectives(state).find(({ id }) => id === event.objectiveId);
+        if (objective?.kind === 'staged' && event.stage > 0) {
+          this.notices.offer(objective.label + ' · ' + objective.stages[event.stage].label, 'objective', now, 3200, key);
+        }
+        break;
+      }
+      case 'SupportGranted':
+        this.notices.offer('Funkfenster offen · ' + event.grants.map((grant) => GRANT_LABELS[grant]).join(', '), 'objective', now, 4200, key);
+        break;
+      case 'StructureDisabled': this.notices.offer('Antennenmast ausgefallen · reparieren', 'damage', now, 3200, key); break;
       case 'AlbatrossTouchdown': this.notices.offer('Albatross 02 setzt auf', 'information', now); break;
       case 'ReinforcementCallStarted': this.notices.offer('Verstärkungsruf erkannt', 'information', now); break;
       case 'ReinforcementCallInterrupted':

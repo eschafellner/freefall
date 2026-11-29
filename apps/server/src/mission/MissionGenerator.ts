@@ -3,7 +3,7 @@ import {
   ALBATROSS, BALANCE, MAX_ENEMIES, MISSION_GENERATOR_VERSION, MISSION_MODIFIERS, MISSION_PLAN_VERSION, MISSION_REGISTRY,
   MISSION_TEMPLATES, OBJECTIVE_TEMPLATES, PLANET_MISSION_PROFILES, PLANET_REGISTRY, SWARM_FACTION_ID, WORLD_REGISTRY,
   WORLD_PROFILES, balanceHash, deepFreeze, distanceSquared, generateWorld, inAlbatross, isOptionalObjective, isTimeOfDay,
-  landingShip, objectiveDependencies, resolveMissionBalance, restoreWorld, worldMissionProfile,
+  landingShip, objectiveDependencies, relayCompound, relayObjective, relayTurn, resolveMissionBalance, restoreWorld, worldMissionProfile,
 } from '@freefall/shared';
 import type {
   BalanceRegistry, MissionBalance, MissionDefinition, MissionLocation, MissionPlan, MissionTemplate,
@@ -45,15 +45,19 @@ interface Context {
   readonly template: MissionTemplate;
 }
 
+/**
+ * Ziel eines Plans. Relais sind seit Generator v2 Relaisstationen (8.4B): Diagnose, Störungen nach Schwierigkeit und
+ * Uplink. Das erste Hauptrelais öffnet Aufklärung und Nachschubabwurf, jedes weitere Sperrfeuer.
+ */
 function buildObjective(type: ObjectiveTemplateId, location: MissionLocation, optional: boolean, previous: string | undefined,
-  registry: BalanceRegistry): PlannedObjective {
-  const base = { id: location.id, optional, ...(previous ? { requires: [previous] } : {}) };
+  world: WorldDefinition): PlannedObjective {
   const rule = OBJECTIVE_TEMPLATES[type];
   const definition: ObjectiveDefinition = rule.kind === 'activate'
-    ? { ...base, kind: rule.kind, x: location.x, z: location.z, radius: location.radius,
+    ? relayObjective({ id: location.id, center: location, world, mode: type === 'defend-relay' ? 'defend' : 'activate',
       label: type === 'defend-relay' ? location.label + ' verteidigen' : location.label + ' aktivieren',
-      ...(type === 'defend-relay' ? { defenseSeconds: registry.swarm.missionGeneration.relayDefenseSeconds, defenseRequiresPresence: true } : {}) }
-    : { ...base, kind: rule.kind, label: location.label + ' zerstören', count: 1, target: { x: location.x, z: location.z } };
+      grants: optional ? [] : previous ? ['barrage'] : ['recon', 'supply'], optional, ...(previous ? { requires: [previous] } : {}) })
+    : { id: location.id, optional, ...(previous ? { requires: [previous] } : {}), kind: rule.kind, label: location.label + ' zerstören',
+      count: 1, target: { x: location.x, z: location.z } };
   return { type, locationId: location.id, definition };
 }
 
@@ -197,9 +201,11 @@ export class MissionGenerator {
       const location = locations.get(objective.locationId);
       if (!rules || !profile.objectiveTypes.includes(type) || !location || location.tag !== rules.locationTag) return 'invalid-objective-location';
       const optional = isOptionalObjective(objective.definition);
-      const expected = buildObjective(type, location, optional, optional ? undefined : previous, registry);
+      const expected = buildObjective(type, location, optional, optional ? undefined : previous, world);
       if (!isDeepStrictEqual(objective, expected)) return 'invalid-objective-rules';
-      if (!geometry.open(location, location.radius) || !geometry.reachable(origin, location) ||
+      // Eine Relaisstation steht im Kreis: frei und erreichbar sein muss ihre Konsole.
+      const site = rules.locationTag === 'relay' ? relayCompound(location, relayTurn(location.id, location)).console : location;
+      if (!geometry.open(site, rules.locationTag === 'relay' ? .6 : location.radius) || !geometry.reachable(origin, site) ||
           !separated(location, plan.deployment) || !separated(location, balloon) ||
           objectiveLocations.some((other) => !separated(location, other))) return 'unreachable-objective';
       if (rules.kind === 'destroy-nests' && (!world.initialNests.slice(0, balance.limits.maxActiveNests)
@@ -233,8 +239,14 @@ export class MissionGenerator {
     const origin = landingOperatorPosition(ship, 0);
     const recovery = { x: ship.x, z: ship.z + ALBATROSS.halfLength + 3 };
     return validDeployment(deployment, ship, geometry) && geometry.open(recovery, 1.1) && geometry.reachable(origin, recovery) &&
-      mission.objectives.every((objective) => isOptionalObjective(objective) ||
-        (objective.kind === 'activate' && geometry.open(objective, objective.radius) && geometry.reachable(origin, objective)));
+      mission.objectives.every((objective) => {
+        if (isOptionalObjective(objective)) return true;
+        if (objective.kind === 'staged' && objective.site) {
+          const site = relayCompound(objective, objective.site.turn).console;
+          return geometry.open(site, .6) && geometry.reachable(origin, site);
+        }
+        return objective.kind === 'activate' && geometry.open(objective, objective.radius) && geometry.reachable(origin, objective);
+      });
   }
 
   generate(request: GenerationRequest, registry: BalanceRegistry = BALANCE): GenerationResult {
@@ -290,7 +302,7 @@ export class MissionGenerator {
           tag === rules.locationTag && !objectives.some(({ locationId }) => locationId === id)));
         if (!location) break;
         const optional = index >= template.primary.length;
-        objectives.push(buildObjective(type, location, optional, optional ? undefined : objectives.at(-1)?.definition.id, registry));
+        objectives.push(buildObjective(type, location, optional, optional ? undefined : objectives.at(-1)?.definition.id, context.world));
       }
       if (objectives.length !== steps.length) {
         reject('insufficient-objective-locations');

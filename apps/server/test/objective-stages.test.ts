@@ -259,7 +259,9 @@ test('a destroy task counts start nests, also those destroyed before its stage',
 // In the mission
 
 // Same mission id: the carrier console accepts only the registered mission of the planet.
-const STAGED: MissionDefinition = { ...BODENBRUCH, objectives: [RELAY] };
+// Ohne die Relaisanlagen von Bodenbruch v2, damit die Testpunkte frei liegen.
+const OPEN_WORLD = { ...BODENBRUCH.world, obstacles: BODENBRUCH.world.obstacles.filter(({ kind }) => kind !== 'relay') };
+const STAGED: MissionDefinition = { ...BODENBRUCH, world: OPEN_WORLD, objectives: [RELAY] };
 const easy = DIFFICULTIES[0].id;
 
 function deployed(definition = STAGED, count = 1) {

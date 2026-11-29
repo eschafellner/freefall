@@ -2,17 +2,18 @@ import { randomInt, randomUUID } from 'node:crypto';
 import {
   ALBATROSS, BALANCE, BOARDING_TICKS, allowsPostureAction, CARRIER_CONSOLE, CARRIER_SHIP, CARRIER_SPAWN, CARRIER_WORLD, DEPLOYMENT_PHASES,
   WEATHER_VERSION, WORLD_PROFILES, isTimeOfDay, planetWeather, MISSION_REWARDS, NET, SAMPLE_IDS, missionResourceReward, sampleLimits, spawnPoiLoot, groundHeight, isWorldSeed, PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RESULT_TICKS,
-  MISSION_PING, MISSION_REGISTRY, canSecureExtraction, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
+  MISSION_PING, NEST_ANATOMY, SUPPORT, canSecureExtraction, isSupportKind, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
 } from '@freefall/shared';
 import type {
   BalanceRegistry, DeploymentPhase, EffectiveGrenade, GrenadeState, MissionBalance, MissionDefinition, MissionEvent, MissionResult,
-  MissionFallback, MissionGenerationSelection, MissionPing, MissionSelection, MissionSnapshot, MissionState, PositionXZ, SampleAmounts, SampleId, ShotEvent, WorldDefinition,
+  HazardSnapshot, MissionFallback, MissionGenerationSelection, MissionPing, SupportCallSnapshot, MissionSelection, MissionSnapshot, MissionState, PositionXZ, SampleAmounts, SampleId, ShotEvent, WorldDefinition,
 } from '@freefall/shared';
 import { Battlefield, seededRandom } from '../simulation/Battlefield.ts';
 import { cancelEquipment, clearMoves, refillPlayer, reloading, respawnPlayer } from '../simulation/Player.ts';
 import type { SimPlayer } from '../simulation/Player.ts';
 import { structureBlastDamage } from '../systems/grenades.ts';
 import type { AllyTarget, MeleeObject } from '../systems/combat.ts';
+import { damageEnemy, damagePlayer } from '../systems/combat.ts';
 import type { ResupplyHooks } from '../systems/equipment.ts';
 import { Albatross } from './Albatross.ts';
 import { ResupplySystem } from './Resupply.ts';
@@ -25,6 +26,8 @@ import { MissionTelemetry } from './MissionTelemetry.ts';
 import { ObjectiveManager } from './ObjectiveManager.ts';
 import { MissionStructures } from './MissionStructures.ts';
 import { CarrySystem } from './CarryItems.ts';
+import { MissionTargets, SwarmGrowths } from './SwarmGrowths.ts';
+import { SupportSystem } from './Support.ts';
 import { isMissionSeed, missionGenerator } from './MissionGenerator.ts';
 import type { GenerationResult } from './MissionGenerator.ts';
 import { landingOperatorPosition } from './MissionLocations.ts';
@@ -34,7 +37,10 @@ const DEFAULT_DIFFICULTY = 'normal';
 const SHIP_RANGE = 36;
 /** A thruster raider keeps raiding until its operator target is this much closer than the nearest intact pod. */
 const RAID_HYSTERESIS = 1.4;
-/** Enemies within this range of an exposed mission structure (running uplink) consider it as a target. */
+/**
+ * Range in which vehicle castes (Durchbruchskäfer) go for an exposed mission structure (running uplink). Other castes
+ * leave structures alone: the uplink noise draws them to the site, where they fight the squad.
+ */
 const STRUCTURE_RANGE = 30;
 
 const transitions: Readonly<Record<MissionState, readonly MissionState[]>> = {
@@ -109,6 +115,10 @@ export class MissionInstance extends Battlefield {
   private structures!: MissionStructures;
   private carry = new CarrySystem();
   private carryRevision = 0;
+  /** Wucherungen (Schwarmbefall) und Unterstützung über Funk (8.4B). */
+  private growths!: SwarmGrowths;
+  private support!: SupportSystem;
+  private supportRevision = 0;
   /** Horde id of each vehicle-target caste that raids an exposed structure instead of its operator (0: none). */
   private readonly structureRaiders = new Uint32Array(this.horde.id.length);
   private pendingEvents: MissionEvent[] = [];
@@ -131,7 +141,7 @@ export class MissionInstance extends Battlefield {
     this.staticSurface = missionGround(definition.world);
     this.objectives = this.createObjectives();
     this.director = this.createDirector();
-    this.combatTargets = this.director.nests;
+    this.combatTargets = this.missionTargets();
     this.destination = (slot, output) => {
       const target = this.targetPlayers[this.horde.target[slot]]?.hp ? undefined : this.secondaryTarget?.(slot);
       if (!target) return this.director.patrols.destination(this.targetPlayers, slot, output);
@@ -159,20 +169,84 @@ export class MissionInstance extends Battlefield {
     this.structures = new MissionStructures(objectives.flatMap((objective) => objective.kind === 'staged' ? objective.structures ?? [] : []), this.emit);
     this.carry = new CarrySystem();
     this.carryRevision = 0;
+    this.growths = new SwarmGrowths(this.emit, this.surface);
+    this.growths.onDestroyed = (id, tick) => this.objectives.growthDestroyed(id, tick);
+    this.support = new SupportSystem(this.emit, this.objectiveSeed ^ 0x5a990);
+    this.supportRevision = 0;
     return new ObjectiveManager(objectives, this.emit, {
       feedback: (id, code) => { this.feedback.push({ id, code }); },
       random: seededRandom(this.objectiveSeed ^ 0x51a6e),
-      structures: this.structures, carry: this.carry, difficultyLevel: this.difficulty.level,
+      structures: this.structures, carry: this.carry, growths: this.growths, difficultyLevel: this.difficulty.level,
+      grant: (grants, objective, tick) => this.support.grant(grants, objective, objective.id, tick),
     });
+  }
+
+  /** Säure: alle halbe Sekunde Schaden für Operator in der Fläche; abgelaufene Flächen verschwinden. */
+  private updateHazards(living: readonly SimPlayer[]): void {
+    const before = this.hazards.length;
+    this.hazards = this.hazards.filter(({ until }) => until > this.tick);
+    if (this.hazards.length !== before) this.flowRevision++;
+    if (this.tick % (NET.tickHz / 2) !== 0) return;
+    for (const hazard of this.hazards) for (const player of living) {
+      if (distanceSquared(player, hazard) <= hazard.radius ** 2) damagePlayer(player, NEST_ANATOMY.acidDps / 2, this.tick, false, this.combat);
+    }
+  }
+
+  /** Trefferziele: Nester, bei Missionen mit Wucherungen zusammen mit diesen. */
+  private missionTargets() {
+    const growths = this.definition.objectives.some((objective) => objective.kind === 'staged' &&
+      objective.stages.some(({ tasks }) => tasks.some((task) => task.kind === 'destroy' && task.growths?.length)));
+    return growths ? new MissionTargets(this.director.nests, this.growths) : this.director.nests;
   }
 
   private readonly emit = (event: MissionEvent): void => {
     this.telemetry?.event(event);
     this.pendingEvents.push({ ...event, instanceId: this.instanceId, sequence: ++this.presentationSequence });
-    if (event.type !== 'SwarmNestDestroyed' || !this.simulatesCombat) return;
+    if (!this.simulatesCombat) return;
+    if (event.type === 'SwarmNestPhase') this.nestPhase(event.nestId, event.phase, event.position, event.tick);
+    if (event.type !== 'SwarmNestDestroyed') return;
+    if (event.position) this.nestCollapsed(event.nestId, event.position, event.tick);
     const initial = this.director.initialNests.get(event.nestId);
     if (initial) this.objectives.nestDestroyed(initial, event.tick);
   };
+
+  /** Gefahrenflächen (Säure verwundeter Nester, 8.4C). */
+  private hazards: HazardSnapshot[] = [];
+
+  /** Schrei bei 2/3, Säure ab 1/3 der Lebenspunkte eines Nests. */
+  private nestPhase(nestId: number, phase: 1 | 2, position: PositionXZ, tick: number): void {
+    if (phase === 1) this.director.nestScream(nestId, tick);
+    else {
+      this.hazards.push({ kind: 'acid', x: position.x, z: position.z, radius: NEST_ANATOMY.acidRadius, startedAt: tick,
+        until: tick + Math.round(NEST_ANATOMY.acidSeconds * NET.tickHz) });
+      this.flowRevision++;
+    }
+  }
+
+  /**
+   * Kollaps eines Nests: Gegner im Umkreis greifen für kurze Zeit nicht an (Schock), im Rest liegen Gewebeproben
+   * (2–5, aus der Nest-ID, damit jeder Einsatz gleich abläuft).
+   */
+  private nestCollapsed(nestId: number, position: PositionXZ, tick: number): void {
+    const horde = this.horde;
+    const until = tick + Math.round(NEST_ANATOMY.shockSeconds * NET.tickHz);
+    for (let i = 0; i < horde.count; i++) {
+      const slot = horde.active[i];
+      if ((horde.x[slot] - position.x) ** 2 + (horde.z[slot] - position.z) ** 2 <= NEST_ANATOMY.shockRadius ** 2) {
+        horde.attackAt[slot] = Math.max(horde.attackAt[slot], until);
+      }
+    }
+    if (!this.pickups) return;
+    const [min, max] = NEST_ANATOMY.tissue;
+    const count = min + nestId % (max - min + 1);
+    for (let k = 0; k < count; k++) {
+      // Feste Versätze im Kreis um den Rest (keine Winkelfunktionen: gleiche Lage in jeder Laufzeit).
+      const offsets = [[3.6, 0], [0, 3.6], [-3.6, 0], [0, -3.6], [2.6, 2.6]];
+      const [dx, dz] = offsets[k % offsets.length];
+      this.pickups.add('tissue', { x: position.x + dx, z: position.z + dz });
+    }
+    if (this.pickups.revision !== this.pickupRevision) { this.pickupRevision = this.pickups.revision; this.flowRevision++; }
+  }
   get state(): MissionState { return this.stateValue; }
   get difficulty() { return this.registry.difficulty(this.selection?.difficultyId ?? DEFAULT_DIFFICULTY); }
   /** Effective balance of the current run. Immutable for the whole mission, even if the registry is replaced. */
@@ -274,10 +348,7 @@ export class MissionInstance extends Battlefield {
     const planet = PLANET_REGISTRY.get(planetId);
     const generatedWorld = WORLD_PROFILES.has(planetId);
     if (timeOfDay !== undefined && (!generatedWorld || !isTimeOfDay(timeOfDay))) return false;
-    // Eine Basismission auf der Welt einer Planetenmission (Testgelände im Debug-Raum) gilt als Mission dieses Planeten.
-    const onPlanet = planet?.missions.some((entry) => entry === this.baseDefinition.id ||
-      MISSION_REGISTRY.get(entry)?.world.id === this.baseDefinition.world.id);
-    if (!planet || (!generatedWorld && !onPlanet) ||
+    if (!planet || (!generatedWorld && !planet.missions.includes(this.baseDefinition.id)) ||
         (generatedWorld && missionId !== PROCEDURAL_CONTRACT_ID) ||
         (worldSeed !== undefined && (!generatedWorld || !isWorldSeed(worldSeed)))) return false;
     if (missionId !== PROCEDURAL_CONTRACT_ID && missionId !== this.baseDefinition.id) return false;
@@ -325,7 +396,7 @@ export class MissionInstance extends Battlefield {
     this.enemyStats = this.missionBalance.enemies;
     this.setCombatBounds(this.surface.half);
     this.director = this.createDirector();
-    this.combatTargets = this.director.nests;
+    this.combatTargets = this.missionTargets();
     for (const p of this.players) if (p) refillPlayer(p);
     this.stats.reset();
     this.albatross = new Albatross(landingShip(this.definition.world.deployment), this.instanceId, this.emit);
@@ -348,7 +419,7 @@ export class MissionInstance extends Battlefield {
     this.instanceId = this.albatross = this.convicts = this.supply = this.missionBalance = undefined;
     this.enemyStats = this.lobbyBalance.enemies;
     this.director = this.createDirector();
-    this.combatTargets = this.director.nests;
+    this.combatTargets = this.missionTargets();
     this.phase = 'DOCKED';
     this.phaseAt = this.tick;
     this.boardingUntil = 0;
@@ -547,6 +618,37 @@ export class MissionInstance extends Battlefield {
     return true;
   }
 
+  private readonly supportHooks = {
+    supply: (call: SupportCallSnapshot, tick: number) => {
+      const { crushRadius, crushDamage, contents } = SUPPORT.supply;
+      const horde = this.horde;
+      for (let i = horde.count - 1; i >= 0; i--) {
+        const slot = horde.active[i];
+        if ((horde.x[slot] - call.x) ** 2 + (horde.z[slot] - call.z) ** 2 <= crushRadius ** 2) damageEnemy(horde, slot, crushDamage);
+      }
+      contents.forEach((kind, k) => this.pickups?.add(kind, { x: call.x + [1.6, -1.6, 0, 0][k], z: call.z + [0, 0, 1.6, -1.6][k] }));
+      if (this.pickups && this.pickups.revision !== this.pickupRevision) { this.pickupRevision = this.pickups.revision; this.flowRevision++; }
+      void tick;
+    },
+    shell: (call: SupportCallSnapshot, x: number, z: number, detonates: number, tick: number) => {
+      const owner = this.players.find((player) => player?.id === call.operatorId);
+      const grenade = (owner?.loadout ?? this.loadout).grenade;
+      const { baseDamage, blastRadius } = SUPPORT.barrage;
+      this.grenades.drop(x, z, this.surface, tick, detonates, call.operatorId, { ...grenade, baseDamage, blastRadius });
+    },
+  };
+
+  /** Abruf eines Funkfensters an die eigene Markierung (`mission-support`). */
+  requestSupport(id: string, payload: unknown): boolean {
+    const player = this.player(id);
+    if (!player || player.hp <= 0 || !this.simulatesCombat || !this.roster.has(id) || !isSupportKind(payload)) return false;
+    const ping = this.pings.get(id);
+    const code = this.support.request(id, payload, ping && ping.until > this.tick ? ping : undefined, this.tick);
+    this.feedback.push({ id, code });
+    if (this.support.revision !== this.supportRevision) { this.supportRevision = this.support.revision; this.flowRevision++; }
+    return code === 'support-' + payload;
+  }
+
   protected get respawns(): boolean { return false; }
   protected get simulatesMovement(): boolean { return this.acceptsNewOperators || this.simulatesCombat; }
   override get movementBalance() { return this.balance.movement; }
@@ -615,14 +717,14 @@ export class MissionInstance extends Battlefield {
   }
 
   /**
-   * Castes that attack vehicles (Durchbruchskäfer) go for an exposed mission structure when one of its strike points is
+   * Heavy castes that attack the thrusters (Durchbruchskäfer, Assaultbreaker) go for an exposed mission structure when one of its strike points is
    * closer than their operator target, with the same hysteresis as the thruster raid.
    */
   private raidsStructure(slot: number, operator: PositionXZ): boolean {
     const horde = this.horde;
     const raiding = this.structureRaiders[slot] === horde.id[slot];
     this.structureRaiders[slot] = 0;
-    if (!this.traits[horde.type[slot]]?.vehicleTargets || !this.director.patrols.canPursueSecondary(slot)) return false;
+    if (this.traits[horde.type[slot]]?.vehicleTargets !== 'thrusters' || !this.director.patrols.canPursueSecondary(slot)) return false;
     const x = horde.x[slot], z = horde.z[slot];
     let point = Infinity;
     for (const part of this.structures.targets) if (part.hp > 0) point = Math.min(point, (part.x - x) ** 2 + (part.z - z) ** 2);
@@ -633,9 +735,10 @@ export class MissionInstance extends Battlefield {
     return true;
   }
 
-  /** Nearest strike point of an exposed mission structure within `STRUCTURE_RANGE`. */
+  /** Nearest strike point of an exposed mission structure within `STRUCTURE_RANGE` (vehicle castes only). */
   private structureTarget(slot: number): { target: MeleeObject; distance: number } | undefined {
-    if (!this.structures.targets.length || !this.director.patrols.canPursueSecondary(slot)) return undefined;
+    if (!this.structures.targets.length || this.traits[this.horde.type[slot]]?.vehicleTargets !== 'thrusters' ||
+      !this.director.patrols.canPursueSecondary(slot)) return undefined;
     const x = this.horde.x[slot], z = this.horde.z[slot];
     let target: MeleeObject | undefined;
     let distance = STRUCTURE_RANGE ** 2;
@@ -653,8 +756,22 @@ export class MissionInstance extends Battlefield {
     for (const nest of this.director.nests.active.values()) {
       if (nest.state === 'EMERGING') continue;
       const damage = structureBlastDamage(g, structure, nest.x, nest.z, this.surface, grenade, this.loadout.damagePolicy);
-      if (damage === undefined) continue;
-      this.stats.data.grenadeDamageNests += this.director.nests.hit(nest.id, damage, this.tick, owner);
+      // Am offenen Brutschlund detoniert, kostet die Granate das Nest zusätzlich einen Anteil seiner Lebenspunkte.
+      const vent = this.director.nests.ventBlast(nest, g, this.tick);
+      if (damage === undefined && !vent) continue;
+      this.stats.data.grenadeDamageNests += this.director.nests.hit(nest.id, (damage ?? 0) + vent, this.tick, owner, false);
+    }
+    for (const growth of [...this.growths.active.values()]) {
+      const damage = structureBlastDamage(g, structure, growth.x, growth.z, this.surface, grenade, this.loadout.damagePolicy);
+      if (damage !== undefined) this.growths.hit(growth.id, damage, this.tick, owner);
+    }
+    // Eigene Strukturen halten etwas aus, nehmen aber Schaden (Granaten am Mast gegen Wucherungen kosten Integrität).
+    for (const entry of this.structures.entries.values()) {
+      // Measured at the surface facing the blast: the structure's own collider must not shield it.
+      const dx = g.x - entry.x, dz = g.z - entry.z, length = Math.hypot(dx, dz) || 1;
+      const reach = Math.min(length, entry.definition.radius + .1);
+      const damage = structureBlastDamage(g, 'mission-structure', entry.x + dx / length * reach, entry.z + dz / length * reach, this.surface, grenade);
+      if (damage) this.structures.damage(entry.id, Math.round(damage * .5), this.tick);
     }
     this.reportNoise(g, 'explosion');
   }
@@ -767,10 +884,11 @@ export class MissionInstance extends Battlefield {
     this.primaryCompleted = false;
     this.ready.clear(); this.roster.clear(); this.returnVotes.clear(); this.pickups = undefined;
     this.pings.clear(); this.nextPing.clear();
+    this.hazards = [];
     for (const player of this.players) if (player) player.carry = undefined;
     this.objectives = this.createObjectives();
     this.director = this.createDirector();
-    this.combatTargets = this.director.nests;
+    this.combatTargets = this.missionTargets();
     this.extraction = new ExtractionSystem();
     for (const player of this.players) if (player) {
       respawnPlayer(player, this.tick);
@@ -833,12 +951,19 @@ export class MissionInstance extends Battlefield {
       for (const player of this.players) if (player && player.hp <= 0) this.pickups.drop(player.id, player);
       if (this.pickups.revision !== this.pickupRevision) { this.pickupRevision = this.pickups.revision; this.flowRevision++; }
     }
+    if (this.hazards.length) this.updateHazards(living);
     // Gefallene Operator lassen ihren Tragegegenstand fallen.
     for (const player of this.players) if (player?.carry && player.hp <= 0) this.carry.drop(player);
     const beforeObjectives = this.profileEnemyAI ? performance.now() : 0;
     this.objectives.update(this.tick, this.director.nests.destroyed, living, this.surface);
     if (this.profileEnemyAI) this.objectiveUpdateMs = performance.now() - beforeObjectives;
     if (this.carry.revision !== this.carryRevision) { this.carryRevision = this.carry.revision; this.flowRevision++; }
+    if (this.growths.size) {
+      this.growths.update(this.tick, (growth, exit) =>
+        this.director.spawnLarva(exit, growth.definition.anchor, 'growth-' + growth.definition.anchor.x + ',' + growth.definition.anchor.z));
+    }
+    this.support.update(this.tick, this.supportHooks);
+    if (this.support.revision !== this.supportRevision) { this.supportRevision = this.support.revision; this.flowRevision++; }
     if (this.state === 'ACTIVE_MISSION' && this.objectives.allPrimaryComplete) {
       this.primaryCompleted = true;
       this.transition('OBJECTIVES_COMPLETED');
@@ -884,7 +1009,7 @@ export class MissionInstance extends Battlefield {
     }
     const beforeEncounter = this.profileEnemyAI ? performance.now() : 0;
     this.director.update(this.tick, this.state, this.objectives.defending, connected, living, this.targetPlayers,
-      this.enemyCombat.windingUp + this.enemyCombat.active, this.profileEnemyAI);
+      this.enemyCombat.windingUp + this.enemyCombat.active, this.profileEnemyAI, this.objectives.pressureFocus);
     if (this.profileEnemyAI) {
       this.enemyAITime.encounterMs = performance.now() - beforeEncounter;
       this.enemyAITime.perceptionMs = this.director.patrols.perceptionMs;
@@ -941,6 +1066,7 @@ export class MissionInstance extends Battlefield {
       this.objectives.debugComplete(this.tick);
       return true;
     }
+    if (action === 'objective-stage') return this.objectives.debugStage(this.tick);
     // Proben zum Testen der Anzeige: sample:tissue, sample:rock, sample:artifact (Debug-Räume schreiben nichts gut).
     if (action.startsWith('sample:')) {
       const kind = action.slice(7) as SampleId;
@@ -999,6 +1125,8 @@ export class MissionInstance extends Battlefield {
       ...(this.simulatesCombat && { pings: this.activePings() }),
       ...(this.structures.size && !aboardCarrier && { structures: this.structures.snapshot() }),
       ...(this.carry.size && !aboardCarrier && { carryItems: this.carry.snapshot() }),
+      ...(this.growths.size && !aboardCarrier && { growths: this.growths.snapshot() }),
+      ...(!this.support.empty && !aboardCarrier && { support: this.support.snapshot() }),
       operators: this.players.flatMap((player) => player ? [{
         id: player.id, connected: !this.disconnected.has(player.id),
         participating: this.roster.has(player.id) || (this.acceptsNewOperators && !this.disconnected.has(player.id)),
@@ -1006,7 +1134,8 @@ export class MissionInstance extends Battlefield {
         endVote: this.returnVotes.has(player.id),
       }] : []),
       threat: this.director.threat, encounter: this.director.pacing.snapshot(),
-      nests: this.director.nests.snapshot(), alarms: this.director.patrols.alarms(),
+      nests: this.director.nests.snapshot(this.tick), alarms: this.director.patrols.alarms(),
+      ...(this.hazards.length && !aboardCarrier && { hazards: this.hazards.map((hazard) => ({ ...hazard })) }),
       groups: this.director.patrols.groups.size, activeNests: this.director.nests.active.size,
       activeBreaches: this.director.nests.emergingCount(), breachCount: this.director.breachCount,
       nestsDestroyed: this.director.nests.destroyed, debug,

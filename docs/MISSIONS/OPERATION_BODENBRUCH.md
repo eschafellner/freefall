@@ -5,8 +5,8 @@ Registrierte ID `mission.operation_bodenbruch`. Ein abgelegener Außenposten hat
 | Abschnitt | Ablauf |
 | --- | --- |
 | Deployment | Boarding und synchronisierter Fallflug. Der Albatross 02 setzt an der südwestlichen Landezone auf und vier Convicts sichern den Umkreis. |
-| Alpha | Am markierten Terminal mit **E** aktivieren. Der Verbindungsaufbau dauert acht Sekunden und erhöht den Schwarmdruck. Die Übertragung läuft nach Aktivierung selbstständig. |
-| Bravo | Nach Freigabe das zweite Terminal im Osten mit **E** aktivieren. Die Extraktion wird freigeschaltet. |
+| Alpha | Relaisstation (seit 8.4B): Diagnose an der Konsole, Störungen nach Schwierigkeit beheben, dann den Uplink halten (45–120 s, mit Überlast und Mastausfall). Öffnet Aufklärung und Nachschubabwurf. [Relaisstation](../RELAISSTATION.md) |
+| Bravo | Nach Alpha: Relaisstation mit kurzem Uplink (20 s). Öffnet Sperrfeuer und schaltet die Extraktion frei. |
 | Extraktion | Der Trupp kann zum Albatross zurückkehren oder den Extraktionsballon einsetzen. |
 
 Das optionale Nebenziel verlangt ein zerstörtes Nest. Ein Nest ist am Rand der westlichen Senke vorplatziert. Weitere entstehen nur durch das Bedrohungssystem. Ein vollständiger Truppausfall vor den Hauptzielen führt zum Fehlschlag. Nach den Hauptzielen bleiben die Basis-EP erhalten. Ausgeschaltete Spieler bleiben bis zum Ergebnis außer Gefecht.

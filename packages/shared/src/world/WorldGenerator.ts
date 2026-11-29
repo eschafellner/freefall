@@ -6,9 +6,11 @@ import { terrainHeight } from './Terrain.ts';
 import { placePointsOfInterest } from './PointsOfInterest.ts';
 import { DESERT_ID, FOREST_ID, GREEN_PLAINS_ID, ICE_ID, WORLD_PROFILES } from './PlanetProfiles.ts';
 import type { PlanetProfile } from './PlanetProfiles.ts';
+import { RELAY_HALF, relayCompound, relayTurn } from '../definitions/relayStation.ts';
 
 /** v3: acht Points of Interest je Welt (`PointsOfInterest.ts`). */
-export const WORLD_GENERATOR_VERSION = 3;
+/** 4 (8.4B): Relaisstationen mit Kollidern an den drei Relaisorten, größere eingeebnete Fläche. */
+export const WORLD_GENERATOR_VERSION = 4;
 export const WORLD_PLAN_VERSION = 1;
 export const WORLD_ASSET_VERSION = 1;
 export interface WorldIdentity {
@@ -220,7 +222,7 @@ export function generateWorld(planetId: string, seed: number): WorldPlan | undef
   if (!profile || !isWorldSeed(seed)) return;
   const { version, biome, half, chunkCells } = profile;
   const deployment = { ...jitter(seed, 0, -146, 156, 12), radius: 25, facing: .4 };
-  const relays = [[-122, -14], [78, -134], [144, 32]].map(([x, z], i) => ({ ...jitter(seed, i + 1, x, z, 12), radius: 5 }));
+  const relays = [[-122, -14], [78, -134], [144, 32]].map(([x, z], i) => ({ ...jitter(seed, i + 1, x, z, 12), radius: RELAY_HALF + .5 }));
   const balloonSites = [[-64, -164], [149, 141]].map(([x, z], i) => ({ ...jitter(seed, i + 4, x, z, 10), radius: 6 }));
   const nest = jitter(seed, 6, 0, 63, 16);
   const initialNests = [nest];
@@ -273,6 +275,8 @@ export function generateWorld(planetId: string, seed: number): WorldPlan | undef
       height: ground + (tree ? large ? 6 : 3.5 : ice ? halfX * 1.44 : halfX * .95), kind: tree ? 'tree' : ice ? 'ice' : 'rock' });
   }
   addLandmarks(planetId, seed, terrain, reserved, obstacles);
+  // Relaisstationen: dieselbe ID und Drehung wie das Missionsprofil (`worldMissionProfile`: relay-0, relay-1, relay-2).
+  relays.forEach((site, i) => obstacles.push(...relayCompound(site, relayTurn('relay-' + i, site), terrainHeight(terrain, site.x, site.z)).obstacles));
   const pois = placePointsOfInterest({ half, terrain, obstacles }, seed, reserved);
   const configuration = { planetId, biome, seed, formatVersion: WORLD_PLAN_VERSION, generatorVersion: WORLD_GENERATOR_VERSION,
     profileVersion: version, assetVersion: WORLD_ASSET_VERSION };

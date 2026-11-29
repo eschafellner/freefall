@@ -8,7 +8,8 @@ import { BODENBRUCH } from './missions.ts';
 import type { Circle, ObjectiveDefinition } from './missions.ts';
 
 export const PROCEDURAL_CONTRACT_ID = 'mission.procedural';
-export const MISSION_GENERATOR_VERSION = 1;
+/** 2 (8.4B): Relais sind Relaisstationen mit Stufen, Störungen und Funkfenster. */
+export const MISSION_GENERATOR_VERSION = 2;
 export const MISSION_PLAN_VERSION = 1;
 
 export type ObjectiveLocationTag = 'relay' | 'initial-nest';
@@ -41,13 +42,13 @@ export interface MissionTemplate {
 
 const templates: readonly MissionTemplate[] = [
   { id: 'nest-purge', version: 1, displayName: 'Nestjagd', primary: ['purge-nest'], optional: [] },
-  { id: 'relay-defense', version: 1, displayName: 'Relaisverteidigung', primary: ['defend-relay'], optional: ['purge-nest'] },
-  { id: 'relay-chain', version: 1, displayName: 'Relaisverbund', primary: ['defend-relay', 'activate-relay'], optional: ['purge-nest'] },
+  { id: 'relay-defense', version: 2, displayName: 'Relaisverteidigung', primary: ['defend-relay'], optional: ['purge-nest'] },
+  { id: 'relay-chain', version: 2, displayName: 'Relaisverbund', primary: ['defend-relay', 'activate-relay'], optional: ['purge-nest'] },
 ];
 export const MISSION_TEMPLATES: ReadonlyMap<string, MissionTemplate> = new Map(templates.map((entry) => [entry.id, entry]));
 
 const { world } = BODENBRUCH;
-const relays = BODENBRUCH.objectives.filter((item) => item.kind === 'activate');
+const relays = BODENBRUCH.objectives.filter((item) => item.kind === 'staged');
 const deployment = { ...world.deployment, id: 'landing-zone', tag: 'deployment', label: 'Landepunkt' } as const;
 const albatross = { ...landingShip(world.deployment), radius: 1, id: 'albatross', tag: 'albatross', label: 'Albatross 02' } as const;
 

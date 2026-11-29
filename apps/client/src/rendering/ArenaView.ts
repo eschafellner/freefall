@@ -11,6 +11,8 @@ import type { AtmosphereState, Circle, ExplosionEvent, HordeFrame, MeleeEvent, M
 import { MissionEnvironment } from './mission/MissionEnvironment.ts';
 import { disposeMissionMeshes } from './mission/disposeMissionMeshes.ts';
 import { CARRY_BACK_OFFSET, CarryItemsView } from './mission/CarryItemsView.ts';
+import { RelayStationView } from './mission/RelayStationView.ts';
+import { SupportView } from './mission/SupportView.ts';
 import { MissionMarkers } from './mission/MissionMarkers.ts';
 import { SwarmBreachController } from './mission/SwarmBreachController.ts';
 import {
@@ -114,6 +116,8 @@ export class ArenaView {
     breach: SwarmBreachController;
     pois: PointsOfInterestView;
     carry: CarryItemsView;
+    relays: RelayStationView;
+    support: SupportView;
     surface: MissionDefinition['world'];
     /** Surface once the Albatross has left empty: the landing site is open ground. */
     openSurface: MissionDefinition['world'];
@@ -187,12 +191,16 @@ export class ArenaView {
       environment.root.add(pois.root);
       const carry = new CarryItemsView(definition.world);
       environment.root.add(carry.root);
+      const relays = new RelayStationView(definition);
+      environment.root.add(relays.root);
+      const support = new SupportView(definition.world);
+      environment.root.add(support.root);
       this.scene.add(environment.root);
       const surface = missionGround(definition.world);
       const openSurface = missionGround(definition.world, false);
       breach.world = surface;
       const atmosphere = surface.terrain && surface.planetId ? WORLD_PROFILES.get(surface.planetId)?.atmosphere : undefined;
-      this.mission = { definition, environment, breach, pois, carry, surface, openSurface, atmosphere };
+      this.mission = { definition, environment, breach, pois, carry, relays, support, surface, openSurface, atmosphere };
       if (!this.operation) {
         const carrier = new Carrier(), ship = new AlbatrossView(), recovery = new RecoveryView();
         const convicts = new ConvictView(this.scene);
@@ -522,6 +530,8 @@ export class ArenaView {
         mission.pois.update(state.pickups, now, cameraPreferences.reducedMotion);
         mission.carry.update(carrier ? undefined : state.carryItems, latest?.players,
           (slot, target) => this.players.anchor(slot, CARRY_BACK_OFFSET, target), now, cameraPreferences.reducedMotion);
+        mission.relays.update(state.objectives, state.structures, carrier ? undefined : state.growths, missionTick, now, cameraPreferences.reducedMotion);
+        mission.support.update(carrier ? undefined : state.support, missionTick, now, cameraPreferences.reducedMotion);
         operation.recovery.update(state.result || state.state === 'RETURN_TO_CARRIER' ? undefined : state.extraction,
           missionTick, dt, latest, own, position, mission.surface);
         const ship = operation.ship.root;
@@ -576,7 +586,7 @@ export class ArenaView {
         if (!carrier) {
           mission.environment.updateObjectives(state.objectives);
           mission.environment.debug.visible = debug;
-          mission.breach.update(state.nests, missionTick, this.camera, low);
+          mission.breach.update(state.nests, missionTick, this.camera, low, state.hazards);
           this.markers.update(mission.definition, state, this.camera, position, missionTick, hAlpha > .5 ? h2 : h1,
             showMarkers && state.state !== 'DEPLOYMENT' && !securedLift, latest?.players);
         } else this.markers.root.hidden = true;

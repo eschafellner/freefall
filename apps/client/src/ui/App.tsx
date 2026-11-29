@@ -670,7 +670,7 @@ export function App() {
           <div className="debug-controls">
             {([
               ['patrol', 'Patrouille'], ['alert', 'Alarm'], ['breach', 'Durchbruch'], ['nest', 'Nest'],
-              ['destroy-nest', 'Nest zerstören'], ['objectives', 'Relais abschließen'], ['horde-wave', 'Welle anstoßen'],
+              ['destroy-nest', 'Nest zerstören'], ['objective-stage', 'Stufe abschließen'], ['objectives', 'Relais abschließen'], ['horde-wave', 'Welle anstoßen'],
               ['board', 'Boarding simulieren'], ['deploy', 'Deployment starten'], ['land', 'Direkt landen'],
               ['damage-thruster', 'Düse beschädigen'], ['destroy-albatross', 'Albatross zerstören'],
               ['balloon', 'Ballon auslösen'], ['fighter', 'Rettungsjäger rufen'], ['takeoff', 'Albatross-Start vorspulen'],

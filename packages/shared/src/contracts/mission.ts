@@ -5,7 +5,9 @@ import type { MissionPlan } from './missionPlan.ts';
 import type { ResourceAmounts, SampleAmounts } from '../definitions/resources.ts';
 import type { PickupSnapshot } from '../world/PointsOfInterest.ts';
 import { MISSION_REGISTRY } from '../definitions/missions.ts';
-import type { CarryItemSnapshot, StructureSnapshot, TaskSnapshot } from '../definitions/objectiveStages.ts';
+import type {
+  CarryItemSnapshot, GrowthSnapshot, ObjectiveGrant, StructureSnapshot, SupportKind, SupportSnapshot, TaskSnapshot,
+} from '../definitions/objectiveStages.ts';
 import { BALANCE } from '../balance/defaults.ts';
 
 export type MissionState = 'CARRIER_HUB' | 'MISSION_SELECTION' | 'BOARDING' | 'DEPLOYMENT' |
@@ -138,8 +140,20 @@ export interface ObjectiveSnapshot {
   stage?: number;
   tasks?: TaskSnapshot[];
 }
+/** Wachstumsstufe eines Nests (8.4C). Fehlt sie im Snapshot (ältere Server), ist es ein Hügel. */
+export type NestStage = 'seed' | 'mound' | 'burrow';
+
 export interface NestSnapshot extends PositionXZ {
   id: number;
+  stage?: NestStage;
+  /** Zahl der Brutschlünde (Austritte) dieser Stufe. Fehlt: 3. */
+  exits?: number;
+  /** Offene Brutschlünde als Bitmaske (Schwachstellen, 8.4C). */
+  vents?: number;
+  /** 1: Schrei bei 2/3 der Lebenspunkte. 2: Säure und aufgerissene Hülle ab 1/3. */
+  phase?: number;
+  /** Tick der nächsten Wachstumsstufe (0: keine). */
+  growsAt?: number;
   rotation: number;
   hp: number;
   maxHp: number;
@@ -151,6 +165,52 @@ export interface NestSnapshot extends PositionXZ {
   lastHitAt: number;
   lastSpawnAt: number;
   exit: number;
+}
+
+/**
+ * Nest als Organismus (8.4C, docs/NESTANATOMIE.md). Werte vorläufig; sie wandern nach den Spieltests in `structures.json`.
+ */
+export const NEST_STAGES: Readonly<Record<NestStage, { readonly displayName: string; readonly health: number; readonly exits: number;
+  readonly threat: number; readonly scale: number; readonly next?: NestStage }>> = {
+  seed: { displayName: 'Keim', health: .4, exits: 1, threat: .6, scale: .55, next: 'mound' },
+  mound: { displayName: 'Hügel', health: 1, exits: 3, threat: 1, scale: 1, next: 'burrow' },
+  burrow: { displayName: 'Bau', health: 1.8, exits: 4, threat: 1.6, scale: 1.35 },
+};
+
+export const NEST_ANATOMY = {
+  /** Wachstum: Sekunden je Stufe, auf allen Schwierigkeitsstufen gleich (Entscheidung 28.11.2026). */
+  growthSeconds: 90,
+  /** Ein Brutschlund öffnet sich so lange vor einem Spawn und bleibt danach so lange offen. */
+  ventLeadSeconds: 1.5,
+  ventHoldSeconds: 1,
+  /** Treffer in einen offenen Schlund (innerhalb des Winkels um seine Richtung) zählen dreifach. */
+  ventMultiplier: 3,
+  ventArcDegrees: 40,
+  /** Eine Granate, die an einem offenen Schlund detoniert, kostet zusätzlich diesen Anteil der Lebenspunkte. */
+  ventGrenadeShare: .4,
+  ventGrenadeReach: 1.8,
+  /** Ab 1/3 ist die Hülle aufgerissen und das Herz liegt frei: alle Treffer zählen 1,5-fach. */
+  heartMultiplier: 1.5,
+  screamAt: 2 / 3,
+  acidAt: 1 / 3,
+  /** Schrei: alarmiert Gruppen in diesem Umkreis und lässt Jäger schlüpfen (auf Leicht Schaben). */
+  screamRadius: 60,
+  screamHunters: 2,
+  /** Säure: Fläche um das Nest mit Schaden je Sekunde für Operator. */
+  acidRadius: 6,
+  acidSeconds: 12,
+  acidDps: 8,
+  /** Kollaps: Gegner im Umkreis greifen für diese Zeit nicht an (Schock). Im Rest liegen Gewebeproben. */
+  shockRadius: 25,
+  shockSeconds: 4,
+  tissue: [2, 5] as const,
+} as const;
+
+export interface HazardSnapshot extends PositionXZ {
+  readonly kind: 'acid';
+  readonly radius: number;
+  readonly startedAt: number;
+  readonly until: number;
 }
 
 // Nest geometry and timing aliases. Values live in `balance/data/structures.json`.
@@ -279,6 +339,12 @@ export interface MissionSnapshot {
   structures?: StructureSnapshot[];
   /** Tragegegenstände am Boden und in den Händen der Operator (nur im Einsatz, nur wenn es welche gibt). */
   carryItems?: CarryItemSnapshot[];
+  /** Wucherungen des Schwarms an Strukturen (nur wenn es welche gibt). */
+  growths?: GrowthSnapshot[];
+  /** Funkfenster: Abrufe, laufende Unterstützung und aufgeklärte Gebiete (nur wenn es etwas gibt). */
+  support?: SupportSnapshot;
+  /** Gefahrenflächen wie die Säure eines verwundeten Nests (8.4C, nur wenn es welche gibt). */
+  hazards?: HazardSnapshot[];
 }
 
 export function missionObjectives(snapshot: MissionSnapshot) {
@@ -294,6 +360,11 @@ interface MissionEventData {
   StructureDisabled: { structureId: string };
   StructureRepaired: { structureId: string; operatorId: string; hp: number };
   CarryItemDelivered: { itemId: string; objectiveId: string; taskId: string; operatorId: string };
+  SwarmGrowthDestroyed: { growthId: number; position: PositionXZ; shooter?: string };
+  /** Funkfenster eines erfüllten Ziels. */
+  SupportGranted: { objectiveId: string; grants: readonly ObjectiveGrant[] };
+  SupportCalled: { callId: number; kind: SupportKind; operatorId: string; position: PositionXZ; arrivesAt: number };
+  SupportArrived: { callId: number; kind: SupportKind; position: PositionXZ };
   PatrolAlerted: { groupId: number };
   ReinforcementCallStarted: AlarmSnapshot;
   ReinforcementCallInterrupted: { groupId: number; reason: 'caller-killed' | 'channel-unavailable' | 'mission-ended' };
@@ -301,7 +372,11 @@ interface MissionEventData {
   SwarmBreachStarted: { id: number; nestId: number; position: PositionXZ; opensAt: number };
   SwarmNestCreated: { nestId: number; breachId: number };
   SwarmNestDamaged: { nestId: number; hp: number; shooter: string };
-  SwarmNestDestroyed: { nestId: number; shooter?: string; position?: PositionXZ };
+  SwarmNestDestroyed: { nestId: number; shooter?: string; position?: PositionXZ; stage?: NestStage };
+  /** Ein Nest wächst in die nächste Stufe. */
+  SwarmNestGrew: { nestId: number; stage: NestStage };
+  /** Ein Nest schreit (phase 1) oder sondert Säure ab und reißt auf (phase 2). */
+  SwarmNestPhase: { nestId: number; phase: 1 | 2; position: PositionXZ };
   AlbatrossTouchdown: { entityId: string; position: PositionXZ };
   AlbatrossDamaged: { entityId: string; thruster?: number; amount: number };
   ExtractionBeaconActivated: { position: PositionXZ };
@@ -323,6 +398,6 @@ export type MissionEvent = {
   [K in keyof MissionEventData]: { type: K; tick: number } & MissionEventData[K]
 }[keyof MissionEventData] & { sequence?: number; instanceId?: string };
 
-export type MissionDebugAction = 'patrol' | 'alert' | 'breach' | 'nest' | 'destroy-nest' | 'objectives' |
+export type MissionDebugAction = 'patrol' | 'alert' | 'breach' | 'nest' | 'destroy-nest' | 'objectives' | 'objective-stage' |
   'carrier' | 'board' | 'deploy' | 'land' | 'damage-thruster' | 'destroy-albatross' |
   'balloon' | 'fighter' | 'takeoff' | 'destroy-supply' | 'horde-wave' | `weather:${string}`;

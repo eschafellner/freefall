@@ -96,14 +96,20 @@ const GOLDEN_TRACES = {
   // the arena is unchanged.
   // 2026-11-28: grenades are thrown at 15.1 instead of 13 m/s (about 30 % more carry) and bounce, skid and roll out per
   // surface instead of stopping at the first contact. Blast points, hits and kills shift in every trace.
+  // 2026-11-28 (8.4B): Operation Bodenbruch v2 has relay stations at Alpha and Bravo (sandbag ring, mast, generator and
+  // consoles as colliders instead of the old relay barriers, slightly shifted centres, points of interest placed around
+  // them). Routes and contacts change in every mission trace; the arena is unchanged.
+  // 2026-11-28 (8.4C): nests are organisms. Breaches start as seeds and grow every 90 s, open vents take triple damage, the
+  // scream at 2/3 hatches a rush, acid at 1/3, threat counts nest stages, hit volume and exits scale with the stage. Every
+  // mission trace changes; the arena is unchanged.
   arena: 'db1e1ec1f31a0561d107196aaaff2f6e943984de528559f460189a137239c7ca',
-  'mission.easy': 'cd173b0a5f25a049c273b09bf1866256f992346ad2efe31d54e6dfb01ad157c7',
-  'mission.normal': 'be350cca1b70063d33e3e464086fab8312752418395aeed86ea5d3dfd37496da',
-  'mission.challenging': '7ca90ee4609c3fe7ec0d5aedc5347d61490444eb0919d7f85c1cb119b115ab35',
-  'mission.hard': '5c9586f2ce724bf681a44b48d383de7988f65b70e246ce3df8ddcd4cfd3d43cc',
-  'mission.extreme': 'd90c5b34dc3685e58bb2df17f541caf41a7833e955555c89e26a903473e96048',
-  'mission.nightmare': '0aee3b7eceb70c6041506679591b70f203184d3619c8e564249970a8fe191581',
-  'mission.freefall': '8b07dd8b731f293cf3decaf871d7d9c6c23ed6b4f101dbbd08739971d08cc783',
+  'mission.easy': '75bf3cb0daff9fbcae5a226cbd9026ce4f2bd08552fb3249e41fdd7d86b39900',
+  'mission.normal': 'c96d45d06a4b24b1b9504968ada09a6fba81ed4d80f67225a7ca6204a0e2777f',
+  'mission.challenging': 'b0a0d6b45647059c8bbc13a246be2ce09a57af7c7488e0bd6be18ae28fbd32e0',
+  'mission.hard': 'a240f61c7513605a2f487378b0e40df84cebae4b1e52bdc891cc43ca3abb2c91',
+  'mission.extreme': 'c544980b2ff20b3883157ebc91ee97a0c16e15e306322a427b2c8866cbc71fc1',
+  'mission.nightmare': '024aeed946334f74509b77a9676c0f23ef3c1835d32815431e3906de7501f99d',
+  'mission.freefall': '033dfecbf1303b7e0d0aa61fc7f1bdd05f395b2fba6dbb7412e587dda6577112',
 };
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -41,7 +41,8 @@ export function TacticalMap({ mission, status, pose }: { mission: MissionSnapsho
   const half = world.half;
   const k = half * 2 / NOMINAL;
   const relief = useMemo(() => reliefImage(world), [world]);
-  const model = tacticalMapModel(mission, status.players, status.ownId);
+  const finds = useMemo(() => (world.pointsOfInterest ?? []).map(({ x, z }) => ({ x, z })), [world]);
+  const model = tacticalMapModel(mission, status.players, status.ownId, finds);
   const ownMarker = useRef<SVGGElement>(null);
   const ownArrow = useRef<SVGPathElement>(null);
   const local = pose?.();
@@ -64,6 +65,12 @@ export function TacticalMap({ mission, status, pose }: { mission: MissionSnapsho
       <g className="map-grid">
         {grid.map((line) => <path key={line} d={`M${line} ${-half}V${half}M${-half} ${line}H${half}`}/>)}
       </g>
+      {model.intel && <g className="map-intel">
+        {model.intel.areas.map((area, i) => <circle key={'a' + i} className="map-intel-area" cx={area.x} cy={area.z} r={area.radius}/>)}
+        {model.intel.finds.map((find, i) => <circle key={'f' + i} className="map-intel-find" cx={find.x} cy={find.z} r={3.2 * k}/>)}
+        {model.intel.nests.map((nest, i) => <path key={'n' + i} className="map-intel-nest"
+          d={`M${nest.x - 3.5 * k} ${nest.z - 3.5 * k}L${nest.x + 3.5 * k} ${nest.z + 3.5 * k}M${nest.x + 3.5 * k} ${nest.z - 3.5 * k}L${nest.x - 3.5 * k} ${nest.z + 3.5 * k}`}/>)}
+      </g>}
       {model.balloon && <Zone site={model.balloon} k={k}/>}
       {model.objectives.map((objective) => <Pin key={objective.id} x={objective.x} z={objective.z} k={k} half={half} state={objective.state}
         label={objective.label} className={objective.primary ? 'objective primary' : 'objective secondary'}>

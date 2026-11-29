@@ -9,6 +9,7 @@ import { startServer } from '../src/server.ts';
 import { MissionInstance } from '../src/mission/MissionInstance.ts';
 import { LocalMissionDebugRoom } from '../src/rooms/FreefallRoom.ts';
 import { seededRandom } from '../src/simulation/Battlefield.ts';
+import { relaySite } from './support/relays.ts';
 
 function waitFor<T>(room: Room, type: string, matches: (data: T) => boolean, timeoutMs = 4500): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -713,10 +714,16 @@ for (const worldSeed of [undefined, 76]) test(`${worldSeed === undefined ? 'Fixe
       assert.equal(transition.instanceId, first.instanceId);
     }
     const relay = plan.objectives[0].definition;
-    assert.equal(relay.kind, 'activate');
-    assert.ok(relay.defenseSeconds);
+    assert.equal(relay.kind, 'staged');
+    // Diagnose und Instandsetzung per Debug; der Uplink selbst startet über die Interaktion des Trupps.
+    for (let stage = 0; stage < 2; stage++) {
+      const next = snapshots(host, ({ objectives }) => objectives[0].stage === stage + 1);
+      host.send('mission-debug', 'objective-stage');
+      await next;
+    }
+    const { console: point } = relaySite(relay);
     for (const player of mission.players) if (player) {
-      const x = relay.x + player.slot * .75, z = relay.z - 1;
+      const x = point.x + (player.slot - 1.5) * .45, z = point.z;
       Object.assign(player, { x, y: groundHeight(mission.definition.world, x, z), z });
     }
     if (worldSeed !== undefined) {
@@ -725,7 +732,8 @@ for (const worldSeed of [undefined, 76]) test(`${worldSeed === undefined ? 'Fixe
       for (const player of packet.players) assert.equal(player.y ?? 0, groundHeight(mission.definition.world, player.x, player.z));
     }
 
-    const defense = Promise.all(peers.map((room) => snapshots(room, ({ objectives }) => objectives[0].state === 'defending')));
+    const uplinking = ({ objectives }: MissionSnapshot) => objectives[0].tasks?.[0]?.state === 'active';
+    const defense = Promise.all(peers.map((room) => snapshots(room, uplinking)));
     host.send('mission-interact');
     guest.send('mission-interact');
     const defending = await defense;
@@ -740,10 +748,10 @@ for (const worldSeed of [undefined, 76]) test(`${worldSeed === undefined ? 'Fixe
     await dropped;
     await assert.rejects(() => client.joinById(host.roomId));
     const resumed = watch(await client.reconnect(token));
-    const resumedState = await snapshots(resumed, ({ objectives }) => objectives[0].state === 'defending');
+    const resumedState = await snapshots(resumed, uplinking);
     assert.equal(resumed.sessionId, guest.sessionId);
     assert.equal(resumedState.instanceId, first.instanceId);
-    assert.equal(resumedState.objectives[0].completeAt, defending[0].objectives[0].completeAt);
+    assert.equal(resumedState.objectives[0].tasks![0].completeAt, defending[0].objectives[0].tasks![0].completeAt);
     assert.deepEqual(await fetchPlan(resumed, plan.id), plan);
     if (transition) {
       const state = waitFor<AtmosphereState>(resumed, 'atmosphere-state', (value) => !!value?.target);
@@ -752,6 +760,7 @@ for (const worldSeed of [undefined, 76]) test(`${worldSeed === undefined ? 'Fixe
       assert.ok(resumedState.tick >= transition.startTick && resumedState.tick < transition.startTick + transition.durationTicks);
     }
     host.send('mission-selection', { ...request, seed: 1 });
+    host.send('mission-debug', 'objective-stage');
     const available = await snapshots(host, ({ state, planId }) => state === 'EXTRACTION_AVAILABLE' && planId === plan.id, 10_000);
     assert.equal(available.objectives[0].state, 'complete');
 
@@ -774,7 +783,7 @@ for (const worldSeed of [undefined, 76]) test(`${worldSeed === undefined ? 'Fixe
       assert.equal(state.result?.procedural?.planId, plan.id);
       assert.equal(state.result?.extractedOperatorIds.length, 4);
       const mine = events.get(peers[index].sessionId)!;
-      assert.equal(mine.filter((event) => event.type === 'ObjectiveUpdated' && event.id === relay.id && event.state === 'defending').length, 1);
+      assert.equal(mine.filter((event) => event.type === 'ObjectiveStageStarted' && event.objectiveId === relay.id && event.stage === 2).length, 1);
       assert.equal(mine.filter((event) => event.type === 'ObjectiveUpdated' && event.id === relay.id && event.state === 'complete').length, 1);
       assert.equal(mine.filter((event) => event.type === 'ExtractionStarted').length, 1);
       assert.equal(mine.filter((event) => event.type === 'MissionCompleted').length, 1);

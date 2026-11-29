@@ -98,7 +98,8 @@ export class MissionEnvironment {
   constructor(definition: MissionDefinition, materials: SurfaceMaterials, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind) {
     const { world, objectives } = definition;
     if (world.terrain) {
-      const interactionZones = objectives.filter((objective) => objective.kind === 'activate');
+      // Relaisstationen (8.4B) halten ihre Fläche ebenso frei von Bewuchs und Bodendetails wie die alten Terminals.
+      const interactionZones = objectives.filter((objective) => objective.kind === 'activate' || objective.kind === 'staged');
       this.generated = new GeneratedTerrain(world, [...reservations, ...interactionZones], anisotropy, wind);
       this.root.add(this.generated.root, this.debug);
       // No plate at the landing zone: the lander's cabin floor sits at ground level and the plate showed through it.
@@ -169,7 +170,8 @@ export class MissionEnvironment {
       parts.get(material)!.push({ matrix: cursor.matrix.clone(), color: tint });
     };
     for (const o of world.obstacles) {
-      if (o.kind === 'rock' || o.kind === 'debris') continue;
+      // PoI-Trümmer und Relaisstationen haben eigene Modelle (PointsOfInterestView, RelayStationView).
+      if (o.kind === 'rock' || o.kind === 'debris' || o.kind === 'relay') continue;
       const { x, z, halfX, halfZ, height: h } = o;
       const w = halfX * 2;
       const d = halfZ * 2;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
   ALBATROSS, BALANCE, BALLOON, extractionLiftTicks, CAMERA_BACK, CAMERA_LIFT, CAMERA_SHOULDER, ENEMY_TYPES, LOOK_HEIGHT, MAX_PITCH, wrapAngle, BOARDING_TICKS, BODENBRUCH, CARRIER_SHIP, DEV_AULT_PROFILE, DIFFICULTIES,
-  LANDING_STAGE_TICKS, MAX_ENEMIES, MISSION_TEMPLATES, NET, PROCEDURAL_CONTRACT_ID, SCHABE_TYPE, WORLD_REGISTRY,
+  LANDING_STAGE_TICKS, MAX_ENEMIES, MISSION_GENERATOR_VERSION, MISSION_TEMPLATES, NET, PROCEDURAL_CONTRACT_ID, SCHABE_TYPE, WORLD_REGISTRY,
   distanceSquared, groundHeight, isOptionalObjective, missionGround, openGround,
 } from '@freefall/shared';
 import type { MissionDefinition, MissionEvent, MissionPlan, ObjectiveDefinition, PlanetMissionProfile, PositionXZ, PostureCommand } from '@freefall/shared';
@@ -13,6 +13,7 @@ import { ObjectiveManager } from '../src/mission/ObjectiveManager.ts';
 import { timingStats } from '../src/simulation/FixedLoop.ts';
 import { seededRandom } from '../src/simulation/Battlefield.ts';
 import type { SimPlayer } from '../src/simulation/Player.ts';
+import { holdUplink, relaySite, relayTask } from './support/relays.ts';
 
 const generator = new MissionGenerator();
 const request = { planetId: 'dev-ault', difficultyId: 'normal', seed: 1 };
@@ -23,11 +24,11 @@ function generated(seed = 1, templateId?: string) {
   return result;
 }
 
-test('v1 plans have stable identities, survive JSON serialization and freeze their runtime content', () => {
+test('v2 plans have stable identities, survive JSON serialization and freeze their runtime content', () => {
   const { plan, definition, balance } = generated();
-  assert.equal(plan.generatorVersion, 1);
+  assert.equal(plan.generatorVersion, MISSION_GENERATOR_VERSION);
   assert.equal(plan.formatVersion, 1);
-  assert.equal(plan.templateVersion, 1);
+  assert.equal(plan.templateVersion, MISSION_TEMPLATES.get(plan.templateId)!.version);
   assert.equal(plan.planetVersion, 1);
   assert.equal(plan.balance.hash, balance.configHash);
   assert.ok(Object.isFrozen(plan.extraction.balloon) && Object.isFrozen(definition.world) && Object.isFrozen(balance));
@@ -183,14 +184,19 @@ function input(mission: MissionInstance, operator: SimPlayer, yaw: number, forwa
 }
 
 /** Standing operators fire at the nearest enemy within 24 m (the scripted squad defending a position). */
-function engage(mission: MissionInstance, crew: SimPlayer[]): void {
+/** Simple firing bot: the nearest enemy, or first those that strike a structure at `guard` (the relay mast). */
+function engage(mission: MissionInstance, crew: SimPlayer[], guard?: PositionXZ): void {
   for (const operator of crew) {
     if (!operator.hp) continue;
-    let enemy = -1, nearest = 24 ** 2;
+    let enemy = -1, nearest = 24 ** 2, best = Infinity;
     for (let index = 0; index < mission.horde.count; index++) {
       const slot = mission.horde.active[index];
       const d2 = (mission.horde.x[slot] - operator.x) ** 2 + (mission.horde.z[slot] - operator.z) ** 2;
-      if (d2 < nearest && mission.horde.hp[slot]) {
+      if (d2 >= 24 ** 2 || !mission.horde.hp[slot]) continue;
+      const atMast = guard && (mission.horde.x[slot] - guard.x) ** 2 + (mission.horde.z[slot] - guard.z) ** 2 < 4 ** 2;
+      const score = atMast ? d2 * .05 : d2;
+      if (score < best) {
+        best = score;
         nearest = d2;
         enemy = slot;
       }
@@ -307,16 +313,33 @@ for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficu
       assert.equal(lead.posture.current, 'STANDING');
     }
     for (const { definition } of plan.objectives.filter(({ definition }) => !isOptionalObjective(definition))) {
-      if (definition.kind === 'activate') {
-        travel(definition, 3);
+      if (definition.kind === 'staged') {
+        // Relaisstation: Diagnose an der Konsole, Störungen per Debug, dann der Uplink mit Spieleingaben.
+        const site = relaySite(definition);
+        travel(site.console, 1);
         assert.ok(mission.interact(lead.id));
+        assert.equal(mission.snapshot().objectives.find(({ id }) => id === definition.id)?.stage, 1);
+        assert.ok(mission.debug(lead.id, 'objective-stage'));
+        advance(mission, 7);
+        assert.ok(mission.interact(lead.id));
+        assert.equal(relayTask(mission, definition.id, 'uplink')?.state, 'active',
+          JSON.stringify(mission.snapshot().objectives.find(({ id }) => id === definition.id)));
         for (const operator of crew.slice(1)) assert.equal(mission.interact(operator.id), false);
-        // The squad holds the relay and fires back (the generated layout follows the balance hash, so a passive squad
-        // survives some layouts only by luck).
-        for (let i = 0; i < (definition.defenseSeconds ?? 0) * NET.tickHz; i++) {
-          engage(mission, crew);
+        // The squad holds the relay and fires at the enemies on the mast first. The uplink (60 s on Normal, swarm breaches
+        // at the site) is tuned for real squads in playtests; the firing bot would not survive it, so the crew is protected
+        // while it holds the zone. Enemies still target it.
+        for (const operator of crew) operator.protectedUntil = Infinity;
+        const held = holdUplink(mission, lead, definition, (target, radius) => travel(target, radius, [lead]), () => {
+          engage(mission, crew, site.center);
           mission.step();
-        }
+        }, () => {
+          engage(mission, crew.slice(1), site.center);
+          input(mission, lead, lead.yaw, 0);
+          mission.step();
+        });
+        for (const operator of crew) operator.protectedUntil = mission.tick;
+        assert.equal(mission.snapshot().objectives.find(({ id }) => id === definition.id)?.state, 'complete',
+          JSON.stringify({ held, objective: mission.snapshot().objectives.find(({ id }) => id === definition.id), mast: mission.snapshot().structures }));
         for (const operator of crew) if (operator.hp) input(mission, operator, operator.yaw, 0);
       } else if (definition.kind === 'destroy-nests') {
         const target = definition.target!;
@@ -444,12 +467,16 @@ test(`measure a ${id} relay defense with four operators at the 1,000-enemy cap`,
   const plan = select(mission, lead, 0, 'freefall', 'relay-defense', id, worldSeed);
   assert.ok(mission.debug(lead.id, 'land'));
   const relay = plan.objectives[0].definition;
-  assert.equal(relay.kind, 'activate');
+  assert.equal(relay.kind, 'staged');
+  const { console: point } = relaySite(relay);
   for (const player of crew) {
-    const x = relay.x + player.slot * .5, z = relay.z - 1;
+    const x = point.x + (player.slot - 1.5) * .45, z = point.z;
     Object.assign(player, { x, y: groundHeight(mission.definition.world, x, z), z, protectedUntil: Infinity });
   }
+  assert.ok(mission.debug(lead.id, 'objective-stage'));
+  assert.ok(mission.debug(lead.id, 'objective-stage'));
   assert.ok(mission.interact(lead.id));
+  assert.equal(relayTask(mission, relay.id, 'uplink')?.state, 'active');
   const surface = missionGround(mission.definition.world);
   const groups = surface.patrolRegions.map((region) => mission.director.patrols.create(region, 0, 0));
   const random = seededRandom(421337);
@@ -472,6 +499,10 @@ test(`measure a ${id} relay defense with four operators at the 1,000-enemy cap`,
     collision.push(mission.enemyAITime.collisionMs);
     assert.ok(mission.horde.count <= mission.director.spawns.cap);
   }
+  // Der Uplink dauert auf FREEFALL 120 s; gemessen sind die ersten 12 s, der Rest wird per Debug abgeschlossen.
+  assert.ok(mission.debug(lead.id, 'objective-stage'));
+  mission.step();
+  mission.step();
   const snapshot = mission.snapshot();
   assert.ok(snapshot.primaryObjectivesCompleted);
   assert.equal(snapshot.state, 'EXTRACTION_AVAILABLE');

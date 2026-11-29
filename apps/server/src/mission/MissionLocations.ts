@@ -18,7 +18,7 @@ export function nestFits(mission: MissionDefinition, balance: MissionBalance, po
     distanceSquared(position, world.deployment) >= (world.deployment.radius + calls.deploymentClearance) ** 2 &&
     (!world.serviceApron || distanceSquared(position, world.serviceApron) >=
       (world.serviceApron.radius + calls.serviceApronClearance) ** 2) &&
-    objectives.every((objective) => objective.kind !== 'activate' ||
+    objectives.every((objective) => objective.kind === 'destroy-nests' ||
       distanceSquared(position, objective) >= (objective.radius + calls.objectiveClearance) ** 2);
 }
 

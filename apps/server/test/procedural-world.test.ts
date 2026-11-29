@@ -32,13 +32,13 @@ test('world identity survives serialization and is independent of mission seed',
   assert.equal(generator.validate(first.plan), undefined);
 });
 
-test('v3 world IDs (with points of interest) do not depend on the JavaScript engine’s Math.hypot implementation', (t) => {
+test('v4 world IDs (with points of interest and relay stations) do not depend on the JavaScript engine’s Math.hypot implementation', (t) => {
   t.mock.method(Math, 'hypot', (...values: number[]) => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0)));
   const fixtures = [
-    ['green-plains', 17, 'world.generated.779d0f4383462fd5'],
-    ['desert', 31, 'world.generated.1b64d096e9a372da'],
-    ['ice', 48, 'world.generated.8494c32f2a2d7a0d'],
-    ['forest', 63, 'world.generated.7966b075bdc295ce'],
+    ['green-plains', 17, 'world.generated.5123f4da744d179c'],
+    ['desert', 31, 'world.generated.7e105321f0dffdd7'],
+    ['ice', 48, 'world.generated.f444cc62fb8b9c8d'],
+    ['forest', 63, 'world.generated.ead955e20c1372de'],
   ] as const;
   for (const [planet, seed, id] of fixtures) assert.equal(generateWorld(planet, seed)?.identity.id, id, planet);
 });

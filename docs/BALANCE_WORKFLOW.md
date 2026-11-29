@@ -237,3 +237,11 @@ Der Registry-Release `7.9B` (Schema 2, Hash `390e375eec0bf943`) verlängert den 
 ## 8.3C: Albatross-Startsequenz (2026-11-27)
 
 Der Registry-Release `8.3C` setzt `vehicles › disabledThrusters` auf 4: Der Albatross bleibt flugfähig, bis alle Düsen zerstört sind. Die sieben Missions-Fingerabdrücke wurden neu aufgezeichnet, weil die vier Triebwerksgondeln jetzt Kollider sind und Gegnerrouten sowie die Wege der Convicts ändern. Ohne die Gondel-Kollider (mit den alten Angriffspunkten und `disabledThrusters` 2) entstehen exakt die vorherigen Fingerabdrücke. Der 60-Sekunden-Countdown kommt im Trace nicht vor, die Arena ist unverändert. Der neue Registry-Hash würfelt die prozedurale Missionszusammensetzung neu; die gescripteten Durchläufe in `procedural-mission.test.ts` erwidern deshalb jetzt in der Relaisverteidigung und während des Extraktions-Countdowns das Feuer, statt passiv zu warten. [Startsequenz](ALBATROSS_02.md#startsequenz-2026-11-27)
+
+## 8.4B: Relaisstationen (2026-11-28)
+
+Operation Bodenbruch v2 hat an Alpha und Bravo Relaisstationen: Sandsackring, Antennenmast, Generator, Konsolen und Schaltkästen sind Kollider und ersetzen die früheren Relais-Barrieren; die Zentren liegen etwas versetzt, die Points of Interest werden darum herum neu platziert. Die sieben Missions-Fingerabdrücke wurden neu aufgezeichnet, weil Routen und Kontakte sich ändern. Die Arena ist unverändert. Die Werte der Zielstufen und der Unterstützung (Uplink-Dauer, Verstärkungsdruck, Mast-Integrität, Sperrfeuer) stehen vorläufig in `STAGE_RULES`, `SUPPORT` und `relayStation.ts` und wandern nach den Spieltests in die Balance-Registry. [Zielstufen](ZIELSTUFEN.md)
+
+## 8.4C: Nest als Organismus (2026-11-28)
+
+Durchbrüche beginnen als Keim und wachsen alle 90 s (Keim → Hügel → Bau), offene Brutschlünde nehmen dreifachen Schaden, der Schrei bei 2/3 stößt einen Schwall aus, ab 1/3 liegt Säure um das Nest und das Herz frei, und die Bedrohung zählt das Gewicht der Nester statt ihrer Zahl. Die sieben Missions-Fingerabdrücke wurden neu aufgezeichnet, die Arena ist unverändert. Werte vorläufig in `NEST_STAGES` und `NEST_ANATOMY` (`contracts/mission.ts`). [Nestanatomie](NESTANATOMIE.md)

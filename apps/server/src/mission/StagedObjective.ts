@@ -8,6 +8,7 @@ import type { Circle, MissionEvent, ObjectiveDefinition, ObjectiveSnapshot, Oper
 import type { SimPlayer } from '../simulation/Player.ts';
 import type { CarrySystem } from './CarryItems.ts';
 import type { MissionStructures } from './MissionStructures.ts';
+import type { SwarmGrowths } from './SwarmGrowths.ts';
 
 export type StagedDefinition = Extract<ObjectiveDefinition, { kind: 'staged' }>;
 
@@ -27,6 +28,8 @@ export interface StageServices {
   random(): number;
   structures?: MissionStructures;
   carry?: CarrySystem;
+  /** Wucherungen (Störung „Schwarmbefall“). Ohne sie entfallen Wucherungen einer `destroy`-Aufgabe. */
+  growths?: SwarmGrowths;
   difficultyLevel: number;
 }
 
@@ -51,6 +54,10 @@ interface TaskRuntime {
   nextOverloadAt: number;
   /** Abgegebene oder zerstörte Einheiten (deliver, destroy). */
   count: number;
+  /** `destroy`: Zahl der Einheiten (Startnester und entstandene Wucherungen). */
+  total: number;
+  /** `deliver`: Gegenstände dieser Aufgabe; was beim Abschluss noch liegt, verschwindet. */
+  items: string[];
 }
 
 const ticks = (seconds: number): number => Math.max(1, Math.ceil(seconds * NET.tickHz));
@@ -65,6 +72,8 @@ export class StagedObjective {
   private readonly channels = new Map<string, Channel>();
   /** Startnester, die schon gefallen sind (auch vor ihrer Stufe). */
   private readonly destroyed = new Set<string>();
+  /** Wucherungen der laufenden Stufe und ihre Aufgabe. */
+  private readonly growthTasks = new Map<number, TaskRuntime>();
   private livingCount = 1;
   private readonly state: ObjectiveSnapshot;
   private readonly services: StageServices;
@@ -82,6 +91,13 @@ export class StagedObjective {
     return this.tasks.some(({ task, state }) => (task.kind === 'uplink' || task.kind === 'hold') && state.state === 'active' && !state.paused);
   }
 
+  /** Ort eines laufenden Uplinks dieses Ziels. */
+  get uplinkFocus(): PositionXZ | undefined {
+    if (this.done) return undefined;
+    const runtime = this.tasks.find(({ task, state }) => task.kind === 'uplink' && state.state === 'active');
+    return runtime && runtime.task.kind === 'uplink' ? { x: runtime.task.x, z: runtime.task.z } : undefined;
+  }
+
   start(tick: number): void {
     if (this.stageIndex < 0) this.startStage(0, tick);
   }
@@ -89,8 +105,10 @@ export class StagedObjective {
   private startStage(index: number, tick: number): void {
     const stage = this.definition.stages[index];
     this.stageIndex = index;
-    this.tasks = stage.tasks.map((task) => ({
+    // Aufgaben über der Schwierigkeit entfallen (z. B. die zweite und dritte Störung einer Relaisstation).
+    this.tasks = stage.tasks.filter(({ minLevel }) => (minLevel ?? 1) <= this.services.difficultyLevel).map((task) => ({
       task, state: { id: task.id, state: 'available', progress: 0, completeAt: 0 }, duration: 0, remaining: 0, nextOverloadAt: 0, count: 0,
+      total: task.kind === 'deliver' ? task.sources.length : task.kind === 'destroy' ? task.targets.length : 1, items: [],
     }));
     this.state.stage = index;
     this.state.tasks = this.tasks.map(({ state }) => state);
@@ -98,23 +116,56 @@ export class StagedObjective {
     this.services.emit({ type: 'ObjectiveStageStarted', tick, objectiveId: this.definition.id, stage: index });
     for (const runtime of this.tasks) {
       const { task } = runtime;
-      if (task.kind === 'deliver') for (const source of task.sources) this.services.carry?.spawn(task.item, source);
+      if (task.kind === 'deliver') for (const source of task.sources) {
+        const id = this.services.carry?.spawn(task.item, source);
+        if (id) runtime.items.push(id);
+      }
       if (task.kind === 'destroy') {
         runtime.count = task.targets.filter((target) => this.destroyed.has(key(target))).length;
         runtime.state.progress = runtime.count;
+        const growths = this.services.growths;
+        if (growths) for (const growth of task.growths ?? []) {
+          this.growthTasks.set(growths.spawn(growth, tick), runtime);
+          runtime.total++;
+        }
       }
     }
     this.changed(tick);
-    for (const runtime of this.tasks) {
-      if (runtime.task.kind === 'destroy' && runtime.count >= runtime.task.targets.length) this.completeTask(runtime, tick);
+    if (!this.tasks.length) {
+      this.advance(tick);
+      return;
     }
+    for (const runtime of this.tasks) {
+      if (runtime.task.kind === 'destroy' && runtime.count >= runtime.total) this.completeTask(runtime, tick);
+    }
+  }
+
+  /** Nächste Stufe oder Abschluss, wenn alle Aufgaben der laufenden Stufe erfüllt sind. */
+  private advance(tick: number): void {
+    if (!this.tasks.every(({ state: entry }) => entry.state === 'complete')) return;
+    if (this.stageIndex + 1 < this.definition.stages.length) this.startStage(this.stageIndex + 1, tick);
+    else {
+      this.done = true;
+      this.state.progress = 1;
+    }
+  }
+
+  growthDestroyed(id: number, tick: number): void {
+    const runtime = this.growthTasks.get(id);
+    if (!runtime) return;
+    this.growthTasks.delete(id);
+    if (runtime.state.state === 'complete' || !this.tasks.includes(runtime)) return;
+    runtime.count++;
+    runtime.state.progress = runtime.count;
+    if (runtime.count >= runtime.total) this.completeTask(runtime, tick);
+    else this.changed(tick);
   }
 
   private completeTask(runtime: TaskRuntime, tick: number): void {
     if (runtime.state.state === 'complete') return;
     const { task, state } = runtime;
     state.state = 'complete';
-    state.progress = task.kind === 'deliver' ? task.sources.length : task.kind === 'destroy' ? task.targets.length : 1;
+    state.progress = runtime.total;
     state.completeAt = 0;
     delete state.paused;
     delete state.overload;
@@ -122,14 +173,10 @@ export class StagedObjective {
     delete state.syncPoint;
     delete state.syncUntil;
     if (task.kind === 'uplink') this.services.structures?.setExposed(task.structure, false);
+    if (runtime.items.length) this.services.carry?.remove(runtime.items);
     for (const [id, channel] of this.channels) if (this.tasks[channel.task] === runtime) this.channels.delete(id);
     this.changed(tick);
-    if (!this.tasks.every(({ state: entry }) => entry.state === 'complete')) return;
-    if (this.stageIndex + 1 < this.definition.stages.length) this.startStage(this.stageIndex + 1, tick);
-    else {
-      this.done = true;
-      this.state.progress = 1;
-    }
+    this.advance(tick);
   }
 
   private openChannel(player: StageOperator, task: number, purpose: Channel['purpose'], target: Circle, seconds: number, tick: number): void {
@@ -195,7 +242,7 @@ export class StagedObjective {
         state.progress = runtime.count;
         this.services.emit({ type: 'CarryItemDelivered', tick, itemId: item.id, objectiveId: this.definition.id, taskId: task.id, operatorId: player.id });
         this.services.feedback(player.id, 'carry-delivered');
-        if (runtime.count >= task.sources.length) this.completeTask(runtime, tick);
+        if (runtime.count >= runtime.total) this.completeTask(runtime, tick);
         else this.changed(tick);
         return true;
       }
@@ -237,9 +284,9 @@ export class StagedObjective {
     for (const runtime of this.tasks) {
       const { task } = runtime;
       if (task.kind !== 'destroy' || runtime.state.state === 'complete' || !task.targets.some((target) => key(target) === key(position))) continue;
-      runtime.count = task.targets.filter((target) => this.destroyed.has(key(target))).length;
+      runtime.count++;
       runtime.state.progress = runtime.count;
-      if (runtime.count >= task.targets.length) this.completeTask(runtime, tick);
+      if (runtime.count >= runtime.total) this.completeTask(runtime, tick);
       else this.changed(tick);
     }
   }
@@ -318,10 +365,22 @@ export class StagedObjective {
   /** Einsatzende: Haltezeiten enden, Strukturen sind nicht mehr exponiert. */
   finish(): void {
     this.channels.clear();
+    this.growthTasks.clear();
     for (const { task, state } of this.tasks) {
       delete state.channel;
       if (task.kind === 'uplink') this.services.structures?.setExposed(task.structure, false);
     }
+  }
+
+  /** Debug: erfüllt alle Aufgaben der laufenden Stufe. */
+  debugStage(tick: number): boolean {
+    if (this.done || this.stageIndex < 0) return false;
+    const stage = this.stageIndex;
+    for (const runtime of [...this.tasks]) {
+      if (this.stageIndex !== stage) break;
+      this.completeTask(runtime, tick);
+    }
+    return true;
   }
 
   debugComplete(tick: number): void {

@@ -4,7 +4,10 @@ import { StagedObjective } from './StagedObjective.ts';
 import type { LivingOperator, StageOperator, StageServices, StagedDefinition } from './StagedObjective.ts';
 
 /** Dienste gestufter Ziele. Ohne sie verhält sich der Manager wie vor 8.4A (nur `activate` und `destroy-nests`). */
-export type ObjectiveServices = Partial<Omit<StageServices, 'emit'>>;
+export type ObjectiveServices = Partial<Omit<StageServices, 'emit'>> & {
+  /** Funkfenster eines erfüllten gestuften Ziels. */
+  grant?(grants: NonNullable<StagedDefinition['grants']>, objective: StagedDefinition, tick: number): void;
+};
 
 export class ObjectiveManager {
   private readonly entries = new Map<string, ObjectiveSnapshot>();
@@ -15,6 +18,7 @@ export class ObjectiveManager {
   private remainingPrimary = 0;
   /** Gestufte Ziele nach ID. */
   private readonly staged = new Map<string, StagedObjective>();
+  private readonly grant?: ObjectiveServices['grant'];
 
   private readonly definitions: readonly ObjectiveDefinition[];
   private readonly emit: (event: MissionEvent) => void;
@@ -24,8 +28,9 @@ export class ObjectiveManager {
     this.emit = emit;
     const stageServices: StageServices = {
       emit, feedback: services.feedback ?? (() => {}), random: services.random ?? Math.random,
-      structures: services.structures, carry: services.carry, difficultyLevel: services.difficultyLevel ?? 2,
+      structures: services.structures, carry: services.carry, growths: services.growths, difficultyLevel: services.difficultyLevel ?? 2,
     };
+    this.grant = services.grant;
     this.quotas = definitions.filter((objective): objective is Extract<ObjectiveDefinition, { kind: 'destroy-nests' }> =>
       objective.kind === 'destroy-nests' && !objective.target);
     for (const objective of definitions) {
@@ -91,8 +96,25 @@ export class ObjectiveManager {
     const state = this.entries.get(objective.definition.id)!;
     if (state.state !== 'available') return false;
     this.complete(objective.definition, state, tick);
+    if (objective.definition.grants?.length) this.grant?.(objective.definition.grants, objective.definition, tick);
     this.unlock(tick);
     return true;
+  }
+
+  growthDestroyed(id: number, tick: number): void {
+    for (const objective of this.staged.values()) {
+      objective.growthDestroyed(id, tick);
+      this.settle(objective, tick);
+    }
+  }
+
+  /** Mitte eines laufenden Uplinks: Dorthin schickt der Director Verstärkung. */
+  get pressureFocus(): PositionXZ | undefined {
+    for (const objective of this.staged.values()) {
+      const focus = objective.uplinkFocus;
+      if (focus) return focus;
+    }
+    return undefined;
   }
 
   /** E an gestuften Zielen (auch nach den Hauptzielen, etwa für optionale Ziele). */
@@ -182,6 +204,16 @@ export class ObjectiveManager {
       if (state.state === 'complete' || state.state === 'failed' || state.state === 'cancelled') continue;
       this.change(state, { completeAt: 0, state: success || isOptionalObjective(objective) ? 'cancelled' : 'failed' }, tick);
     }
+  }
+
+  /** Debug: schließt die laufende Stufe des ersten offenen gestuften Ziels ab. */
+  debugStage(tick: number): boolean {
+    for (const objective of this.staged.values()) {
+      if (this.entries.get(objective.definition.id)!.state !== 'available' || !objective.debugStage(tick)) continue;
+      this.settle(objective, tick);
+      return true;
+    }
+    return false;
   }
 
   debugComplete(tick: number): void {
