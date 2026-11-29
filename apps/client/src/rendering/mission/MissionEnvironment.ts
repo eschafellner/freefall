@@ -7,6 +7,7 @@ import type { GraphicsQuality } from '../GraphicsQuality.ts';
 
 import type { VegetationWind } from '../environment/VegetationWind.ts';
 import { GeneratedTerrain } from './GeneratedTerrain.ts';
+import type { TraceDecal } from '../environment/WarTracePlacement.ts';
 
 const unitBox = () => new T.BoxGeometry(1, 1, 1);
 
@@ -295,6 +296,12 @@ export class MissionEnvironment {
       lamp.emissiveIntensity = state === 'locked' ? .28 : 1.4;
     }
   }
+
+  /** Terrain material for the soil of the swarm nests on generated planets (undefined on the old fixed map). */
+  nestGround(): T.MeshStandardMaterial | undefined { return this.generated?.nestGround; }
+
+  /** Ground decals the nest mounds cover and continue (resin around the swarm sites). */
+  nestDecals(): readonly TraceDecal[] { return this.generated?.traces.decals.filter(({ kind }) => kind === 'resin') ?? []; }
 
   auxiliaryMaterials(): T.Material[] { return this.simpleSoil ? [this.simpleSoil] : []; }
   generatedTextures(): readonly T.Texture[] { return this.generated?.textures ?? []; }

@@ -180,6 +180,8 @@ export function rockGeometry(frozen: boolean, detailed: boolean): T.BufferGeomet
 export class GeneratedTerrain {
   readonly root = new T.Group();
   readonly textures: readonly T.Texture[];
+  /** Terrain shading for the heaved soil of the swarm nests (`SwarmBreachController`), with the same cloud shadows. */
+  readonly nestGround: T.MeshStandardMaterial;
   private readonly chunks: { near: T.Mesh; far: T.Mesh; x: number; z: number }[] = [];
   private readonly details: PlanetGroundDetails;
   private readonly midProps: PlanetMidProps;
@@ -210,6 +212,8 @@ export class GeneratedTerrain {
     this.wind = wind;
     this.cloud = createCloudShadows(profile.atmosphere.sky.cloudThreshold);
     applyCloudShadows(ground, this.cloud);
+    this.nestGround = materials.surface('Swarm nest ground');
+    applyCloudShadows(this.nestGround, this.cloud);
     const fieldAt = fieldSampler(field);
     const tint = [0, 0, 0];
     this.warTraces = new PlanetWarTraces(world, reservations);

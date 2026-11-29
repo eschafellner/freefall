@@ -185,7 +185,9 @@ export class ArenaView {
       this.light.clearPlanet();
       const anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
       const environment = new MissionEnvironment(definition, this.materials, reservations, anisotropy, this.weather.wind);
-      const breach = new SwarmBreachController(this.materials);
+      const surface = missionGround(definition.world);
+      const openSurface = missionGround(definition.world, false);
+      const breach = new SwarmBreachController(this.materials, surface, environment.nestGround(), environment.nestDecals());
       environment.root.add(breach.root);
       const pois = new PointsOfInterestView(definition.world);
       environment.root.add(pois.root);
@@ -196,9 +198,6 @@ export class ArenaView {
       const support = new SupportView(definition.world);
       environment.root.add(support.root);
       this.scene.add(environment.root);
-      const surface = missionGround(definition.world);
-      const openSurface = missionGround(definition.world, false);
-      breach.world = surface;
       const atmosphere = surface.terrain && surface.planetId ? WORLD_PROFILES.get(surface.planetId)?.atmosphere : undefined;
       this.mission = { definition, environment, breach, pois, carry, relays, support, surface, openSurface, atmosphere };
       if (!this.operation) {

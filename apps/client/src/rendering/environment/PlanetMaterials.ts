@@ -160,9 +160,7 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
   const scales = new T.Vector4(...layers.map(([, , , metres]) => 1 / metres));
   const angle = seed / 0x100000000 * TAU;
   const facing = new T.Vector2(Math.cos(angle), Math.sin(angle));
-  const ground = new T.MeshStandardMaterial({ name: 'Planet terrain PBR', metalness: 0 });
-  ground.customProgramCacheKey = () => 'planet-surface-pbr-v3';
-  ground.onBeforeCompile = (shader) => {
+  const planetSurface = (shader: Parameters<T.Material['onBeforeCompile']>[0]) => {
     Object.assign(shader.uniforms, {
       planetTile: { value: atlas }, planetColors: { value: colors }, planetScale: { value: scales },
       planetFacing: { value: facing }, planetDetailRange: detailRange, planetFine: { value: new T.Vector2(14, 34) },
@@ -281,6 +279,19 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
     `);
   };
 
+  /**
+   * A material that renders exactly like the terrain. Meshes using it need world-space positions (identity transform)
+   * and the per-vertex attributes `surfaceWeights`, `surfaceTone` and `surfaceMacro` of the ground beneath them; the
+   * swarm nests use it so their heaved soil continues the ground seamlessly.
+   */
+  const surface = (name: string) => {
+    const material = new T.MeshStandardMaterial({ name, metalness: 0 });
+    material.customProgramCacheKey = () => 'planet-surface-pbr-v3';
+    material.onBeforeCompile = planetSurface;
+    return material;
+  };
+  const ground = surface('Planet terrain PBR');
+
   const prop = (finish: SurfaceFinish, color: number, roughness: number) => {
     const tile = surfaceTile(finish, PROP_TILE);
     const albedo = new Uint8Array(tile.length);
@@ -299,7 +310,7 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
     return new T.MeshStandardMaterial({ name: finish, color: vivid(new T.Color(color)), roughness, metalness: 0, map, normalMap,
       normalScale: new T.Vector2(.52, .52) });
   };
-  return { ground, detailRange, prop, textures };
+  return { ground, surface, detailRange, prop, textures };
 }
 
 export interface RockSurfaceOptions {

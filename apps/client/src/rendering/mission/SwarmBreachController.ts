@@ -1,44 +1,62 @@
 import * as T from 'three';
-import { groundHeight } from '@freefall/shared';
+import { WORLD_PROFILES, groundHeight } from '@freefall/shared';
 import type { WorldDefinition } from '@freefall/shared';
-import { NEST_ANATOMY, NET, NEST_COLLAPSE_TICKS, NEST_EXITS, NEST_EXIT_RADIUS, NEST_RADIUS, NEST_STAGES } from '@freefall/shared';
+import { NEST_ANATOMY, NET, NEST_COLLAPSE_TICKS, NEST_EXITS, NEST_EXIT_RADIUS, NEST_STAGES } from '@freefall/shared';
 import type { HazardSnapshot, NestSnapshot } from '@freefall/shared';
+import { randomSource, smoothstep } from '../environment/noise.ts';
+import type { SurfaceMaterials } from '../environment/SurfaceMaterials.ts';
+import { vivid } from '../ToneMapping.ts';
+import {
+  applyAcidPool, applyCreepWeb, applyNestTissue, buildNestShape, heartGeometry, legacyNestGround, nestFleshMaterial,
+  nestPalette, poseNestShape, ventFunnel, ventLip, acidOverlayMaterial,
+} from './NestSurface.ts';
+import type { NestShape } from './NestSurface.ts';
+import type { TraceDecal } from '../environment/WarTracePlacement.ts';
 
 /** Höchstzahl der Brutschlünde je Nest (Bau, 8.4C). */
 const MAX_EXITS = 4;
-const VENT_CLOSED = new T.Color(0x2a0e09);
-const VENT_OPEN = new T.Color(0xff5a1e);
-import { randomSource, smoothstep } from '../environment/noise.ts';
-import type { SurfaceMaterials } from '../environment/SurfaceMaterials.ts';
-import { ORGANIC_GLSL } from '../SchabeModel.ts';
+/** Tiefe eines Brutschlunds: geschlossen fast schwarz, offen glüht er von innen. */
+const VENT_CLOSED = new T.Color(0x0b0403);
+const VENT_OPEN = new T.Color(0xff6a24).multiplyScalar(1.6);
 
 const MAX_NEST_VISUALS = 44;
+/** Neue Nest-Meshes je Bild (verteilt den Aufbau beim Missionsstart). */
+const BUILDS_PER_FRAME = 1;
+
+/** Ein Nest als eigenes Mesh in Weltkoordinaten (siehe NestSurface). */
+interface NestVisual {
+  readonly mesh: T.Mesh;
+  readonly shape: NestShape;
+  readonly stage: NestSnapshot['stage'];
+  readonly exits: number;
+  /** Zuletzt gesetzte Höhe und Lebendigkeit (vermeidet Neuberechnung in ruhigen Bildern). */
+  rise: number;
+  alive: number;
+}
 /** Kriechgeflecht: so lange breitet es sich nach dem Wachsen zum Bau aus und so lange welkt es nach dem Kollaps (Ticks). */
 const CREEP_SPREAD = 8 * NET.tickHz;
 const CREEP_WITHER = 3 * NET.tickHz;
 
 /**
- * Fläche des Kriechgeflechts um einen Bau (8.4C): Polarnetz bis `creepRadius`, das dem Gelände folgt, mit ausgefranstem
- * Rand und dunklen Adern. Deckend und knapp über dem Boden, damit das Relief des Geländes es nicht durchsticht.
+ * Fläche des Kriechgeflechts um einen Bau (8.4C): Polarnetz bis `creepRadius`, das dem Gelände folgt. Das Muster (dichter
+ * Teppich am Bau, Stränge nach außen, Boden dazwischen) schneidet der Shader aus (`applyCreepWeb`). Deckend und knapp über
+ * dem Boden, damit das Relief des Geländes es nicht durchsticht.
  */
 function creepGeometry(world: WorldDefinition | undefined, cx: number, cz: number, seed: number): T.BufferGeometry {
   const segments = 40, rings = 9, radius = NEST_ANATOMY.creepRadius;
   const base = groundHeight(world, cx, cz);
-  const positions: number[] = [], colors: number[] = [], index: number[] = [];
+  const positions: number[] = [], radii: number[] = [], index: number[] = [];
   const random = randomSource(seed);
   const edge = Array.from({ length: segments }, () => .82 + random() * .18);
-  const veins = Array.from({ length: segments }, () => random() < .3);
-  const flesh = new T.Color(0x5a2a30), vein = new T.Color(0x1c0a0c), wet = new T.Color(0x7a3038);
   positions.push(0, groundHeight(world, cx, cz) - base + .08, 0);
-  colors.push(wet.r, wet.g, wet.b);
+  radii.push(0);
   for (let ring = 1; ring <= rings; ring++) for (let s = 0; s < segments; s++) {
     const t = ring / rings;
     const angle = s / segments * Math.PI * 2;
     const r = radius * t * (t > .6 ? edge[s] + (1 - edge[s]) * (1 - t) : 1);
     const x = Math.sin(angle) * r, z = Math.cos(angle) * r;
-    positions.push(x, groundHeight(world, cx + x, cz + z) - base + .08 + (1 - t) * .04, z);
-    const color = veins[s] && t < .92 ? vein : t < .35 ? wet : flesh;
-    colors.push(color.r, color.g, color.b);
+    positions.push(x, groundHeight(world, cx + x, cz + z) - base + .06 + (1 - t) * .04, z);
+    radii.push(r / radius);
   }
   for (let s = 0; s < segments; s++) index.push(0, 1 + s, 1 + (s + 1) % segments);
   for (let ring = 1; ring < rings; ring++) for (let s = 0; s < segments; s++) {
@@ -48,100 +66,12 @@ function creepGeometry(world: WorldDefinition | undefined, cx: number, cz: numbe
   }
   const geometry = new T.BufferGeometry();
   geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute('creepRadius', new T.Float32BufferAttribute(radii, 1));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   return geometry;
 }
 const MAX_PARTICLES = 720;
-
-function moundGeometry(): T.BufferGeometry {
-  const columns = 96, rows = 28;
-  const terrain = new T.PlaneGeometry(1, 1, columns, rows);
-  const positions = terrain.getAttribute('position');
-  const uv = terrain.getAttribute('uv');
-  const colors = new Float32Array(positions.count * 3);
-  const tint = new T.Color();
-  const soil = new T.Color(0x796044);
-  const crust = new T.Color(0x30291f);
-  const flesh = new T.Color(0x5a2c22);
-  const resin = new T.Color(0x2a1712);
-  for (let row = 0; row <= rows; row++) for (let column = 0; column <= columns; column++) {
-    const i = row * (columns + 1) + column;
-    const radius = .003 + .997 * row / rows;
-    const angle = column * Math.PI * 2 / columns;
-    const ridges = 1 + .12 * Math.sin(5 * angle + radius * 4) + .07 * Math.sin(angle * 11 - radius * 6);
-    // Bulbous growths and sinewy folds on the flanks, strongest halfway up.
-    const flank = Math.sin(Math.PI * Math.min(1, radius * 1.15));
-    const bulbs = (Math.max(0, Math.sin(angle * 7 + radius * 9) * Math.sin(radius * 17 - angle * 3)) ** 2 * .45
-      + Math.sin(angle * 23 + radius * 31) * .035) * flank;
-    const distance = radius * NEST_RADIUS * ridges * (1 + bulbs * .12);
-    const x = Math.sin(angle) * distance;
-    const z = Math.cos(angle) * distance;
-    const h = 3.42 * (1 - radius ** 1.45) ** 1.13 * ridges + Math.sin(radius * 31 + angle * 3) * .15 * Math.sin(Math.PI * radius)
-      + bulbs * .55;
-    positions.setXYZ(i, x, h - .09, z);
-    // Soil at the foot blends into the ground; living tissue and dark resin further up.
-    const living = smoothstep(.95, .45, radius);
-    tint.copy(soil).lerp(crust, .32 + .23 * Math.sin(angle * 9 + radius * 15) + radius * .17);
-    tint.lerp(flesh, living * (.55 + .3 * Math.sin(angle * 5 - radius * 7))).lerp(resin, living * bulbs * .9);
-    tint.toArray(colors, i * 3);
-    uv.setXY(i, x * .24, z * .24 + h * .18);
-  }
-  terrain.setAttribute('color', new T.BufferAttribute(colors, 3));
-  terrain.computeVertexNormals();
-  return terrain;
-}
-
-/**
- * Living nest surface: vertex colours from soil to flesh, ridged veins that pulse with a slow heartbeat, a wet sheen on
- * the tissue and fine wrinkled relief close up.
- */
-function nestMaterial(time: { value: number }): T.MeshStandardMaterial {
-  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .04 });
-  material.customProgramCacheKey = () => 'swarm-nest-tissue-v1';
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.nestTime = time;
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `
-      #include <common>
-      varying vec3 vNestLocal;
-    `).replace('#include <begin_vertex>', `
-      #include <begin_vertex>
-      vNestLocal = position;
-    `);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `
-      #include <common>
-      uniform float nestTime;
-      varying vec3 vNestLocal;
-      ${ORGANIC_GLSL}
-    `).replace('#include <color_fragment>', `
-      #include <color_fragment>
-      vec3 nestP = vNestLocal;
-      float nestLiving = smoothstep(.6, 2.2, nestP.y + .4);
-      // Ridged noise gives branching vein lines.
-      float nestVeinA = 1.0 - abs(schabeNoise(nestP * vec3(.9, 1.6, .9)) * 2.0 - 1.0);
-      float nestVeinB = 1.0 - abs(schabeNoise(nestP * vec3(2.1, 3.3, 2.1) + 7.0) * 2.0 - 1.0);
-      float nestVeins = max(smoothstep(.93, .99, nestVeinA), smoothstep(.95, .992, nestVeinB) * .6) * nestLiving;
-      float nestBeat = pow(.5 + .5 * sin(nestTime * 2.4 - length(nestP.xz) * .8), 6.0);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .04, .03), nestVeins * .75);
-      diffuseColor.rgb *= .85 + .3 * schabeNoise(nestP * 6.0);
-    `).replace('#include <roughnessmap_fragment>', `
-      #include <roughnessmap_fragment>
-      roughnessFactor = mix(roughnessFactor, .28, nestLiving * (.6 + .4 * schabeNoise(nestP * 3.0)));
-    `).replace('#include <normal_fragment_maps>', `
-      #include <normal_fragment_maps>
-      {
-        float nestRelief = schabeNoise(nestP * vec3(4.0, 9.0, 4.0)) * .7 + schabeNoise(nestP * 13.0) * .3 - nestVeins * .9;
-        float nestNear = 1.0 - smoothstep(18.0, 45.0, length(vViewPosition));
-        if (nestNear > 0.0) normal = schabeBump(-vViewPosition, normal, vec2(dFdx(nestRelief), dFdy(nestRelief)) * 1.4 * nestNear, faceDirection);
-      }
-    `).replace('#include <emissivemap_fragment>', `
-      #include <emissivemap_fragment>
-      totalEmissiveRadiance += vec3(.8, .22, .07) * nestVeins * (.03 + .28 * nestBeat);
-    `);
-  };
-  return material;
-}
 
 function cracksGeometry(): T.BufferGeometry {
   const random = randomSource(331);
@@ -155,7 +85,7 @@ function cracksGeometry(): T.BufferGeometry {
       const step = .69 + random() * .52;
       const endX = x + Math.sin(angle) * step;
       const endZ = z + Math.cos(angle) * step;
-      const side = (.17 - part * .026) * (1 + random());
+      const side = (.1 - part * .016) * (1 + random());
       vertices.push(x - Math.cos(angle) * side, .045, z + Math.sin(angle) * side,
         x + Math.cos(angle) * side, .045, z - Math.sin(angle) * side, endX, .045, endZ);
       x = endX;
@@ -167,9 +97,7 @@ function cracksGeometry(): T.BufferGeometry {
 
 export class SwarmBreachController {
   readonly root = new T.Group();
-  private readonly body: T.InstancedMesh;
   private readonly cracks: T.InstancedMesh;
-  private readonly crater: T.InstancedMesh;
   private readonly throats: T.InstancedMesh;
   private readonly hearts: T.InstancedMesh;
   private readonly acid: T.InstancedMesh;
@@ -182,15 +110,37 @@ export class SwarmBreachController {
   private readonly offsets = Array.from({ length: 36 }, (_, i) => (i * .61803398875) % 1);
   private count = 0;
   private readonly nestTime = { value: 0 };
-  world?: WorldDefinition;
+  readonly world: WorldDefinition;
+  /** Harz-Decals am Boden, die der Hügel überdeckt und fortsetzt. */
+  private readonly decals: readonly TraceDecal[];
+  /** Boden der Nester: auf generierten Planeten die Geländeschattierung, sonst der Boden der alten Karte. */
+  private readonly ground: T.MeshStandardMaterial;
+  /** Nest-Meshes je Nest-ID. */
+  private readonly visuals = new Map<number, NestVisual>();
+  /** Säure auf der Oberfläche eines Nests, je Nest-ID (die Bodenfläche liegt sonst unter dem Hügel). */
+  private readonly acidOverlays = new Map<number, T.Mesh<T.BufferGeometry, ReturnType<typeof acidOverlayMaterial>>>();
   /** Kriechgeflecht je Bau: seit wann es wächst und, nach dem Kollaps, seit wann es welkt. */
   private readonly creep = new Map<number, { mesh: T.Mesh; since: number; withering?: number }>();
   /** Stufe je Nest im letzten Bild (erkennt das Wachsen zum Bau). */
   private readonly stages = new Map<number, NestSnapshot['stage']>();
-  private readonly creepMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: 0,
+  private readonly creepMaterial = new T.MeshStandardMaterial({ roughness: .45, metalness: 0,
     polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
 
-  constructor(_materials: SurfaceMaterials) {
+  /**
+   * `world` ist der Boden der Mission (mit Landeschiff), `ground` die Geländeschattierung des Planeten
+   * (`MissionEnvironment.nestGround`); ohne sie bekommen die Nester den Boden der alten Karte. `decals` sind die
+   * Harzflächen am Boden (`MissionEnvironment.nestDecals`), deren Muster der Hügel fortsetzt.
+   */
+  constructor(materials: SurfaceMaterials, world: WorldDefinition, ground?: T.MeshStandardMaterial,
+    decals: readonly TraceDecal[] = []) {
+    this.world = world;
+    this.decals = decals;
+    const surface = world.planetId ? WORLD_PROFILES.get(world.planetId)?.surface : undefined;
+    const tone = (hex: number, scale = 1) => vivid(new T.Color(hex)).multiplyScalar(scale);
+    const palette = nestPalette(world, this.nestTime, surface ? tone(surface.base, .9) : new T.Color(0x7a6650));
+    this.ground = ground ?? legacyNestGround(materials.soil);
+    applyNestTissue(this.ground, palette);
+    applyCreepWeb(this.creepMaterial, palette);
     const batches = (geometry: T.BufferGeometry, material: T.Material, factor = 1) => {
       const mesh = new T.InstancedMesh(geometry, material, MAX_NEST_VISUALS * factor);
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -199,30 +149,34 @@ export class SwarmBreachController {
       this.root.add(mesh);
       return mesh;
     };
-    this.body = batches(moundGeometry(), nestMaterial(this.nestTime));
-    this.body.receiveShadow = true;
-    this.cracks = batches(cracksGeometry(), new T.MeshStandardMaterial({ color: 0x261f18, side: T.DoubleSide, roughness: 1 }));
-    this.crater = batches(new T.CircleGeometry(1, 28).rotateX(-Math.PI / 2), new T.MeshStandardMaterial({ color: 0x332821, roughness: 1 }));
-    // Offene Brutschlünde glühen (Farbe je Instanz); geschlossene bleiben dunkel.
-    this.throats = batches(new T.CircleGeometry(1, 18), new T.MeshBasicMaterial({ color: 0xffffff, side: T.DoubleSide }), MAX_EXITS);
+    // Aufgerissener Boden in der Farbe des Planeten, nur dunkler.
+    this.cracks = batches(cracksGeometry(), new T.MeshStandardMaterial({
+      color: surface ? tone(surface.exposed).lerp(tone(surface.base), .5).multiplyScalar(.5) : 0x3a3026, side: T.DoubleSide, roughness: 1,
+    }));
+    // Brutschlünde: dunkle Trichter in den Hügel; offene glühen aus der Tiefe (Farbe je Instanz).
+    const funnel = ventFunnel();
+    this.throats = batches(funnel.geometry, funnel.material, MAX_EXITS);
     this.throats.setColorAt(0, VENT_CLOSED);
-    // Freiliegendes Herz ab 1/3 der Lebenspunkte.
-    this.hearts = batches(new T.IcosahedronGeometry(1, 2), new T.MeshStandardMaterial({
-      color: 0x8a1810, emissive: 0xff2a10, emissiveIntensity: 1.2, roughness: .35,
-    }));
-    this.acid = batches(new T.CircleGeometry(1, 36).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({
-      color: 0x8cff3a, transparent: true, opacity: .32, depthWrite: false,
-    }));
-    // Fleshy sphincter lips around the exits.
-    this.rims = batches(new T.TorusGeometry(1, .2, 8, 28), new T.MeshStandardMaterial({
-      color: 0x5e2c22, roughness: .36, metalness: .05,
-    }), MAX_EXITS);
+    // Freiliegendes Herz ab 1/3 der Lebenspunkte, halb in der Krone versenkt.
+    this.hearts = batches(heartGeometry(), nestFleshMaterial(palette, true));
+    const acid = new T.MeshBasicMaterial({ color: 0x8cff3a, transparent: true, opacity: .5, depthWrite: false,
+      polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
+    applyAcidPool(acid, this.nestTime);
+    this.acid = batches(new T.CircleGeometry(1, 40).rotateX(-Math.PI / 2), acid);
+    // Wulstige Lippen aus Gewebe um die Schlünde.
+    this.rims = batches(ventLip(), nestFleshMaterial(palette, false), MAX_EXITS);
+    this.rims.receiveShadow = true;
     this.rubble = batches(new T.IcosahedronGeometry(1, 0), new T.MeshStandardMaterial({
-      color: 0x685342, roughness: .98, flatShading: true,
+      color: surface ? tone(surface.exposed, .9) : 0x685342, roughness: .98, flatShading: true,
     }), 15);
+    // Vorlage, damit ShaderWarmup das Programm des Nestbodens schon vor dem ersten Nest kennt.
+    const template = buildNestShape(world, 0, 0, 0, .3, 1, 0);
+    const warm = new T.Mesh(template.geometry, this.ground);
+    warm.visible = false;
+    this.root.add(warm);
     const dust = new T.BufferGeometry().setAttribute('position', this.dustPosition).setAttribute('shape', this.dustShape);
     const mist = new T.ShaderMaterial({
-      uniforms: { viewportHeight: { value: 700 }, tint: { value: new T.Color(0xad9478) } },
+      uniforms: { viewportHeight: { value: 700 }, tint: { value: surface ? tone(surface.base, 1.1) : new T.Color(0xad9478) } },
       transparent: true, depthWrite: false,
       vertexShader: `
         attribute vec2 shape;
@@ -276,13 +230,37 @@ export class SwarmBreachController {
   }
 
   /** Säureflächen verwundeter Nester (8.4C). */
-  private hazards(hazards: readonly HazardSnapshot[] | undefined, tick: number): void {
+  private hazards(nests: readonly NestSnapshot[], hazards: readonly HazardSnapshot[] | undefined, tick: number): void {
     const acid = this.acid;
     acid.count = 0;
+    const covered = new Set<number>();
     for (const hazard of hazards ?? []) {
       if (acid.count >= MAX_NEST_VISUALS || hazard.until <= tick) continue;
       const grow = smoothstep(0, NET.tickHz * .8, tick - hazard.startedAt) * (1 - smoothstep(hazard.until - NET.tickHz * 1.5, hazard.until, tick));
       this.place(acid, hazard.x, .05, hazard.z, hazard.radius * grow, 1, hazard.radius * grow);
+      const nest = nests.find(({ x, z }) => (x - hazard.x) ** 2 + (z - hazard.z) ** 2 < 1);
+      const visual = nest && this.visuals.get(nest.id);
+      if (!nest || !visual) continue;
+      let overlay = this.acidOverlays.get(nest.id);
+      if (overlay && overlay.geometry !== visual.shape.geometry) {
+        overlay.geometry = visual.shape.geometry;
+      }
+      if (!overlay) {
+        overlay = new T.Mesh(visual.shape.geometry, acidOverlayMaterial(this.nestTime));
+        overlay.frustumCulled = false;
+        this.root.add(overlay);
+        this.acidOverlays.set(nest.id, overlay);
+      }
+      overlay.material.acid.center.set(hazard.x, hazard.z);
+      overlay.material.acid.radius = hazard.radius * grow;
+      overlay.visible = visual.mesh.visible;
+      covered.add(nest.id);
+    }
+    for (const [id, overlay] of this.acidOverlays) {
+      if (covered.has(id)) continue;
+      overlay.removeFromParent();
+      overlay.material.dispose();
+      this.acidOverlays.delete(id);
     }
     acid.visible = acid.count > 0;
     if (acid.visible) acid.instanceMatrix.needsUpdate = true;
@@ -325,13 +303,40 @@ export class SwarmBreachController {
     }
   }
 
+  /** Nest-Mesh holen oder (bei neuer Stufe oder Schlundzahl) neu aufbauen; `undefined`, solange das Bildbudget fehlt. */
+  private visual(nest: NestSnapshot, size: number, exits: number, budget: { builds: number }): NestVisual | undefined {
+    const stage = nest.stage ?? 'mound';
+    const current = this.visuals.get(nest.id);
+    if (current && current.stage === stage && current.exits === exits) return current;
+    if (budget.builds <= 0 && current) return current;
+    if (budget.builds-- <= 0) return undefined;
+    if (current) this.drop(nest.id);
+    const shape = buildNestShape(this.world, nest.x, nest.z, nest.rotation, size, exits, nest.id, this.decals);
+    const mesh = new T.Mesh(shape.geometry, this.ground);
+    mesh.receiveShadow = true;
+    mesh.name = 'Schwarmnest ' + nest.id;
+    this.root.add(mesh);
+    const visual = { mesh, shape, stage, exits, rise: 1, alive: 1 };
+    this.visuals.set(nest.id, visual);
+    return visual;
+  }
+
+  private drop(id: number): void {
+    const visual = this.visuals.get(id);
+    if (!visual) return;
+    visual.mesh.removeFromParent();
+    visual.shape.geometry.dispose();
+    this.visuals.delete(id);
+  }
+
   update(nests: readonly NestSnapshot[], tick: number, camera: T.Camera, low: boolean, hazards?: readonly HazardSnapshot[]): void {
-    const { body, cracks, crater, rims, throats, rubble, hearts } = this;
+    const { cracks, rims, throats, rubble, hearts } = this;
     this.nestTime.value = tick / NET.tickHz;
-    body.count = cracks.count = crater.count = rims.count = throats.count = rubble.count = hearts.count = this.count = 0;
-    this.hazards(hazards, tick);
+    cracks.count = rims.count = throats.count = rubble.count = hearts.count = this.count = 0;
     this.creepPatches(nests, tick);
     let visible = 0;
+    const budget = { builds: BUILDS_PER_FRAME };
+    const shown = new Set<number>();
     for (const nest of nests) {
       const { id, x, z, rotation } = nest;
       const size = NEST_STAGES[nest.stage ?? 'mound'].scale;
@@ -344,38 +349,48 @@ export class SwarmBreachController {
       const collapse = dying ? (nest.state === 'DESTROYED' ? 1 : smoothstep(0, NEST_COLLAPSE_TICKS, tick - nest.destroyedAt)) : 0;
       const ground = smoothstep(.08, .52, t);
       const rise = smoothstep(.31, .95, t);
-      const vibration = emerging ? Math.sin(tick * 1.2) * .04 * (1 - rise) : Math.sin(tick * .085 + id) * .022;
+      const tremor = emerging ? Math.sin(tick * 1.2) * .04 * (1 - rise) : 0;
       this.place(cracks, x, 0, z, (.16 + ground * 1.08) * size, 1, (.16 + ground * 1.08) * size, rotation);
-      this.place(crater, x, .033, z, (.45 + ground * 3.75) * size, 1, (.45 + ground * 3.75) * size, rotation);
-      if (rise > 0) {
-        this.place(body, x, -.21 + vibration, z, (.62 + .38 * rise + .2 * collapse) * size, Math.max(.10, rise * (1 - collapse * .86)) * size,
-          (.62 + .38 * rise + .2 * collapse) * size, rotation);
-      }
-      if ((nest.phase ?? 0) >= 2 && !dying) {
-        const beat = 1 + .12 * Math.max(0, Math.sin(tick * .21 + id));
-        this.place(hearts, x, (2.35 + vibration) * size, z, .62 * size * beat, .5 * size * beat, .62 * size * beat, rotation);
-      }
-      const vents = nest.vents ?? 0;
-      for (let i = 0; i < exits && rise > .19 && collapse < .86; i++) {
-        const a = rotation + i * Math.PI * 2 / exits;
-        const scale = rise * (1 - collapse) * Math.min(1.15, Math.max(.75, size));
-        const open = vents & (1 << i) ? 1.18 : 1;
-        const reach = (2.48 + (1 - rise) * -.82 + collapse * .42) * size;
-        const hx = x + Math.sin(a) * reach;
-        const hz = z + Math.cos(a) * reach;
-        const hy = (.36 + vibration + scale * 1.17) * Math.min(1, size + .2);
-        throats.setColorAt(throats.count, vents & (1 << i) ? VENT_OPEN : VENT_CLOSED);
-        this.place(throats, hx, hy, hz, .93 * scale * open, .74 * scale * open, 1, a, -.47);
-        this.place(rims, hx, hy, hz, .99 * scale * open, .78 * scale * open, .65 * scale, a, -.47);
+      // Der Hügel hebt sich aus dem Boden und sackt beim Kollaps zu einem flachen Haufen totem Gewebe zusammen.
+      const lift = Math.max(.02, rise) * (1 - collapse * .72);
+      const alive = 1 - collapse;
+      const visual = this.visual(nest, size, exits, budget);
+      if (visual) {
+        shown.add(id);
+        visual.mesh.visible = true;
+        visual.mesh.position.y = tremor;
+        if (Math.abs(visual.rise - lift) > .002 || Math.abs(visual.alive - alive) > .01) {
+          poseNestShape(visual.shape, lift, alive);
+          visual.rise = lift;
+          visual.alive = alive;
+        }
+        const { shape } = visual;
+        if ((nest.phase ?? 0) >= 2 && !dying) {
+          const beat = 1 + .1 * Math.max(0, Math.sin(tick * .21 + id));
+          const r = .62 * size * beat;
+          this.place(hearts, x, shape.summit * lift + .02 * size + tremor, z, r, r * .85, r, rotation);
+        }
+        const vents = nest.vents ?? 0;
+        for (const [i, vent] of shape.vents.entries()) {
+          if (rise < .19 || collapse >= .9) break;
+          const a = rotation + vent.angle;
+          const scale = Math.min(1, rise * 1.2) * (1 - collapse * .6) * size ** .85;
+          const open = vents & (1 << i) ? 1.12 : 1;
+          const hx = x + Math.sin(a) * vent.reach, hz = z + Math.cos(a) * vent.reach;
+          const hy = vent.lift * lift + tremor;
+          throats.setColorAt(throats.count, open > 1 && collapse === 0 ? VENT_OPEN : VENT_CLOSED);
+          this.place(throats, hx, hy, hz, .78 * scale * open, .62 * scale * open, .9 * scale, a, -vent.tilt);
+          this.place(rims, hx, hy, hz, .74 * scale * open, .6 * scale * open, .8 * scale, a, -vent.tilt);
+        }
       }
       if (distance < 105 && ground > .26) {
         for (let i = 0; i < 15; i++) {
           const angle = rotation + i * 2.39996;
-          const spread = 3.4 + this.offsets[i] * 2.4 + collapse;
+          const spread = (4.6 + this.offsets[i] * 2.6 + collapse) * Math.max(.7, size);
           const eject = Math.sin(smoothstep(.29, .65, t) * Math.PI) * (1 + this.offsets[i] * 1.6);
-          const scale = .14 + this.offsets[(i + 8) % 36] * .43;
-          this.place(rubble, x + Math.sin(angle) * spread * ground, eject + .12, z + Math.cos(angle) * spread * ground,
-            scale * 1.3, scale * .67, scale, angle, angle * .6);
+          const scale = (.1 + this.offsets[(i + 8) % 36] * .3) * Math.max(.7, size);
+          this.place(rubble, x + Math.sin(angle) * spread * ground, eject + .05, z + Math.cos(angle) * spread * ground,
+            scale * 1.3, scale * .6, scale, angle, angle * .6);
         }
       }
       const recentSpawn = (tick - nest.lastSpawnAt) / NET.tickHz;
@@ -388,7 +403,14 @@ export class SwarmBreachController {
           tick / 30, .42 * (1 - recentSpawn / 1.25), 2.4, id, low ? 6 : 12);
       }
     }
-    for (const mesh of [body, cracks, crater, rims, throats, rubble, hearts]) {
+    this.hazards(nests, hazards, tick);
+    // Nester außer Sicht ausblenden; verschwundene ganz abbauen.
+    const present = new Set(nests.map(({ id }) => id));
+    for (const [id, visual] of this.visuals) {
+      if (!present.has(id)) this.drop(id);
+      else if (!shown.has(id)) visual.mesh.visible = false;
+    }
+    for (const mesh of [cracks, rims, throats, rubble, hearts]) {
       mesh.visible = mesh.count > 0;
       if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
     }

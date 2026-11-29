@@ -6,28 +6,38 @@ import type { TraceDecal } from './WarTracePlacement.ts';
 
 const SIZE = 128;
 
+/**
+ * Colour (sRGB 0…1) and coverage of a decal at texture coordinates (0…1). Also used by the swarm nests, whose mound
+ * covers the resin decal around them and continues its pattern.
+ */
+export function decalSample(kind: TraceDecal['kind'], tu: number, tv: number): [r: number, g: number, b: number, alpha: number] {
+  const u = tu * 2 - 1, v = tv * 2 - 1;
+  const r = Math.hypot(u, v), angle = Math.atan2(v, u);
+  const n = landscapeNoise(u * 3 + 7, v * 3 + 3, kind === 'scorch' ? 11 : 23);
+  let color: [number, number, number], alpha: number;
+  if (kind === 'scorch') {
+    // Dark blast centre, streaked ejecta rays, soft ragged edge.
+    const rays = Math.pow(Math.abs(Math.sin(angle * 9 + n * 3)), 6) * smoothstep(1, .3, r);
+    alpha = Math.min(.85, smoothstep(1, .4, r + (n - .5) * .35) * .72 + rays * .35);
+    const shade = .06 + .1 * smoothstep(.1, .8, r) + .05 * n;
+    color = [shade * 1.05, shade, shade * .9];
+  } else {
+    // Veins branching out from the centre over a translucent crust.
+    const veins = Math.pow(Math.abs(Math.sin(angle * 7 + n * 9 + r * 6)), 18) + Math.pow(Math.abs(Math.sin(angle * 13 - n * 7)), 26) * .6;
+    const crust = smoothstep(.75, .1, r + (n - .5) * .5);
+    alpha = Math.min(.9, crust * .5 + veins * smoothstep(1, .2, r) * .8) * smoothstep(1, .85, r);
+    const glow = veins * .18;
+    color = [.14 + glow * .5 + n * .04, .1 + glow * .3, .07 + glow * .1];
+  }
+  return [color[0], color[1], color[2], alpha];
+}
+
 /** Procedural decal textures (no DOM): blast scorch and branching swarm resin. RGB colour, A coverage. */
 function decalTexture(kind: TraceDecal['kind']): T.DataTexture {
   const data = new Uint8Array(SIZE * SIZE * 4);
   for (let j = 0; j < SIZE; j++) for (let i = 0; i < SIZE; i++) {
-    const u = i / SIZE * 2 - 1, v = j / SIZE * 2 - 1;
-    const r = Math.hypot(u, v), angle = Math.atan2(v, u);
-    const n = landscapeNoise(u * 3 + 7, v * 3 + 3, kind === 'scorch' ? 11 : 23);
-    let color: [number, number, number], alpha: number;
-    if (kind === 'scorch') {
-      // Dark blast centre, streaked ejecta rays, soft ragged edge.
-      const rays = Math.pow(Math.abs(Math.sin(angle * 9 + n * 3)), 6) * smoothstep(1, .3, r);
-      alpha = Math.min(.85, smoothstep(1, .4, r + (n - .5) * .35) * .72 + rays * .35);
-      const shade = .06 + .1 * smoothstep(.1, .8, r) + .05 * n;
-      color = [shade * 1.05, shade, shade * .9];
-    } else {
-      // Veins branching out from the centre over a translucent crust.
-      const veins = Math.pow(Math.abs(Math.sin(angle * 7 + n * 9 + r * 6)), 18) + Math.pow(Math.abs(Math.sin(angle * 13 - n * 7)), 26) * .6;
-      const crust = smoothstep(.75, .1, r + (n - .5) * .5);
-      alpha = Math.min(.9, crust * .5 + veins * smoothstep(1, .2, r) * .8) * smoothstep(1, .85, r);
-      const glow = veins * .18;
-      color = [.14 + glow * .5 + n * .04, .1 + glow * .3, .07 + glow * .1];
-    }
+    const [red, green, blue, alpha] = decalSample(kind, i / SIZE, j / SIZE);
+    const color = [red, green, blue];
     const k = (j * SIZE + i) * 4;
     data[k] = Math.round(Math.min(1, color[0]) * 255);
     data[k + 1] = Math.round(Math.min(1, color[1]) * 255);
