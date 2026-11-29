@@ -1,4 +1,6 @@
-import { CARRY_ITEMS, NET, STAGE_RULES, SUPPORT, distanceSquared, missionObjectives } from '@freefall/shared';
+import {
+  CARRY_ITEMS, DIFFICULTIES, NET, STAGE_RULES, SUPPORT, carryHinders, destroyTotal, distanceSquared, missionObjectives, signalStrength, taskOnLevel,
+} from '@freefall/shared';
 import { bindings } from '../input/Bindings.ts';
 import type { CarryKind, MissionSnapshot, ObjectiveDefinition, ObjectiveSnapshot, PositionXZ, StageTask, TaskSnapshot } from '@freefall/shared';
 
@@ -18,10 +20,17 @@ export function stagedObjectives(mission: MissionSnapshot): { objective: Staged;
   });
 }
 
-/** Kurzer Stand eines gestuften Ziels: laufende Stufe. */
-export function stagedDetail(objective: Staged, entry: ObjectiveSnapshot): string {
+/**
+ * Kurzer Stand eines gestuften Ziels: laufende Stufe. Mit der Schwierigkeit zählen nur Stufen, die auf ihr Aufgaben haben
+ * („Anlage freilegen“ gibt es erst ab Schwer).
+ */
+export function stagedDetail(objective: Staged, entry: ObjectiveSnapshot, difficultyId?: string): string {
   if (entry.state !== 'available' || entry.stage === undefined) return '';
-  return `${objective.stages[entry.stage]?.label ?? ''} · Stufe ${entry.stage + 1}/${objective.stages.length}`;
+  const level = DIFFICULTIES.find(({ id }) => id === difficultyId)?.level;
+  const shown = objective.stages.map((stage, index) => index === entry.stage || level === undefined ||
+    stage.tasks.some((task) => taskOnLevel(task, level)));
+  const position = shown.slice(0, entry.stage + 1).filter(Boolean).length;
+  return `${objective.stages[entry.stage]?.label ?? ''} · Stufe ${position}/${shown.filter(Boolean).length}`;
 }
 
 export interface TaskLine { id: string; label: string; state: TaskSnapshot['state']; detail: string }
@@ -34,8 +43,11 @@ export function taskDetail(task: StageTask, state: TaskSnapshot, mission: Missio
     case 'interact': return task.holdSeconds ? `${task.holdSeconds} s halten` : 'Bedienen';
     case 'hold': return state.state === 'active' ? state.completeAt ? `${secondsUntil(state.completeAt, tick)} s` : `Zone besetzen · ${percent(state.progress)}` : 'Zone halten';
     case 'sync': return state.state === 'active' && state.syncUntil !== undefined ? `Zweite Konsole · ${secondsUntil(state.syncUntil, tick)} s` : 'Zwei Konsolen gemeinsam';
-    case 'deliver': return `${CARRY_ITEMS[task.item].displayName} ${state.progress}/${task.sources.length}`;
-    case 'destroy': return `${state.progress}/${task.targets.length}`;
+    case 'deliver':
+      if (CARRY_ITEMS[task.item].hidden && !state.progress) return mission.carryItems?.some(({ kind, carrier }) => kind === task.item && carrier)
+        ? `${CARRY_ITEMS[task.item].displayName} gefunden · zur Konsole` : 'Suchen · Signalpeiler';
+      return `${CARRY_ITEMS[task.item].displayName} ${state.progress}/${task.sources.length}`;
+    case 'destroy': return `${state.progress}/${destroyTotal(task)}`;
     case 'uplink': {
       if (state.state !== 'active') return 'Bereit';
       if (channel?.purpose === 'repair') return `Reparatur · ${percent((tick - channel.from) / Math.max(1, channel.until - channel.from))}`;
@@ -66,8 +78,35 @@ export function taskLines(objective: Staged, entry: ObjectiveSnapshot, mission: 
   });
 }
 
-/** Dringende Zeilen ohne TAB: laufender Uplink, Ausfall, Überlast, Tragegegenstand. */
-export function stagedAlerts(mission: MissionSnapshot, tick: number, carry?: CarryKind): { tone: string; label: string; value?: string }[] {
+/** Balken des Signalpeilers: Stärke, keine Richtung. */
+export function signalBars(strength: number): string {
+  const lit = strength > 0 ? Math.max(1, Math.round(strength * STAGE_RULES.signalBars)) : 0;
+  return '▮'.repeat(lit) + '▯'.repeat(STAGE_RULES.signalBars - lit);
+}
+
+/**
+ * Signalpeiler (Datensperre): Stärke des Signals der nächsten verborgenen Codekarte am Boden, solange ihre Aufgabe offen
+ * ist. Er zeigt keine Richtung; der Trupp sucht durch Bewegen.
+ */
+export function signalAlert(mission: MissionSnapshot, position: PositionXZ): { tone: string; label: string; value?: string } | undefined {
+  let best = -1;
+  for (const { objective, entry } of stagedObjectives(mission)) {
+    if (entry.state !== 'available' || entry.stage === undefined) continue;
+    for (const state of entry.tasks ?? []) {
+      const task = objective.stages[entry.stage]?.tasks.find(({ id }) => id === state.id);
+      if (task?.kind !== 'deliver' || !CARRY_ITEMS[task.item].hidden || state.state === 'complete') continue;
+      for (const item of mission.carryItems ?? []) {
+        if (item.kind !== task.item || item.carrier) continue;
+        best = Math.max(best, signalStrength(Math.sqrt(distanceSquared(item, position))));
+      }
+    }
+  }
+  if (best < 0) return undefined;
+  return { tone: best > .75 ? 'extract' : 'warn', label: 'Signalpeiler', value: `${signalBars(best)} ${Math.round(best * 100)} %` };
+}
+
+/** Dringende Zeilen ohne TAB: laufender Uplink, Ausfall, Überlast, Tragegegenstand, Signalpeiler. */
+export function stagedAlerts(mission: MissionSnapshot, tick: number, carry?: CarryKind, position?: PositionXZ): { tone: string; label: string; value?: string }[] {
   const alerts: { tone: string; label: string; value?: string }[] = [];
   for (const { objective, entry } of stagedObjectives(mission)) {
     if (entry.state !== 'available' || entry.stage === undefined) continue;
@@ -79,7 +118,10 @@ export function stagedAlerts(mission: MissionSnapshot, tick: number, carry?: Car
       alerts.push({ tone: state.paused ? 'warn' : 'extract', label: task.label, value: taskDetail(task, state, mission, tick) + (state.paused === 'disabled' ? '' : integrity) });
     }
   }
-  if (carry) alerts.push({ tone: 'extract', label: CARRY_ITEMS[carry].displayName, value: 'Nur Sekundärwaffe · E zum Ablegen' });
+  if (carry) alerts.push({ tone: 'extract', label: CARRY_ITEMS[carry].displayName,
+    value: carryHinders(carry) ? 'Nur Sekundärwaffe · E zum Ablegen' : 'Zur Konsole bringen · E zum Ablegen' });
+  const signal = position && signalAlert(mission, position);
+  if (signal) alerts.push(signal);
   alerts.push(...contactAlerts(mission), ...supportAlerts(mission, tick));
   return alerts;
 }
@@ -128,7 +170,8 @@ export function stagedPrompt(mission: MissionSnapshot, position: PositionXZ, own
       const distance = distanceSquared(item, position);
       if (!item.carrier && distance <= range) { range = distance; best = item; }
     }
-    if (best) return `${CARRY_ITEMS[best.kind].displayName} aufnehmen · nur Sekundärwaffe`;
+    if (best) return carryHinders(best.kind) ? `${CARRY_ITEMS[best.kind].displayName} aufnehmen · nur Sekundärwaffe`
+      : `${CARRY_ITEMS[best.kind].displayName} aufnehmen`;
   }
   const task = taskPrompt(mission, position, ownId, carry, tick);
   if (task) return task;
@@ -163,7 +206,8 @@ function taskPrompt(mission: MissionSnapshot, position: PositionXZ, ownId: strin
           return task.label;
         }
         case 'deliver':
-          if (carry === task.item && within(position, task)) return `${CARRY_ITEMS[carry].displayName} abgeben`;
+          if (carry === task.item && within(position, task)) return CARRY_ITEMS[carry].hidden ? `${CARRY_ITEMS[carry].displayName} einlesen`
+            : `${CARRY_ITEMS[carry].displayName} abgeben`;
           break;
         case 'uplink': {
           const definition = objective.structures?.find(({ id }) => id === task.structure);

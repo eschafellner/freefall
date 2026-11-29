@@ -148,6 +148,14 @@ export class EncounterDirector {
       ? castes.hunterWireType : this.balance.nest.spawnWireType;
   }
 
+  /**
+   * Keimnest einer Zielstufe (Störung „Unterhöhlt“, 8.4B): bricht genau an der Position auf, unabhängig von den Grenzen
+   * für Durchbrüche, weil das Ziel ohne dieses Nest nicht weitergeht.
+   */
+  emerge(position: PositionXZ, tick: number): SwarmNest {
+    return this.guard(this.nests.create(position, tick, ++this.breachCount));
+  }
+
   /** Rolls the breacher guards of a new nest (difficulty.json › breacherNestGuards). */
   private guard(nest: SwarmNest): SwarmNest {
     this.breachers.set(nest.id, { guards: rollCount(this.balance.castes.breacherNestGuards, this.casteRandom), called: 0 });

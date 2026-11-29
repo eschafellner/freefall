@@ -318,7 +318,9 @@ for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficu
         const site = relaySite(definition);
         travel(site.console, 1);
         assert.ok(mission.interact(lead.id));
-        assert.equal(mission.snapshot().objectives.find(({ id }) => id === definition.id)?.stage, 1);
+        // Nach der Diagnose läuft die Instandsetzung („Anlage freilegen“ entfällt auf Normal).
+        const stage = mission.snapshot().objectives.find(({ id }) => id === definition.id)?.stage;
+        assert.equal(definition.stages[stage ?? -1]?.id, 'repair');
         assert.ok(mission.debug(lead.id, 'objective-stage'));
         advance(mission, 7);
         assert.ok(mission.interact(lead.id));

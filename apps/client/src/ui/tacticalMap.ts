@@ -1,4 +1,4 @@
-import { NET, isOptionalObjective, missionObjectives } from '@freefall/shared';
+import { CARRY_ITEMS, NET, isOptionalObjective, missionObjectives } from '@freefall/shared';
 import type { MissionSnapshot, PlayerState, PositionXZ } from '@freefall/shared';
 
 /**
@@ -74,7 +74,9 @@ export function tacticalMapModel(mission: MissionSnapshot, players: readonly Pla
   const intel: MapIntel | undefined = areas.length ? {
     areas,
     nests: mission.nests.filter((nest) => nest.state !== 'DESTROYING' && nest.state !== 'DESTROYED' && inside(nest)).map(({ x, z }) => ({ x, z })),
-    finds: finds.filter(inside),
+    // Verborgene Gegenstände (Codekarte) zeigt die Aufklärung mit den Fundorten.
+    finds: [...finds.filter(inside), ...(mission.carryItems ?? []).filter((item) => CARRY_ITEMS[item.kind].hidden && !item.carrier && inside(item))
+      .map(({ x, z }) => ({ x, z }))],
   } : undefined;
   const objectives: MapObjective[] = [];
   for (const objective of missionObjectives(mission)) {

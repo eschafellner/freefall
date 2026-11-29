@@ -1,8 +1,8 @@
 import {
-  BALANCE, BASE_LOADOUT, advancePosture, applyPostureInput, carryInput, carryMobility, constrainTether, copyPosture, diveEnvelope, freshStamina,
+  BALANCE, BASE_LOADOUT, advancePosture, applyPostureInput, carryHinders, carryInput, carryMobility, constrainTether, creepMobility, onCreep, copyPosture, diveEnvelope, freshStamina,
   groundHeight, isGroundPosture, lerpAngle, newPosture, postureCollider, postureSweep, sampleDive, staminaFromSnapshot,
 } from '@freefall/shared';
-import type { EffectiveLoadout, EffectiveMobility, PlayerInput, PlayerState, PositionXZ, PostureState, StaminaState, WorldDefinition } from '@freefall/shared';
+import type { CreepZone, EffectiveLoadout, EffectiveMobility, PlayerInput, PlayerState, PositionXZ, PostureState, StaminaState, WorldDefinition } from '@freefall/shared';
 
 /** Corrections above this distance are shown at once instead of being blended (teleport-sized). */
 const SNAP_DISTANCE = 2;
@@ -30,8 +30,10 @@ export class Prediction {
   /** Speeds, dive, slide and stamina of the own armor; set from the confirmed loadout. */
   mobility: EffectiveMobility = BASE_LOADOUT.mobility;
   slide = BASE_LOADOUT.slide;
-  /** Trägt der Operator einen Gegenstand (aus dem bestätigten Snapshot)? Dann gelten die Trage-Regeln wie am Server. */
+  /** Trägt der Operator einen hinderlichen Gegenstand (aus dem bestätigten Snapshot)? Dann gelten die Trage-Regeln wie am Server. */
   carrying = false;
+  /** Kriechgeflecht um lebende Baue aus dem Missions-Snapshot (bremst wie am Server). */
+  creep: readonly CreepZone[] = [];
   /** Predicted stamina, re-based on every snapshot like the position. */
   stamina: StaminaState = freshStamina(BASE_LOADOUT.mobility.stamina);
   posture = newPosture();
@@ -58,7 +60,8 @@ export class Prediction {
     advancePosture(this.position, this.posture, this.tick, this.balance, this.world, this.tether);
     // Like the server: an input of an earlier life is acknowledged but does not move the operator.
     if (input.life !== undefined && input.life !== this.life) return;
-    const mobility = this.carrying ? carryMobility(this.mobility) : this.mobility;
+    let mobility = this.creep.length && onCreep(this.creep, this.position) ? creepMobility(this.mobility) : this.mobility;
+    if (this.carrying) mobility = carryMobility(mobility);
     applyPostureInput(this.position, this.posture, this.carrying ? carryInput(input) : input, this.tick, this.balance, this.world, this.tether,
       mobility, this.slide, mobility, this.stamina);
   }
@@ -96,7 +99,7 @@ export class Prediction {
     this.tick = serverTick;
     this.posture = player.posture ? copyPosture(player.posture) : newPosture(player.bodyYaw ?? player.yaw);
     this.stamina = staminaFromSnapshot(player.stamina, this.mobility.stamina);
-    this.carrying = !!player.carry;
+    this.carrying = carryHinders(player.carry);
     while (this.pending[0] && this.pending[0].seq <= player.ack) this.pending.shift();
     if (snap) this.pending.length = 0;
     if (this.alive) for (const input of this.pending) this.move(input);

@@ -1,7 +1,7 @@
-import { ARENA_HALF, carryInput, carryMobility, researchModifiers, BALANCE, ENEMY_TYPES, MAX_PLAYERS, MOVEMENT_INPUT, NET, advancePosture, allowsPostureAction,
+import { ARENA_HALF, carryHinders, carryInput, carryMobility, creepMobility, onCreep, researchModifiers, BALANCE, ENEMY_TYPES, MAX_PLAYERS, MOVEMENT_INPUT, NET, advancePosture, allowsPostureAction,
   applyPostureInput, enemyProtection, enemyTraits, resolveLoadout, resolveSelection } from '@freefall/shared';
 import type {
-  BalanceRegistry, CombatEvent, LoadoutSelection, EffectiveGrenade, EffectiveLoadout, EnemyGameplay, EnemyAIMetrics, EnemyAISample, EnemyTraits, GrenadeState, MovementDefinition, MovementBoundary, ShotEvent,
+  BalanceRegistry, CombatEvent, CreepZone, LoadoutSelection, EffectiveGrenade, EffectiveLoadout, EnemyGameplay, EnemyAIMetrics, EnemyAISample, EnemyTraits, GrenadeState, MovementDefinition, MovementBoundary, ShotEvent,
   WorldDefinition,
 } from '@freefall/shared';
 import { EnemyApproach } from '../ecs/EnemyApproach.ts';
@@ -217,6 +217,8 @@ export class Battlefield {
   }
   protected canMove(_player: SimPlayer): boolean { return true; }
   protected movementBoundary(_player: SimPlayer): MovementBoundary | undefined { return; }
+  /** Kriechgeflecht um lebende Baue (8.4C); die Mission setzt die Flächen jeden Tick. */
+  protected creep: readonly CreepZone[] = [];
   protected prepareTick(): void {}
   protected onBlast(_g: GrenadeState, _owner: string, _grenade: EffectiveGrenade): void {}
   protected onShot(_shot: ShotEvent): void {}
@@ -309,9 +311,11 @@ export class Battlefield {
       player.ack = move.seq;
       if (player.hp > 0 && this.canMove(player) && (move.life === undefined || move.life === player.life)) {
         const from = player.posture.current;
-        // Wer trägt, ist langsamer und sprintet und hechtet nicht (dieselbe Regel in der Client-Prediction).
-        const mobility = player.carry ? carryMobility(player.loadout.mobility) : player.loadout.mobility;
-        applyPostureInput(player, player.posture, player.carry ? carryInput(move) : move, this.tick, this.movementBalance,
+        // Wer trägt, ist langsamer und sprintet und hechtet nicht; Kriechgeflecht bremst (dieselben Regeln in der Prediction).
+        const hindered = carryHinders(player.carry);
+        let mobility = this.creep.length && onCreep(this.creep, player) ? creepMobility(player.loadout.mobility) : player.loadout.mobility;
+        if (hindered) mobility = carryMobility(mobility);
+        applyPostureInput(player, player.posture, hindered ? carryInput(move) : move, this.tick, this.movementBalance,
           this.movementWorld, this.movementBoundary(player), mobility, player.loadout.slide,
           mobility, player.staminaState);
         const acceptedDive = player.posture.dive?.id === move.seq && player.posture.started === this.tick;

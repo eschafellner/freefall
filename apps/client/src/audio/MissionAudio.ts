@@ -1,4 +1,4 @@
-import { ALBATROSS, NET, groundHeight, isCarrierScene } from '@freefall/shared';
+import { ALBATROSS, NET, groundHeight, isCarrierScene, missionObjectives } from '@freefall/shared';
 import type { MissionEvent, MissionSnapshot, PositionXZ, WorldDefinition } from '@freefall/shared';
 import { FlightAudio } from '../rendering/mission/FlightAudio.ts';
 import { CarrierAlarm } from './CarrierAlarm.ts';
@@ -6,6 +6,7 @@ import type { AudioEngine, AudioPosition, SampleVoice } from './AudioEngine.ts';
 import { AudioLayers, Takes } from './Soundscape.ts';
 import { PRIORITY } from './VoiceBudget.ts';
 import { MusicPlayer, musicCue } from './Music.ts';
+import { ObjectiveAudio } from './ObjectiveAudio.ts';
 
 export interface AudioTransport {
   ship?: AudioPosition;
@@ -28,6 +29,8 @@ export class MissionAudio {
   private readonly layers: AudioLayers;
   private readonly takes = new Takes();
   readonly music: MusicPlayer;
+  /** Generator, Uplink, Unterstützung und Atmen der Nester (prozedural). */
+  private readonly objective: ObjectiveAudio;
   private previous?: MissionSnapshot;
   private pendingAlert?: { id: string; expires: number; urgent: boolean };
   private nextNest = 0;
@@ -43,6 +46,7 @@ export class MissionAudio {
     this.alarm = new CarrierAlarm(engine);
     this.layers = new AudioLayers(engine);
     this.music = new MusicPlayer(engine);
+    this.objective = new ObjectiveAudio(engine);
   }
 
   warm(): void { this.engine.preload(['radio', 'confirm', 'lander', 'landing-burn', 'takeoff-burn', 'recovery', 'hull-impact', 'voice/callout-go']); }
@@ -168,6 +172,8 @@ export class MissionAudio {
     const recovery = state.result ? undefined : transport.recovery;
     this.layers.set('recovery', recovery ? 'recovery' : undefined, 'environment',
       .79, .9, recovery, AIR_RANGE, 6.1);
+    if (docked) this.objective.clear();
+    else this.objective.update(tick, state, missionObjectives(state), world, listener);
 
     if (tick < this.nextNest || state.result || state.state === 'DEPLOYMENT') return;
     this.nextNest = tick + NET.tickHz * (3.2 + Math.random() * 4.7);
@@ -227,6 +233,7 @@ export class MissionAudio {
     this.alarm.clear();
     this.music.stop();
     this.layers.clear();
+    this.objective.clear();
     this.burn?.stop();
     this.burn = undefined;
     this.takeoffBurn = false;

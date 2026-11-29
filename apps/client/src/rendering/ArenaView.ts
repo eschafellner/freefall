@@ -530,7 +530,8 @@ export class ArenaView {
         mission.pois.update(state.pickups, now, cameraPreferences.reducedMotion);
         mission.carry.update(carrier ? undefined : state.carryItems, latest?.players,
           (slot, target) => this.players.anchor(slot, CARRY_BACK_OFFSET, target), now, cameraPreferences.reducedMotion);
-        mission.relays.update(state.objectives, state.structures, carrier ? undefined : state.growths, missionTick, now, cameraPreferences.reducedMotion);
+        mission.relays.update(state.objectives, state.structures, carrier ? undefined : state.growths, missionTick, now, cameraPreferences.reducedMotion,
+          carrier ? undefined : state.carryItems);
         mission.support.update(carrier ? undefined : state.support, missionTick, now, cameraPreferences.reducedMotion);
         operation.recovery.update(state.result || state.state === 'RETURN_TO_CARRIER' ? undefined : state.extraction,
           missionTick, dt, latest, own, position, mission.surface);

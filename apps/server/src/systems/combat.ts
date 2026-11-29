@@ -2,7 +2,7 @@ import {
   BALANCE, BASE_LOADOUT, CAMERA_BACK, ENEMY_PROTECTION, ENEMY_TRAITS, ENEMY_TYPES, directionalArmorClass, zoneRayHit, falloffMultiplier, resistanceMultiplier, MAX_PITCH, MUZZLE_HEIGHT, NET, aimRay, nextShotAt, applyShotRecoil, clearGroundLine,
   diveElevation, groundHeight, impactNormal, impactSurface, obstacleIntersection, recoverRecoil, resetRecoil, spreadCone, allowsPostureAction, groundedBodyHit, isGroundPosture,
   newPosture, postureCollider, postureRayHit, postureYaw, shotWorldLimit, tacticalAimPitch, tacticalAimYaw,
-  tacticalMuzzle, tacticalShotLimit,
+  tacticalMuzzle, tacticalShotLimit, carryHinders,
 } from '@freefall/shared';
 import type { AimRay, CombatEvent, DamagePolicy, EffectiveLoadout, EnemyProtection, EnemyTraits, EffectiveWeapon, PostureCollider, ShotEvent, ShotImpact, ShotWorldContact, WorldDefinition } from '@freefall/shared';
 import type { HordeManager } from '../ecs/HordeManager.ts';
@@ -334,7 +334,7 @@ export function fireWeapon(h: HordeManager, player: SimPlayer, ray: AimRay, tick
   const { recoil, spread } = weapon.handling;
   recoverRecoil(player.recoil, recoil, spread, tick);
   if (!allowsPostureAction(player.posture, 'fire', balance) || player.equipment.action || !player.activeInput || !player.input.fire || player.hp <= 0 || !player.ammo || reloading(player) || tick < player.fireAt ||
-    (player.carry && slot === 'primary')) return;
+    (carryHinders(player.carry) && slot === 'primary')) return;
   player.ammo--;
   player.fireAt = nextShotAt(player.fireAt, tick, weapon.fireInterval);
   const random = context.random ?? noRandom;

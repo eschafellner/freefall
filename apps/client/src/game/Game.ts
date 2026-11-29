@@ -2,7 +2,7 @@ import {
   ALBATROSS, BALANCE, BASE_LOADOUT, BODENBRUCH, BODENBRUCH_ROOM, CARRIER_CONSOLE, CARRIER_ROOMS, CARRIER_SHIP, CARRIER_WORLD,
   MISSION_PING, NET, PLAYER, PLAYER_MOTION, WEAPONS, allowsPostureAction, applyShotRecoil, canSecureExtraction, canSprint, createRecoilState, distanceSquared, impactSurface, inAlbatross, isCarrierScene,
   isOperatorGrounded, missionGround, missionObjectives, postureCollider, postureProgress,
-  nextShotAt, recoverRecoil, resetRecoil, restoreWorld,
+  nextShotAt, recoverRecoil, resetRecoil, restoreWorld, creepZones,
 } from '@freefall/shared';
 import { stagedPrompt } from '../ui/objectiveStages.ts';
 import type {
@@ -449,6 +449,7 @@ export class Game {
           const secured = !!extraction?.securedIds.includes(this.status.ownId);
           this.prediction.frozen = packet.state === 'DEPLOYMENT' || !!packet.result || (secured && extraction?.phase === 'LIFT');
           this.prediction.tether = secured && extraction?.method === 'balloon' ? extraction : undefined;
+          this.prediction.creep = carrier ? [] : creepZones(packet.nests);
           if (firstResult && this.input.locked) document.exitPointerLock();
           this.emit();
         },

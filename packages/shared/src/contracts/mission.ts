@@ -9,6 +9,7 @@ import type {
   CarryItemSnapshot, GrowthSnapshot, ObjectiveGrant, StructureSnapshot, SupportKind, SupportSnapshot, TaskSnapshot,
 } from '../definitions/objectiveStages.ts';
 import { BALANCE } from '../balance/defaults.ts';
+import type { EffectiveMobility } from '../balance/resolver.ts';
 
 export type MissionState = 'CARRIER_HUB' | 'MISSION_SELECTION' | 'BOARDING' | 'DEPLOYMENT' |
   'ACTIVE_MISSION' | 'OBJECTIVES_COMPLETED' | 'EXTRACTION_AVAILABLE' | 'EXTRACTION_IN_PROGRESS' |
@@ -204,7 +205,49 @@ export const NEST_ANATOMY = {
   shockRadius: 25,
   shockSeconds: 4,
   tissue: [2, 5] as const,
+  /**
+   * Kriechgeflecht um einen Bau: Operator darauf gehen langsamer, und ihre Schritte melden sich wie Waffenlärm an die
+   * Wahrnehmung des Schwarms (nicht geduckt, alle `creepNoiseSeconds`, Hörweite `creepNoiseRadius`).
+   */
+  creepRadius: 9,
+  creepSpeedFactor: .9,
+  creepNoiseSeconds: 1,
+  creepNoiseRadius: 36,
+  /** Ab dieser Strecke je Prüfung zählt ein Operator als gehend (Meter). */
+  creepNoiseStep: .6,
 } as const;
+
+/** Fläche mit Kriechgeflecht (Kreis um einen lebenden Bau). */
+export interface CreepZone extends PositionXZ { readonly radius: number }
+
+/**
+ * Kriechgeflecht aus den Nestern. Server (aus den aktiven Nestern) und Client-Prediction (aus dem Snapshot) rechnen
+ * dieselben Flächen: Ein lebender Bau trägt Geflecht, ein Nest im Einsturz nicht mehr.
+ */
+export function creepZones(nests: Iterable<Pick<NestSnapshot, 'x' | 'z' | 'stage' | 'state'>>): CreepZone[] {
+  const zones: CreepZone[] = [];
+  for (const nest of nests) {
+    if (nest.stage !== 'burrow' || (nest.state !== 'ACTIVE' && nest.state !== 'DAMAGED')) continue;
+    zones.push({ x: nest.x, z: nest.z, radius: NEST_ANATOMY.creepRadius });
+  }
+  return zones;
+}
+
+export const onCreep = (zones: readonly CreepZone[], { x, z }: PositionXZ): boolean =>
+  zones.some((zone) => (x - zone.x) ** 2 + (z - zone.z) ** 2 <= zone.radius ** 2);
+
+const crept = new WeakMap<EffectiveMobility, EffectiveMobility>();
+
+/** Beweglichkeit auf Kriechgeflecht: Gehen und Sprint um `creepSpeedFactor` langsamer (Server und Prediction). */
+export function creepMobility(mobility: EffectiveMobility): EffectiveMobility {
+  let result = crept.get(mobility);
+  if (!result) {
+    const factor = NEST_ANATOMY.creepSpeedFactor;
+    result = { ...mobility, walkSpeed: mobility.walkSpeed * factor, sprintSpeed: mobility.sprintSpeed * factor };
+    crept.set(mobility, result);
+  }
+  return result;
+}
 
 export interface HazardSnapshot extends PositionXZ {
   readonly kind: 'acid';

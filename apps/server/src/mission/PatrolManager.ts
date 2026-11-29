@@ -1,4 +1,4 @@
-import { NET, clearWorldLine, distanceSquared, groundHeight, openGround, postureCollider } from '@freefall/shared';
+import { NEST_ANATOMY, NET, clearWorldLine, distanceSquared, groundHeight, openGround, postureCollider } from '@freefall/shared';
 import type { AlarmSnapshot, MissionBalance, MissionEvent, PatrolRegion, PatrolState, PositionXZ, WorldDefinition } from '@freefall/shared';
 import type { HordeManager } from '../ecs/HordeManager.ts';
 import type { SimPlayer } from '../simulation/Player.ts';
@@ -109,10 +109,13 @@ export class PatrolManager {
 
   enableLandingContact(tick: number): void { this.landingContactAt = tick; }
 
-  reportNoise(position: PositionXZ, kind: 'shot' | 'explosion' | 'landing' | 'beacon', tick: number): void {
+  /** `creep`: Schritte auf Kriechgeflecht (8.4C), Hörweite aus `NEST_ANATOMY`, so kurzlebig wie ein Schuss. */
+  reportNoise(position: PositionXZ, kind: 'shot' | 'explosion' | 'landing' | 'beacon' | 'creep', tick: number): void {
     if ((kind === 'shot' || kind === 'explosion') && tick < this.landingContactAt && distanceSquared(position, this.world.deployment) < this.world.deployment.radius ** 2) return;
     if (this.noises.length >= this.config.maxRememberedNoises) this.noises.shift();
-    this.noises.push({ x: position.x, z: position.z, radius: this.config.noiseRadius[kind], expires: tick + this.config.noiseLifetimeTicks[kind] });
+    const radius = kind === 'creep' ? NEST_ANATOMY.creepNoiseRadius : this.config.noiseRadius[kind];
+    const lifetime = kind === 'creep' ? this.config.noiseLifetimeTicks.shot : this.config.noiseLifetimeTicks[kind];
+    this.noises.push({ x: position.x, z: position.z, radius, expires: tick + lifetime });
   }
 
   groupFor(slot: number): PatrolGroup | undefined {

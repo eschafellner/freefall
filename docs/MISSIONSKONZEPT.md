@@ -262,8 +262,8 @@ Der Hauptauftrag kann ein Finale festlegen: den Datenkern zur Extraktion tragen,
 | Schritt | Inhalt | Ergebnis |
 | --- | --- | --- |
 | 8.4A | Zielstufen, Missionsstrukturen, Tragegegenstände | **Umgesetzt 28.11.2026** ([Zielstufen](ZIELSTUFEN.md)), Bodenbruch unverändert |
-| 8.4B | Relaisstation: Anlage, Diagnose, vier Störungen, Uplink mit Integrität, Funkfenster; neues Unterstützungssystem mit Nachschubabwurf und Sperrfeuer | **Umgesetzt 28.11.2026** ([Relaisstation](RELAISSTATION.md)), Relais-Vorlagen v2 |
-| 8.4C | Nestanatomie: Schlünde, Phasen, Säure, Gewebe, Wachstum Keim → Bau | **Umgesetzt 28.11.2026** ([Nestanatomie](NESTANATOMIE.md)) |
+| 8.4B | Relaisstation: Anlage, Diagnose, sechs Störungen, Uplink mit Integrität, Funkfenster; neues Unterstützungssystem mit Nachschubabwurf und Sperrfeuer | **Umgesetzt 28.11.2026** ([Relaisstation](RELAISSTATION.md)); Datensperre, Unterhöhlt und Klang 29.11.2026, Relais-Vorlagen v3 |
+| 8.4C | Nestanatomie: Schlünde, Phasen, Säure, Gewebe, Wachstum Keim → Bau, Kriechgeflecht | **Umgesetzt 28.11.2026** ([Nestanatomie](NESTANATOMIE.md)); Kriechgeflecht und Atmen 29.11.2026 |
 | 8.4D | Brutstock mit Pulsknoten und Thermitladung | Großziel „Brutstock ausbrennen“ |
 | 8.4E | Bergung, Durchbruch versiegeln, Rettung; Wendungen, Ereignisse, Missionsbogen | Generator v2 vollständig |
 | 8.4F | Spieltests mit Vierertrupps, Abstimmung, Funk und Musik | Abnahme |

@@ -6,7 +6,7 @@ Registrierte ID `mission.operation_bodenbruch`. Ein abgelegener Außenposten hat
 | --- | --- |
 | Deployment | Boarding und synchronisierter Fallflug. Der Albatross 02 setzt an der südwestlichen Landezone auf und vier Convicts sichern den Umkreis. |
 | Alpha | Relaisstation (seit 8.4B): Diagnose an der Konsole, Störungen nach Schwierigkeit beheben, dann den Uplink halten (45–120 s, mit Überlast und Mastausfall). Öffnet Aufklärung und Nachschubabwurf. [Relaisstation](../RELAISSTATION.md) |
-| Bravo | Nach Alpha: Relaisstation mit kurzem Uplink (20 s). Öffnet Sperrfeuer und schaltet die Extraktion frei. |
+| Bravo | Nach Alpha: Relaisstation mit kurzem Uplink (20 s). Ab Herausfordernd gehört die Datensperre zu den Störungen: Die Codekarte liegt bei einem Fundort östlich der Anlage. Öffnet Sperrfeuer und schaltet die Extraktion frei. |
 | Extraktion | Der Trupp kann zum Albatross zurückkehren oder den Extraktionsballon einsetzen. |
 
 Das optionale Nebenziel verlangt ein zerstörtes Nest. Ein Nest ist am Rand der westlichen Senke vorplatziert. Weitere entstehen nur durch das Bedrohungssystem. Ein vollständiger Truppausfall vor den Hauptzielen führt zum Fehlschlag. Nach den Hauptzielen bleiben die Basis-EP erhalten. Ausgeschaltete Spieler bleiben bis zum Ergebnis außer Gefecht.

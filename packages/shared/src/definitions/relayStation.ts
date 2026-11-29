@@ -30,6 +30,8 @@ export interface RelayCompound {
   readonly aligners: readonly [Circle, Circle];
   /** Wucherungen am Mast (Störung „Schwarmbefall“), lokale Lage und Höhe. */
   readonly growths: readonly (PositionXZ & { y: number })[];
+  /** Ort des Keimnests unter der Anlage (Störung „Unterhöhlt“): zwischen Mast, Generator und Richtantenne. */
+  readonly nest: PositionXZ;
 }
 
 /** Halbe Kantenlänge des Sandsackrings; die Uplink-Zone liegt knapp innerhalb. */
@@ -101,30 +103,64 @@ export function relayCompound(center: PositionXZ, turn: number, ground?: number)
     switches: [point(6.7, -6.7), point(-6.7, 6.7)],
     aligners: [point(6.3, 6.3), point(-6.3, -6.3)],
     growths: GROWTHS.map(([x, y, z]) => ({ ...place(x, z), y })),
+    nest: place(-3.8, -4.2),
   };
 }
 
-export type RelayFault = 'power' | 'infestation' | 'cable' | 'alignment';
+export type RelayFault = 'power' | 'infestation' | 'cable' | 'alignment' | 'datalock' | 'undermined';
+const FAULTS: readonly RelayFault[] = ['power', 'infestation', 'cable', 'alignment', 'datalock', 'undermined'];
 /** Ab welcher Schwierigkeitsstufe die erste, zweite und dritte Störung auftritt (1/1/2/2/2/3/3 Störungen). */
 export const RELAY_FAULT_LEVELS = [1, 3, 6] as const;
+/** Ab welcher Schwierigkeitsstufe eine Störung überhaupt vorkommt (Missionskonzept 3.3: Datensperre 3, Unterhöhlt 4). */
+export const RELAY_FAULT_MIN: Readonly<Record<RelayFault, number>> = {
+  power: 1, infestation: 1, cable: 1, alignment: 1, datalock: 3, undermined: 4,
+};
 
-/** Reihenfolge der Störungen einer Anlage: zuerst Stromausfall oder Schwarmbefall, dann zwei der übrigen. */
+/** Reihenfolge der Störungen einer Anlage: zuerst Stromausfall oder Schwarmbefall, dann zwei der übrigen fünf. */
 export function relayFaults(id: string, center: PositionXZ): readonly RelayFault[] {
   const h = hash('faults/' + id + '@' + Math.round(center.x) + ',' + Math.round(center.z));
   const first: RelayFault = h & 1 ? 'power' : 'infestation';
-  const rest = (['power', 'infestation', 'cable', 'alignment'] as const).filter((fault) => fault !== first);
-  const offset = (h >>> 1) % rest.length;
-  return [first, rest[offset], rest[(offset + 1) % rest.length]];
+  const rest = FAULTS.filter((fault) => fault !== first);
+  const a = (h >>> 1) % rest.length;
+  const b = (a + 1 + (h >>> 4) % (rest.length - 1)) % rest.length;
+  return [first, rest[a], rest[b]];
 }
+
+/**
+ * Ersatz für eine Störung, die auf der Stufe ihres Platzes noch nicht vorkommt (Unterhöhlt auf dem zweiten Platz, der ab
+ * Stufe 3 gilt): die erste freie Störung, die dort schon vorkommt.
+ */
+export function relayFaultStandIn(faults: readonly RelayFault[], level: number): RelayFault {
+  return (['cable', 'alignment', 'power', 'infestation', 'datalock'] as const)
+    .find((fault) => !faults.includes(fault) && RELAY_FAULT_MIN[fault] <= level) ?? 'cable';
+}
+
+/** Fundort der Codekarte (Datensperre): bei einem gefallenen Operator oder in einem Feldlager. */
+export const relayCache = (id: string): 'fallen' | 'camp' => hash('cache/' + id) & 1 ? 'camp' : 'fallen';
+
+/** Fundort der Codekarte: freie Fläche 44–64 m von der Anlage, abseits der Brennstoffzelle. */
+export function relayCodeSource(world: WorldDefinition, id: string, center: PositionXZ, avoid?: PositionXZ): PositionXZ {
+  const start = hash('code/' + id) % 8;
+  for (const distance of [50, 44, 58, 64]) {
+    for (let k = 0; k < 8; k++) {
+      const [dx, dz] = DIRECTIONS[(start + k) % 8];
+      const x = Math.round((center.x + dx * distance) * 10) / 10, z = Math.round((center.z + dz * distance) * 10) / 10;
+      if (avoid && (x - avoid.x) ** 2 + (z - avoid.z) ** 2 < 14 ** 2) continue;
+      if (openGround(world, x, z, 2.4)) return { x, z };
+    }
+  }
+  return { x: center.x, z: center.z - RELAY_HALF - 6 };
+}
+
+// Ohne trigonometrische Funktionen, damit die Lage in jeder Laufzeit gleich ist.
+const DIRECTIONS = [[0, 1], [.7071, .7071], [1, 0], [.7071, -.7071], [0, -1], [-.7071, -.7071], [-1, 0], [-.7071, .7071]] as const;
 
 /** Fundort der Brennstoffzelle: freie Fläche 28–42 m von der Anlage, Richtung aus der Anlagen-ID. */
 export function relayFuelSource(world: WorldDefinition, id: string, center: PositionXZ): PositionXZ {
   const start = hash('fuel/' + id) % 8;
-  // Ohne trigonometrische Funktionen, damit die Lage in jeder Laufzeit gleich ist.
-  const directions = [[0, 1], [.7071, .7071], [1, 0], [.7071, -.7071], [0, -1], [-.7071, -.7071], [-1, 0], [-.7071, .7071]];
   for (const distance of [32, 26, 40]) {
     for (let k = 0; k < 8; k++) {
-      const [dx, dz] = directions[(start + k) % 8];
+      const [dx, dz] = DIRECTIONS[(start + k) % 8];
       const x = Math.round((center.x + dx * distance) * 10) / 10, z = Math.round((center.z + dz * distance) * 10) / 10;
       if (openGround(world, x, z, 1.6)) return { x, z };
     }
@@ -156,22 +192,36 @@ export function relayObjective(options: RelayOptions): ObjectiveDefinition {
   const mast = id + '-mast';
   const faults = relayFaults(id, center);
   const tasks: StageTask[] = [];
-  faults.forEach((fault, index) => {
-    const minLevel = RELAY_FAULT_LEVELS[index];
+  /** Stufe „Anlage freilegen“ vor der Instandsetzung (Unterhöhlt). */
+  const clear: StageTask[] = [];
+  const fuel = relayFuelSource(world, id, center);
+  const add = (fault: RelayFault, minLevel: number, maxLevel?: number) => {
+    const level = { minLevel, ...(maxLevel !== undefined && { maxLevel }) };
     if (fault === 'power') {
-      tasks.push({ id: 'power', kind: 'deliver', label: 'Brennstoffzelle einsetzen', item: 'fuel-cell',
-        sources: [relayFuelSource(world, id, center)], ...site.socket, minLevel });
+      tasks.push({ id: 'power', kind: 'deliver', label: 'Brennstoffzelle einsetzen', item: 'fuel-cell', sources: [fuel], ...site.socket, ...level });
+    } else if (fault === 'datalock') {
+      tasks.push({ id: 'datalock', kind: 'deliver', label: 'Codekarte finden und einlesen', item: 'code-card',
+        sources: [relayCodeSource(world, id, center, fuel)], ...site.console, cache: relayCache(id), ...level });
+    } else if (fault === 'undermined') {
+      clear.push({ id: 'undermined', kind: 'destroy', label: 'Keimnest unter der Anlage vernichten', targets: [], emerge: [site.nest], ...level });
     } else if (fault === 'infestation') {
       const growths: GrowthDefinition[] = site.growths.slice(0, 4).map((growth, k) =>
         ({ id: id + '-growth-' + k, ...growth, radius: .42, hp: RELAY_GROWTH_HP, anchor: { x: center.x, z: center.z } }));
-      tasks.push({ id: 'infestation', kind: 'destroy', label: 'Wucherungen am Mast zerschießen', targets: [], growths, minLevel });
+      tasks.push({ id: 'infestation', kind: 'destroy', label: 'Wucherungen am Mast zerschießen', targets: [], growths, ...level });
     } else if (fault === 'cable') {
       site.switches.slice(0, 2).forEach((point, k) =>
-        tasks.push({ id: 'cable-' + (k + 1), kind: 'interact', label: `Kabelbruch ${k + 1}/2 flicken`, ...point, holdSeconds: 4, minLevel }));
+        tasks.push({ id: 'cable-' + (k + 1), kind: 'interact', label: `Kabelbruch ${k + 1}/2 flicken`, ...point, holdSeconds: 4, ...level }));
     } else {
       tasks.push({ id: 'alignment', kind: 'sync', label: 'Antenne ausrichten', points: site.aligners, windowSeconds: 1.5,
-        soloWindowSeconds: 8, minLevel });
+        soloWindowSeconds: 8, ...level });
     }
+  };
+  faults.forEach((fault, index) => {
+    const slot = RELAY_FAULT_LEVELS[index];
+    const minLevel = Math.max(slot, RELAY_FAULT_MIN[fault]);
+    add(fault, minLevel);
+    // Kommt die Störung auf der Stufe ihres Platzes noch nicht vor, vertritt sie dort eine andere.
+    if (minLevel > slot) add(relayFaultStandIn(faults, slot), slot, minLevel - 1);
   });
   const zone = { x: center.x, z: center.z, radius: RELAY_ZONE_RADIUS };
   const uplink: StageTask = mode === 'defend'
@@ -180,6 +230,8 @@ export function relayObjective(options: RelayOptions): ObjectiveDefinition {
     : { id: 'uplink', kind: 'uplink', label: 'Uplink', structure: mast, ...zone, seconds: 20 };
   const stages: ObjectiveStage[] = [
     { id: 'diagnose', label: 'Lage erfassen', tasks: [{ id: 'diagnose', kind: 'interact', label: 'Diagnose starten', ...site.console }] },
+    // Ohne Aufgabe auf der Schwierigkeit (Unterhöhlt erst ab Stufe 4) überspringt das Ziel diese Stufe.
+    ...(clear.length ? [{ id: 'clear', label: 'Anlage freilegen', tasks: clear }] : []),
     { id: 'repair', label: 'Instandsetzen', tasks },
     { id: 'uplink', label: mode === 'defend' ? 'Uplink halten' : 'Uplink', tasks: [uplink] },
   ];

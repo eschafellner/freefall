@@ -1,6 +1,6 @@
 import * as T from 'three';
-import { NET, groundHeight, relayCompound } from '@freefall/shared';
-import type { GrowthSnapshot, MissionDefinition, ObjectiveSnapshot, RelayPart, StructureSnapshot, WorldDefinition } from '@freefall/shared';
+import { CARRY_ITEMS, NET, groundHeight, relayCompound } from '@freefall/shared';
+import type { CarryItemSnapshot, GrowthSnapshot, MissionDefinition, ObjectiveSnapshot, RelayPart, StructureSnapshot, WorldDefinition } from '@freefall/shared';
 
 /**
  * Relaisstationen (8.4B): Gittermast, Generator, Konsole, Schaltkästen, Richtantennen und Sandsackring aus Grundkörpern,
@@ -27,6 +27,8 @@ export class RelayStationView {
   private readonly growthMaterial = new T.MeshStandardMaterial({ color: 0x4a1418, roughness: .45, metalness: .05,
     emissive: 0x9a1a10, emissiveIntensity: .35 });
   private readonly world: WorldDefinition;
+  /** Signallampen an den Fundorten der Codekarte (Datensperre); sie blinken, solange die Karte dort liegt. */
+  private readonly beacons: { readonly material: T.MeshStandardMaterial; readonly x: number; readonly z: number }[] = [];
 
   constructor(definition: MissionDefinition) {
     this.world = definition.world;
@@ -50,8 +52,52 @@ export class RelayStationView {
         this.root.add(group);
       }
       this.stations.push(station);
+      for (const stage of objective.stages) for (const task of stage.tasks) {
+        if (task.kind === 'deliver' && task.cache) for (const source of task.sources) this.cache(task.cache, source.x, source.z, { steel, dark, olive, sand, hazard });
+      }
     }
     this.root.add(this.growthRoot);
+  }
+
+  /**
+   * Fundort der Codekarte: ein gefallener Operator mit Gewehr und Signallampe oder ein verlassenes Feldlager mit Zelt,
+   * Kisten und Laterne. Die Karte selbst zeichnet `CarryItemsView` daneben.
+   */
+  private cache(kind: 'fallen' | 'camp', x: number, z: number, m: Record<'steel' | 'dark' | 'olive' | 'sand' | 'hazard', T.Material>): void {
+    const group = new T.Group();
+    group.position.set(x, groundHeight(this.world, x, z), z);
+    group.rotation.y = (x * 12.9898 + z * 78.233) % (Math.PI * 2);
+    const add = (material: T.Material, px: number, py: number, pz: number, w: number, h: number, d: number, geometry: T.BufferGeometry = cube) => {
+      const mesh = new T.Mesh(geometry, material);
+      mesh.position.set(px, py, pz);
+      mesh.scale.set(w, h, d);
+      mesh.castShadow = mesh.receiveShadow = true;
+      group.add(mesh);
+      return mesh;
+    };
+    const beacon = new T.MeshStandardMaterial({ color: 0x401010, emissive: 0xff3a2a, emissiveIntensity: 0 });
+    if (kind === 'fallen') {
+      // Liegender Operator in Rüstung (Grundkörper), Gewehr daneben; die Lampe sitzt an der Schulter.
+      const armor = new T.MeshStandardMaterial({ color: 0x3c4436, roughness: .75, metalness: .3 });
+      add(armor, -1.1, .16, 0, .55, .3, .75);
+      add(m.dark, -1.1, .17, -.55, .32, .3, .32, blob).scale.set(.17, .15, .17);
+      add(armor, -1.25, .11, .72, .2, .2, .75);
+      add(armor, -.92, .11, .74, .2, .2, .7).rotation.y = -.25;
+      add(armor, -1.48, .1, .05, .18, .18, .6).rotation.y = .5;
+      add(m.dark, -.4, .06, -.2, .08, .08, 1.05).rotation.y = .7;
+      add(beacon, -.88, .34, -.32, .07, .07, .07);
+    } else {
+      // Feldlager: Zelt aus zwei Planen, Kisten, Klapptisch und Laterne.
+      for (const side of [-1, 1]) add(m.olive, -1.6 + side * .55, .62, -.4, .06, 1.5, 2.4).rotation.z = side * .62;
+      add(m.dark, -1.6, 1.25, -.4, .06, .06, 2.4);
+      add(m.hazard, .9, .3, -1.1, .8, .6, .55).rotation.y = .3;
+      add(m.olive, 1.5, .22, -.5, .6, .44, .45).rotation.y = -.4;
+      add(m.steel, .2, .72, .9, .9, .05, .6);
+      for (const [lx, lz] of [[-.2, .66], [.6, .66], [-.2, 1.14], [.6, 1.14]]) add(m.steel, lx, .36, lz, .04, .72, .04);
+      add(beacon, .45, .86, .9, .1, .18, .1);
+    }
+    this.beacons.push({ material: beacon, x, z });
+    this.root.add(group);
   }
 
   private build(group: T.Group, part: RelayPart, m: Record<'steel' | 'dark' | 'olive' | 'sand' | 'hazard', T.Material> & { lamp: T.Material; screen: T.Material },
@@ -121,8 +167,15 @@ export class RelayStationView {
   }
 
   update(objectives: readonly ObjectiveSnapshot[], structures: readonly StructureSnapshot[] | undefined,
-    growths: readonly GrowthSnapshot[] | undefined, tick: number, now: number, reducedMotion: boolean): void {
+    growths: readonly GrowthSnapshot[] | undefined, tick: number, now: number, reducedMotion: boolean,
+    items?: readonly CarryItemSnapshot[]): void {
     const blink = reducedMotion ? 1 : .55 + .45 * Math.sin(now / 160);
+    // Die Signallampe am Fundort blinkt, solange die Codekarte dort liegt.
+    const pulse = reducedMotion ? 1 : Math.sin(now / 420) > .6 ? 1 : 0;
+    for (const beacon of this.beacons) {
+      const lying = items?.some((item) => !item.carrier && CARRY_ITEMS[item.kind].hidden && (item.x - beacon.x) ** 2 + (item.z - beacon.z) ** 2 < 4);
+      beacon.material.emissiveIntensity = lying ? 2.4 * pulse : 0;
+    }
     for (const station of this.stations) {
       const entry = objectives.find(({ id }) => id === station.id);
       const mast = structures?.find(({ id }) => id === station.mastId);

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { groundHeight } from '@freefall/shared';
 import type { WorldDefinition } from '@freefall/shared';
-import { NET, NEST_COLLAPSE_TICKS, NEST_EXITS, NEST_EXIT_RADIUS, NEST_RADIUS, NEST_STAGES } from '@freefall/shared';
+import { NEST_ANATOMY, NET, NEST_COLLAPSE_TICKS, NEST_EXITS, NEST_EXIT_RADIUS, NEST_RADIUS, NEST_STAGES } from '@freefall/shared';
 import type { HazardSnapshot, NestSnapshot } from '@freefall/shared';
 
 /** Höchstzahl der Brutschlünde je Nest (Bau, 8.4C). */
@@ -13,6 +13,46 @@ import type { SurfaceMaterials } from '../environment/SurfaceMaterials.ts';
 import { ORGANIC_GLSL } from '../SchabeModel.ts';
 
 const MAX_NEST_VISUALS = 44;
+/** Kriechgeflecht: so lange breitet es sich nach dem Wachsen zum Bau aus und so lange welkt es nach dem Kollaps (Ticks). */
+const CREEP_SPREAD = 8 * NET.tickHz;
+const CREEP_WITHER = 3 * NET.tickHz;
+
+/**
+ * Fläche des Kriechgeflechts um einen Bau (8.4C): Polarnetz bis `creepRadius`, das dem Gelände folgt, mit ausgefranstem
+ * Rand und dunklen Adern. Deckend und knapp über dem Boden, damit das Relief des Geländes es nicht durchsticht.
+ */
+function creepGeometry(world: WorldDefinition | undefined, cx: number, cz: number, seed: number): T.BufferGeometry {
+  const segments = 40, rings = 9, radius = NEST_ANATOMY.creepRadius;
+  const base = groundHeight(world, cx, cz);
+  const positions: number[] = [], colors: number[] = [], index: number[] = [];
+  const random = randomSource(seed);
+  const edge = Array.from({ length: segments }, () => .82 + random() * .18);
+  const veins = Array.from({ length: segments }, () => random() < .3);
+  const flesh = new T.Color(0x5a2a30), vein = new T.Color(0x1c0a0c), wet = new T.Color(0x7a3038);
+  positions.push(0, groundHeight(world, cx, cz) - base + .08, 0);
+  colors.push(wet.r, wet.g, wet.b);
+  for (let ring = 1; ring <= rings; ring++) for (let s = 0; s < segments; s++) {
+    const t = ring / rings;
+    const angle = s / segments * Math.PI * 2;
+    const r = radius * t * (t > .6 ? edge[s] + (1 - edge[s]) * (1 - t) : 1);
+    const x = Math.sin(angle) * r, z = Math.cos(angle) * r;
+    positions.push(x, groundHeight(world, cx + x, cz + z) - base + .08 + (1 - t) * .04, z);
+    const color = veins[s] && t < .92 ? vein : t < .35 ? wet : flesh;
+    colors.push(color.r, color.g, color.b);
+  }
+  for (let s = 0; s < segments; s++) index.push(0, 1 + s, 1 + (s + 1) % segments);
+  for (let ring = 1; ring < rings; ring++) for (let s = 0; s < segments; s++) {
+    const a = 1 + (ring - 1) * segments + s, b = 1 + (ring - 1) * segments + (s + 1) % segments;
+    const c = a + segments, d = b + segments;
+    index.push(a, c, b, b, c, d);
+  }
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  return geometry;
+}
 const MAX_PARTICLES = 720;
 
 function moundGeometry(): T.BufferGeometry {
@@ -143,6 +183,12 @@ export class SwarmBreachController {
   private count = 0;
   private readonly nestTime = { value: 0 };
   world?: WorldDefinition;
+  /** Kriechgeflecht je Bau: seit wann es wächst und, nach dem Kollaps, seit wann es welkt. */
+  private readonly creep = new Map<number, { mesh: T.Mesh; since: number; withering?: number }>();
+  /** Stufe je Nest im letzten Bild (erkennt das Wachsen zum Bau). */
+  private readonly stages = new Map<number, NestSnapshot['stage']>();
+  private readonly creepMaterial = new T.MeshStandardMaterial({ vertexColors: true, roughness: .55, metalness: 0,
+    polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
 
   constructor(_materials: SurfaceMaterials) {
     const batches = (geometry: T.BufferGeometry, material: T.Material, factor = 1) => {
@@ -242,11 +288,49 @@ export class SwarmBreachController {
     if (acid.visible) acid.instanceMatrix.needsUpdate = true;
   }
 
+  /** Kriechgeflecht um lebende Baue: breitet sich aus, welkt nach dem Kollaps. */
+  private creepPatches(nests: readonly NestSnapshot[], tick: number): void {
+    const seen = new Set<number>();
+    for (const nest of nests) {
+      if (nest.stage !== 'burrow' || nest.state === 'EMERGING') continue;
+      const alive = nest.state === 'ACTIVE' || nest.state === 'DAMAGED';
+      let patch = this.creep.get(nest.id);
+      if (!patch && !alive) continue;
+      if (!patch) {
+        const mesh = new T.Mesh(creepGeometry(this.world, nest.x, nest.z, nest.id * 7919), this.creepMaterial);
+        mesh.position.set(nest.x, groundHeight(this.world, nest.x, nest.z), nest.z);
+        mesh.receiveShadow = true;
+        this.root.add(mesh);
+        // Nur ein Nest, das gerade zum Bau gewachsen ist, breitet sein Geflecht sichtbar aus; sonst liegt es schon.
+        const grew = this.stages.has(nest.id) && this.stages.get(nest.id) !== 'burrow';
+        patch = { mesh, since: grew ? tick : tick - CREEP_SPREAD };
+        this.creep.set(nest.id, patch);
+      }
+      if (!alive) patch.withering ??= tick;
+      seen.add(nest.id);
+    }
+    this.stages.clear();
+    for (const nest of nests) this.stages.set(nest.id, nest.stage);
+    for (const [id, patch] of this.creep) {
+      const wither = patch.withering !== undefined ? smoothstep(0, CREEP_WITHER, tick - patch.withering) : seen.has(id) ? 0 : 1;
+      const spread = .15 + .85 * smoothstep(0, CREEP_SPREAD, tick - patch.since);
+      if (wither >= 1) {
+        patch.mesh.removeFromParent();
+        patch.mesh.geometry.dispose();
+        this.creep.delete(id);
+        continue;
+      }
+      const scale = spread * (1 - .35 * wither);
+      patch.mesh.scale.set(scale, 1, scale);
+    }
+  }
+
   update(nests: readonly NestSnapshot[], tick: number, camera: T.Camera, low: boolean, hazards?: readonly HazardSnapshot[]): void {
     const { body, cracks, crater, rims, throats, rubble, hearts } = this;
     this.nestTime.value = tick / NET.tickHz;
     body.count = cracks.count = crater.count = rims.count = throats.count = rubble.count = hearts.count = this.count = 0;
     this.hazards(hazards, tick);
+    this.creepPatches(nests, tick);
     let visible = 0;
     for (const nest of nests) {
       const { id, x, z, rotation } = nest;

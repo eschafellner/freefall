@@ -1,6 +1,6 @@
 # Nest als Organismus (8.4C)
 
-Stand 28.11.2026. Umsetzung von Abschnitt 4.1–4.3 des [Missionskonzepts](MISSIONSKONZEPT.md). Grundlage bleibt der `SwarmNestManager` ([Permanente Schwarmnester](SWARM_NEST_SYSTEM.md)). Werte vorläufig in `NEST_STAGES` und `NEST_ANATOMY` (`packages/shared/src/contracts/mission.ts`), nach den Spieltests in `structures.json`.
+Stand 29.11.2026 (Kriechgeflecht und Atmen seit 29.11.2026). Umsetzung von Abschnitt 4.1–4.3 des [Missionskonzepts](MISSIONSKONZEPT.md). Grundlage bleibt der `SwarmNestManager` ([Permanente Schwarmnester](SWARM_NEST_SYSTEM.md)). Werte vorläufig in `NEST_STAGES` und `NEST_ANATOMY` (`packages/shared/src/contracts/mission.ts`), nach den Spieltests in `structures.json`.
 
 ## Wachstum
 
@@ -15,6 +15,13 @@ Stand 28.11.2026. Umsetzung von Abschnitt 4.1–4.3 des [Missionskonzepts](MISSI
 - Trefferkörper, Austrittspunkte und Spawn-Abstand wachsen mit der Stufe.
 - Die Bedrohung zählt das Gewicht der Nester (`perActiveNest` × Gewicht) statt ihrer Zahl. Ein früh zerstörter Keim senkt den Druck weniger als ein Bau, wächst aber nicht mehr nach.
 - Der Brutstock mit Pulsknoten folgt in 8.4D.
+
+## Kriechgeflecht
+
+- Um jeden lebenden Bau liegen 9 m Kriechgeflecht (`NEST_ANATOMY.creepRadius`). Darauf gehen und sprinten Operator 10 % langsamer (`creepMobility`). Server und Client-Prediction rechnen dieselben Flächen aus den Nestern (`creepZones`), der Server aus den aktiven Nestern, die Prediction aus dem Missions-Snapshot.
+- Schritte auf dem Geflecht melden sich einmal je Sekunde wie Waffenlärm an die Wahrnehmung des Schwarms (Hörweite 36 m, Lebensdauer eines Schusses), wenn der Operator sich bewegt. Geduckt bleibt er unbemerkt.
+- Fällt der Bau, bremst das Geflecht sofort nicht mehr und welkt in 3 s. Wächst ein Nest zum Bau, breitet es sein Geflecht in 8 s aus.
+- Darstellung: dunkelrote, geäderte Fläche mit ausgefranstem Rand, die dem Gelände folgt (`SwarmBreachController`).
 
 ## Schwachstellen
 
@@ -31,6 +38,10 @@ Stand 28.11.2026. Umsetzung von Abschnitt 4.1–4.3 des [Missionskonzepts](MISSI
 | 0 | **Kollaps:** Gegner im Umkreis von 25 m greifen 4 s lang nicht an (Schock). Im Rest liegen 2–5 Gewebeproben, abhängig von der Nest-ID. |
 
 Das Konzept nannte für den Kollaps Raserei oder Fluchtreflex. Umgesetzt ist der Schock, weil das ECS kein Tempo je Gegner führt. Die Gewebeproben sind eine zweite Quelle für die [Forschung](FORSCHUNG.md) neben den Points of Interest. Sie zählen wie alle Proben nur bei Extraktion und unterliegen dem Truppenlimit.
+
+## Klang
+
+Öffnet sich ein Brutschlund in bis zu 26 m Entfernung, holt das Nest hörbar Luft. Der Klang ist synthetisch (`ObjectiveAudio`) und kommt höchstens alle 1,2 s je Nest ([Relaisstation › Klang](RELAISSTATION.md#klang)).
 
 ## Netzwerk und Darstellung
 
@@ -49,8 +60,9 @@ Das Konzept nannte für den Kollaps Raserei oder Fluchtreflex. Umgesetzt ist der
 - `apps/server/test/mission.test.ts`: Das Gewehr zerstört das Startnest mit weniger Treffern als vorher; Phasen und Gewebeproben kommen vor.
 - Golden Traces neu gesetzt ([Balance-Workflow](BALANCE_WORKFLOW.md)).
 - `scripts/playtest-nest.mjs [Ausgabe]`: Browser-Aufnahmen von Hügel, Keim, Bau, Säure und Kollaps.
+- `apps/server/test/relay-faults.test.ts` und `apps/client/test/mission-faults.test.ts`: Kriechgeflecht bremst um 10 % (auch in der Prediction), Schritte werden gehört, geduckt nicht, nach dem Fall des Baus keine Bremse mehr.
 
 ## Offen
 
-- Kriechgeflecht um Bau und Brutstock (Tempo, Lärm) ist noch nicht gebaut. Ein Tempo-Effekt braucht die Client-Prediction.
-- Spieltests: Wachstumszeit, Schaden der Säure, Größe des Schwalls.
+- Kriechgeflecht des Brutstocks (größer, breitet sich aus) folgt mit 8.4D.
+- Spieltests: Wachstumszeit, Schaden der Säure, Größe des Schwalls, Bremse und Hörweite des Geflechts.

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { NET, NEST_HIT_HEIGHT, TEAM_COLORS, clearGroundLine, distanceSquared, groundHeight, missionObjectives, CARRY_ITEMS, NEST_STAGES } from '@freefall/shared';
+import { NET, NEST_HIT_HEIGHT, TEAM_COLORS, clearGroundLine, distanceSquared, groundHeight, missionObjectives, CARRY_ITEMS, NEST_STAGES, STAGE_RULES } from '@freefall/shared';
 import type { HordeFrame, MissionDefinition, MissionSnapshot, NestSnapshot, PlayerState, PositionXZ } from '@freefall/shared';
 import { MARKER_PRIORITY, MarkerLayout } from './MarkerLayout.ts';
 import type { MarkerPlacement, MarkerRequest } from './MarkerLayout.ts';
@@ -165,6 +165,9 @@ export class MissionMarkers {
       if (item.carrier) continue;
       const distance = Math.round(Math.sqrt(distanceSquared(position, item)));
       if (distance > 160) continue;
+      // Verborgene Gegenstände (Codekarte) erst aus der Nähe oder in aufgeklärtem Gebiet; sonst nur der Signalpeiler.
+      if (CARRY_ITEMS[item.kind].hidden && distance > STAGE_RULES.revealRadius &&
+          !state.support?.intel.some((area) => distanceSquared(area, item) <= area.radius ** 2)) continue;
       this.place(camera, item.x, base(item.x, item.z) + 1.4, item.z, 'objective', 'carry:' + item.id,
         `${CARRY_ITEMS[item.kind].displayName} · ${distance} m`, `${distance} m`, -1, true);
     }

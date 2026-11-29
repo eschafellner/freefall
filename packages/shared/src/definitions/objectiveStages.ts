@@ -18,15 +18,28 @@ import type { EffectiveMobility } from '../balance/resolver.ts';
 import type { PlayerInput } from '../contracts/messages.ts';
 
 /** Gegenstände, die ein Operator tragen kann. Die IDs stehen in Snapshots und werden nie umbenannt. */
-export const CARRY_KINDS = ['fuel-cell', 'charge', 'data-core', 'flight-recorder'] as const;
+export const CARRY_KINDS = ['fuel-cell', 'charge', 'data-core', 'flight-recorder', 'code-card'] as const;
 export type CarryKind = typeof CARRY_KINDS[number];
 
-export const CARRY_ITEMS: Readonly<Record<CarryKind, { readonly displayName: string; readonly color: number }>> = {
+export interface CarryItemDefinition {
+  readonly displayName: string;
+  readonly color: number;
+  /** Leicht (Codekarte): keine Trage-Regeln, der Operator bleibt voll beweglich und benutzt alle Waffen. */
+  readonly light?: true;
+  /** Ohne Lichtsäule und Marker: der Trupp sucht den Gegenstand mit dem Signalpeiler (Störung „Datensperre“). */
+  readonly hidden?: true;
+}
+
+export const CARRY_ITEMS: Readonly<Record<CarryKind, CarryItemDefinition>> = {
   'fuel-cell': { displayName: 'Brennstoffzelle', color: 0x58d0ff },
   charge: { displayName: 'Thermitladung', color: 0xff7a2f },
   'data-core': { displayName: 'Datenkern', color: 0x9fff6a },
   'flight-recorder': { displayName: 'Flugschreiber', color: 0xffb21f },
+  'code-card': { displayName: 'Codekarte', color: 0xf2e85c, light: true, hidden: true },
 };
+
+/** Gelten beim Tragen dieses Gegenstands die Trage-Regeln (langsamer, nur Sekundärwaffe)? */
+export const carryHinders = (kind: CarryKind | undefined): boolean => !!kind && !CARRY_ITEMS[kind].light;
 
 export const isCarryKind = (value: unknown): value is CarryKind => (CARRY_KINDS as readonly unknown[]).includes(value);
 
@@ -43,7 +56,21 @@ export const STAGE_RULES = {
   /** Während eines Uplinks ruft der Schwarm Verstärkung an die Anlage: erstmals nach dieser Zeit, dann in diesem Abstand. */
   uplinkPressureFirstSeconds: 8,
   uplinkPressureSeconds: 20,
+  /**
+   * Signalpeiler (Datensperre): zeigt die Stärke des Signals eines verborgenen Gegenstands, nicht die Richtung. Unterhalb
+   * `signalRange` steigt die Stärke; im Umkreis von `revealRadius` erscheint der Gegenstand als Marker.
+   */
+  signalRange: 90,
+  signalBars: 5,
+  revealRadius: 10,
 } as const;
+
+/** Stärke des Signalpeilers (0–1) in dieser Entfernung. */
+export const signalStrength = (distance: number): number => Math.max(0, Math.min(1, 1 - distance / STAGE_RULES.signalRange));
+
+/** Gehört eine Aufgabe auf dieser Schwierigkeitsstufe zur Stufe (`minLevel` bis `maxLevel`)? */
+export const taskOnLevel = (task: { readonly minLevel?: number; readonly maxLevel?: number }, level: number): boolean =>
+  (task.minLevel ?? 1) <= level && level <= (task.maxLevel ?? Infinity);
 
 /** Uplink-Dauer einer Schwierigkeitsstufe (1–7). */
 export const uplinkSeconds = (level: number): number =>
@@ -71,6 +98,8 @@ interface TaskRules {
   readonly label: string;
   /** Erst ab dieser Schwierigkeitsstufe (1–7) Teil der Stufe; darunter entfällt die Aufgabe. */
   readonly minLevel?: number;
+  /** Nur bis zu dieser Schwierigkeitsstufe (Ersatz für eine Störung, die erst später auftritt). */
+  readonly maxLevel?: number;
 }
 
 /** Wucherung des Schwarms an einer Struktur (Störung „Schwarmbefall“). Sie wird zerschossen und setzt Larven frei. */
@@ -87,13 +116,21 @@ export type StageTask = TaskRules & (
   | (Circle & { readonly kind: 'interact'; readonly holdSeconds?: number })
   | (Circle & { readonly kind: 'hold'; readonly seconds: number })
   | { readonly kind: 'sync'; readonly points: readonly [Circle, Circle]; readonly windowSeconds: number; readonly soloWindowSeconds: number }
-  | (Circle & { readonly kind: 'deliver'; readonly item: CarryKind; readonly sources: readonly PositionXZ[] })
+  | (Circle & {
+    readonly kind: 'deliver';
+    readonly item: CarryKind;
+    readonly sources: readonly PositionXZ[];
+    /** Fundort mit Requisite: gefallener Operator oder Feldlager (Datensperre). */
+    readonly cache?: 'fallen' | 'camp';
+  })
   | {
     readonly kind: 'destroy';
     /** Startnester an diesen Positionen. */
     readonly targets: readonly PositionXZ[];
     /** Wucherungen, die mit der Stufe entstehen. */
     readonly growths?: readonly GrowthDefinition[];
+    /** Nester, die mit der Stufe als Keim an diesen Positionen aufbrechen (Störung „Unterhöhlt“). */
+    readonly emerge?: readonly PositionXZ[];
   }
   | (Circle & {
     readonly kind: 'uplink';
@@ -106,6 +143,10 @@ export type StageTask = TaskRules & (
   })
 );
 export type StageTaskKind = StageTask['kind'];
+
+/** Einheiten einer `destroy`-Aufgabe: Startnester, Wucherungen und aufbrechende Nester. */
+export const destroyTotal = (task: Extract<StageTask, { kind: 'destroy' }>): number =>
+  task.targets.length + (task.growths?.length ?? 0) + (task.emerge?.length ?? 0);
 
 /** Funkfenster: was ein erfülltes Ziel dem Trupp für den Rest des Einsatzes gibt (Missionskonzept 3.4). */
 export const SUPPORT_KINDS = ['supply', 'barrage'] as const;

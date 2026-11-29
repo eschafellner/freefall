@@ -2,7 +2,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import {
   ALBATROSS, BALANCE, BOARDING_TICKS, allowsPostureAction, CARRIER_CONSOLE, CARRIER_SHIP, CARRIER_SPAWN, CARRIER_WORLD, DEPLOYMENT_PHASES,
   WEATHER_VERSION, WORLD_PROFILES, isTimeOfDay, planetWeather, MISSION_REWARDS, NET, SAMPLE_IDS, missionResourceReward, sampleLimits, spawnPoiLoot, groundHeight, isWorldSeed, PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RESULT_TICKS,
-  MISSION_PING, NEST_ANATOMY, SUPPORT, canSecureExtraction, isSupportKind, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
+  MISSION_PING, NEST_ANATOMY, SUPPORT, canSecureExtraction, creepZones, onCreep, isSupportKind, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
 } from '@freefall/shared';
 import type {
   BalanceRegistry, DeploymentPhase, EffectiveGrenade, GrenadeState, MissionBalance, MissionDefinition, MissionEvent, MissionResult,
@@ -172,12 +172,18 @@ export class MissionInstance extends Battlefield {
     this.growths = new SwarmGrowths(this.emit, this.surface);
     this.growths.onDestroyed = (id, tick) => this.objectives.growthDestroyed(id, tick);
     this.support = new SupportSystem(this.emit, this.objectiveSeed ^ 0x5a990);
+    this.objectiveNests = new Map();
     this.supportRevision = 0;
     return new ObjectiveManager(objectives, this.emit, {
       feedback: (id, code) => { this.feedback.push({ id, code }); },
       random: seededRandom(this.objectiveSeed ^ 0x51a6e),
       structures: this.structures, carry: this.carry, growths: this.growths, difficultyLevel: this.difficulty.level,
       grant: (grants, objective, tick) => this.support.grant(grants, objective, objective.id, tick),
+      emerge: (position, tick) => {
+        if (!this.simulatesCombat) return false;
+        this.objectiveNests.set(this.director.emerge(position, tick).id, position);
+        return true;
+      },
     });
   }
 
@@ -206,12 +212,36 @@ export class MissionInstance extends Battlefield {
     if (event.type === 'SwarmNestPhase') this.nestPhase(event.nestId, event.phase, event.position, event.tick);
     if (event.type !== 'SwarmNestDestroyed') return;
     if (event.position) this.nestCollapsed(event.nestId, event.position, event.tick);
-    const initial = this.director.initialNests.get(event.nestId);
+    const initial = this.director.initialNests.get(event.nestId) ?? this.objectiveNests.get(event.nestId);
     if (initial) this.objectives.nestDestroyed(initial, event.tick);
   };
 
   /** Gefahrenflächen (Säure verwundeter Nester, 8.4C). */
   private hazards: HazardSnapshot[] = [];
+  /** Nester, die eine Zielstufe aufbrechen ließ (Unterhöhlt), mit der Position aus der Zieldefinition. */
+  private objectiveNests = new Map<number, PositionXZ>();
+  /** Letzte Prüfung der Schritte auf Kriechgeflecht je Operator (Position). */
+  private readonly creepSteps = new Map<string, PositionXZ>();
+
+  /**
+   * Kriechgeflecht (8.4C): Flächen um lebende Baue für die Bewegung im nächsten Tick, und Schritte darauf melden sich
+   * einmal je `creepNoiseSeconds` wie Waffenlärm. Geduckt bleibt ein Operator unbemerkt.
+   */
+  private updateCreep(living: readonly SimPlayer[]): void {
+    this.creep = creepZones(this.director.nests.active.values());
+    if (!this.creep.length) {
+      this.creepSteps.clear();
+      return;
+    }
+    if (this.tick % Math.round(NEST_ANATOMY.creepNoiseSeconds * NET.tickHz) !== 0) return;
+    for (const player of living) {
+      const last = this.creepSteps.get(player.id);
+      this.creepSteps.set(player.id, { x: player.x, z: player.z });
+      if (!last || !onCreep(this.creep, player) || player.posture.current === 'CROUCHING' ||
+          distanceSquared(last, player) < NEST_ANATOMY.creepNoiseStep ** 2) continue;
+      this.director.patrols.reportNoise(player, 'creep', this.tick);
+    }
+  }
 
   /** Schrei bei 2/3, Säure ab 1/3 der Lebenspunkte eines Nests. */
   private nestPhase(nestId: number, phase: 1 | 2, position: PositionXZ, tick: number): void {
@@ -885,6 +915,8 @@ export class MissionInstance extends Battlefield {
     this.ready.clear(); this.roster.clear(); this.returnVotes.clear(); this.pickups = undefined;
     this.pings.clear(); this.nextPing.clear();
     this.hazards = [];
+    this.creep = [];
+    this.creepSteps.clear();
     for (const player of this.players) if (player) player.carry = undefined;
     this.objectives = this.createObjectives();
     this.director = this.createDirector();
@@ -952,6 +984,7 @@ export class MissionInstance extends Battlefield {
       if (this.pickups.revision !== this.pickupRevision) { this.pickupRevision = this.pickups.revision; this.flowRevision++; }
     }
     if (this.hazards.length) this.updateHazards(living);
+    this.updateCreep(living);
     // Gefallene Operator lassen ihren Tragegegenstand fallen.
     for (const player of this.players) if (player?.carry && player.hp <= 0) this.carry.drop(player);
     const beforeObjectives = this.profileEnemyAI ? performance.now() : 0;

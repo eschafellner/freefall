@@ -399,6 +399,12 @@ export class SampleVoice {
     if (this.panner) setPosition(this.panner, position, this.context.currentTime);
   }
 
+  /** Wiedergabegeschwindigkeit (Tonhöhe) eines laufenden Klangs, weich nachgeführt. */
+  rate(value: number, fade = .25): void {
+    if (Math.abs(this.source.playbackRate.value - value) < .002) return;
+    this.source.playbackRate.setTargetAtTime(value, this.context.currentTime, Math.max(.01, fade / 3));
+  }
+
   fadeOut(seconds: number): void {
     if (!this.active) return;
     this.volume(0, seconds);

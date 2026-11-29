@@ -7,7 +7,7 @@ import {
 } from '@freefall/shared';
 import type {
   BalanceRegistry, MissionBalance, MissionDefinition, MissionLocation, MissionPlan, MissionTemplate,
-  ObjectiveDefinition, ObjectiveTemplateId, PlanetMissionProfile, PlannedObjective, TimeOfDay, WorldDefinition, WorldPlan,
+  ObjectiveDefinition, ObjectiveTemplateId, PlanetMissionProfile, PlannedObjective, PositionXZ, TimeOfDay, WorldDefinition, WorldPlan,
 } from '@freefall/shared';
 import { seededRandom } from '../simulation/Battlefield.ts';
 import { landingOperatorPosition, nestFits, separated, staticMissionGeometry, validDeployment } from './MissionLocations.ts';
@@ -116,6 +116,12 @@ function briefingFor(template: MissionTemplate, objectives: readonly PlannedObje
   return `${template.displayName}. ${primary.join(' → ')}.${optional.length ? ' Optional · ' + optional.join(', ') + '.' : ''} Extraktion per Albatross oder Ballon am Sammelpunkt ${balloon.label}.`;
 }
 
+/** Fundorte aller Tragegegenstände eines gestuften Ziels (auf jeder Schwierigkeitsstufe). */
+function carrySources(objective: ObjectiveDefinition): PositionXZ[] {
+  if (objective.kind !== 'staged') return [];
+  return objective.stages.flatMap(({ tasks }) => tasks.flatMap((task) => task.kind === 'deliver' ? [...task.sources] : []));
+}
+
 export class MissionGenerator {
   private readonly content: Content;
   private readonly createGeometry: typeof staticMissionGeometry;
@@ -208,6 +214,8 @@ export class MissionGenerator {
       if (!geometry.open(site, rules.locationTag === 'relay' ? .6 : location.radius) || !geometry.reachable(origin, site) ||
           !separated(location, plan.deployment) || !separated(location, balloon) ||
           objectiveLocations.some((other) => !separated(location, other))) return 'unreachable-objective';
+      // Fundorte der Tragegegenstände (Brennstoffzelle, Codekarte) müssen zu Fuß erreichbar sein.
+      if (!carrySources(objective.definition).every((source) => geometry.open(source, .6) && geometry.reachable(origin, source))) return 'unreachable-objective';
       if (rules.kind === 'destroy-nests' && (!world.initialNests.slice(0, balance.limits.maxActiveNests)
         .some((nest) => distanceSquared(nest, location) === 0) || !nestFits(definition, balance, location))) return 'missing-start-nest';
       objectiveLocations.push(location);
@@ -243,7 +251,7 @@ export class MissionGenerator {
         if (isOptionalObjective(objective)) return true;
         if (objective.kind === 'staged' && objective.site) {
           const site = relayCompound(objective, objective.site.turn).console;
-          return geometry.open(site, .6) && geometry.reachable(origin, site);
+          return [site, ...carrySources(objective)].every((point) => geometry.open(point, .6) && geometry.reachable(origin, point));
         }
         return objective.kind === 'activate' && geometry.open(objective, objective.radius) && geometry.reachable(origin, objective);
       });

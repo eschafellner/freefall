@@ -29,6 +29,7 @@ export class ObjectiveManager {
     const stageServices: StageServices = {
       emit, feedback: services.feedback ?? (() => {}), random: services.random ?? Math.random,
       structures: services.structures, carry: services.carry, growths: services.growths, difficultyLevel: services.difficultyLevel ?? 2,
+      ...(services.emerge && { emerge: services.emerge }),
     };
     this.grant = services.grant;
     this.quotas = definitions.filter((objective): objective is Extract<ObjectiveDefinition, { kind: 'destroy-nests' }> =>

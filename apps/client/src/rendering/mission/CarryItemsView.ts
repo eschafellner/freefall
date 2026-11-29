@@ -37,6 +37,10 @@ function template(kind: CarryKind, casing: T.Material, frame: T.Material): T.Gro
     part(body, cube, casing, 0, .16, 0, .46, .26, .3);
     part(body, cube, glow, 0, .3, -.08, .12, .04, .06);
     part(body, cube, frame, 0, .16, .16, .5, .05, .03);
+  } else if (kind === 'code-card') {
+    // Codekarte in einer kleinen Schutzhülle; flach am Boden, ohne Lichtsäule (sie wird gesucht).
+    part(body, cube, frame, 0, .03, 0, .22, .03, .14);
+    part(body, cube, glow, 0, .05, 0, .16, .012, .1);
   } else if (kind === 'data-core') {
     part(body, cube, frame, 0, .2, 0, .32, .34, .32);
     part(body, cube, glow, 0, .2, 0, .2, .4, .2);
@@ -102,7 +106,9 @@ export class CarryItemsView {
       }
       item.position.set(entry.x, groundHeight(this.world, entry.x, entry.z), entry.z);
       item.rotation.y = reducedMotion ? 0 : now / 1400;
-      beam.visible = !entry.carrier;
+      beam.visible = !entry.carrier && !CARRY_ITEMS[entry.kind].hidden;
+      // Die Codekarte dreht sich nicht, sie liegt.
+      if (CARRY_ITEMS[entry.kind].hidden) item.rotation.y = 0;
     }
     for (const [id, item] of this.items) if (!seen.has(id)) { item.removeFromParent(); this.items.delete(id); }
   }

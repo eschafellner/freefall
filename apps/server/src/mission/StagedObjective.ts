@@ -3,7 +3,7 @@
  * ObjectiveManager besitzt den Zielzustand; diese Klasse führt Stufe, Teilaufgaben und Haltezeiten und meldet über
  * `changed`, wann ein neuer Zustand gesendet werden muss. Bausteine: `packages/shared/src/definitions/objectiveStages.ts`.
  */
-import { NET, STAGE_RULES, distanceSquared, isOperatorGrounded, uplinkSeconds } from '@freefall/shared';
+import { NET, STAGE_RULES, distanceSquared, isOperatorGrounded, taskOnLevel, uplinkSeconds } from '@freefall/shared';
 import type { Circle, MissionEvent, ObjectiveDefinition, ObjectiveSnapshot, OperatorPosition, PositionXZ, StageTask, TaskSnapshot, WorldDefinition } from '@freefall/shared';
 import type { SimPlayer } from '../simulation/Player.ts';
 import type { CarrySystem } from './CarryItems.ts';
@@ -30,6 +30,11 @@ export interface StageServices {
   carry?: CarrySystem;
   /** Wucherungen (Störung „Schwarmbefall“). Ohne sie entfallen Wucherungen einer `destroy`-Aufgabe. */
   growths?: SwarmGrowths;
+  /**
+   * Lässt an einer Position ein Keimnest aufbrechen (Störung „Unterhöhlt“). Fällt es, meldet der Server die Position
+   * über `nestDestroyed`. Ohne diesen Dienst entfallen aufbrechende Nester einer `destroy`-Aufgabe.
+   */
+  emerge?(position: PositionXZ, tick: number): boolean;
   difficultyLevel: number;
 }
 
@@ -72,6 +77,8 @@ export class StagedObjective {
   private readonly channels = new Map<string, Channel>();
   /** Startnester, die schon gefallen sind (auch vor ihrer Stufe). */
   private readonly destroyed = new Set<string>();
+  /** Aufgebrochene Nester (Unterhöhlt), deren Fall die Aufgabe zählt. */
+  private readonly emerged = new Set<string>();
   /** Wucherungen der laufenden Stufe und ihre Aufgabe. */
   private readonly growthTasks = new Map<number, TaskRuntime>();
   private livingCount = 1;
@@ -106,7 +113,7 @@ export class StagedObjective {
     const stage = this.definition.stages[index];
     this.stageIndex = index;
     // Aufgaben über der Schwierigkeit entfallen (z. B. die zweite und dritte Störung einer Relaisstation).
-    this.tasks = stage.tasks.filter(({ minLevel }) => (minLevel ?? 1) <= this.services.difficultyLevel).map((task) => ({
+    this.tasks = stage.tasks.filter((task) => taskOnLevel(task, this.services.difficultyLevel)).map((task) => ({
       task, state: { id: task.id, state: 'available', progress: 0, completeAt: 0 }, duration: 0, remaining: 0, nextOverloadAt: 0, count: 0,
       total: task.kind === 'deliver' ? task.sources.length : task.kind === 'destroy' ? task.targets.length : 1, items: [],
     }));
@@ -126,6 +133,11 @@ export class StagedObjective {
         const growths = this.services.growths;
         if (growths) for (const growth of task.growths ?? []) {
           this.growthTasks.set(growths.spawn(growth, tick), runtime);
+          runtime.total++;
+        }
+        for (const position of task.emerge ?? []) {
+          if (this.destroyed.has(key(position)) || !this.services.emerge?.(position, tick)) continue;
+          this.emerged.add(key(position));
           runtime.total++;
         }
       }
@@ -283,7 +295,9 @@ export class StagedObjective {
     if (this.done) return;
     for (const runtime of this.tasks) {
       const { task } = runtime;
-      if (task.kind !== 'destroy' || runtime.state.state === 'complete' || !task.targets.some((target) => key(target) === key(position))) continue;
+      if (task.kind !== 'destroy' || runtime.state.state === 'complete') continue;
+      if (!task.targets.some((target) => key(target) === key(position)) &&
+          !(this.emerged.has(key(position)) && task.emerge?.some((entry) => key(entry) === key(position)))) continue;
       runtime.count++;
       runtime.state.progress = runtime.count;
       if (runtime.count >= runtime.total) this.completeTask(runtime, tick);

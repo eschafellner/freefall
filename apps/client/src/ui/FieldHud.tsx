@@ -124,7 +124,7 @@ export function FieldAlerts({ mission, status }: { mission: MissionSnapshot; sta
     if (mission.albatross && !mission.albatross.extractionAvailable) items.push({ tone: 'warn',
       label: mission.albatross.lifecycleState === 'DEPARTED' ? 'Albatross 02 abgeflogen' : 'Albatross 02 flugunfähig', value: 'Nur Ballon-Extraktion' });
   }
-  items.push(...stagedAlerts(mission, Math.max(mission.tick, status.serverTick), own?.carry));
+  items.push(...stagedAlerts(mission, Math.max(mission.tick, status.serverTick), own?.carry, own && own.hp > 0 ? own : undefined));
   if (mission.activeBreaches > 0) items.push({ tone: 'warn', label: 'Schwarmdurchbruch', value: `${mission.activeBreaches} aktiv` });
   return <AlertStack items={items} map/>;
 }
@@ -173,7 +173,7 @@ export function IntelOverlay({ mission, status, open, pose }: { mission: Mission
             const tick = Math.max(mission.tick, status.serverTick);
             const lines = objective.kind === 'staged' ? taskLines(objective, entry, mission, tick) : [];
             const detail = entry.state === 'failed' ? 'Gescheitert' : entry.state === 'cancelled' ? 'Beendet' :
-              objective.kind === 'staged' && entry.state === 'available' ? stagedDetail(objective, entry) :
+              objective.kind === 'staged' && entry.state === 'available' ? stagedDetail(objective, entry, mission.difficultyId) :
               objective.kind === 'destroy-nests' ? `${entry.progress} / ${objective.count}`
               : entry.state === 'defending' ? (entry.completeAt ? `Verbindung · ${seconds(entry.completeAt, status)} s` :
                 `Relais besetzen · ${Math.round(entry.progress * 100)} %`)

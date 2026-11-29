@@ -9,7 +9,7 @@ import type { Circle, ObjectiveDefinition } from './missions.ts';
 
 export const PROCEDURAL_CONTRACT_ID = 'mission.procedural';
 /** 2 (8.4B): Relais sind Relaisstationen mit Stufen, Störungen und Funkfenster. */
-export const MISSION_GENERATOR_VERSION = 2;
+export const MISSION_GENERATOR_VERSION = 3;
 export const MISSION_PLAN_VERSION = 1;
 
 export type ObjectiveLocationTag = 'relay' | 'initial-nest';
@@ -42,8 +42,8 @@ export interface MissionTemplate {
 
 const templates: readonly MissionTemplate[] = [
   { id: 'nest-purge', version: 1, displayName: 'Nestjagd', primary: ['purge-nest'], optional: [] },
-  { id: 'relay-defense', version: 2, displayName: 'Relaisverteidigung', primary: ['defend-relay'], optional: ['purge-nest'] },
-  { id: 'relay-chain', version: 2, displayName: 'Relaisverbund', primary: ['defend-relay', 'activate-relay'], optional: ['purge-nest'] },
+  { id: 'relay-defense', version: 3, displayName: 'Relaisverteidigung', primary: ['defend-relay'], optional: ['purge-nest'] },
+  { id: 'relay-chain', version: 3, displayName: 'Relaisverbund', primary: ['defend-relay', 'activate-relay'], optional: ['purge-nest'] },
 ];
 export const MISSION_TEMPLATES: ReadonlyMap<string, MissionTemplate> = new Map(templates.map((entry) => [entry.id, entry]));
 

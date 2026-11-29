@@ -10,7 +10,7 @@
  *      tick). Stim and resupply cannot start during a reload. Sprint does not interrupt a reload.
  *   6. Firing is blocked while any action or reload runs (`fireWeapon`).
  */
-import { BALANCE, allowsPostureAction, refillStamina } from '@freefall/shared';
+import { BALANCE, allowsPostureAction, carryHinders, refillStamina } from '@freefall/shared';
 import type { EquipmentAction } from '@freefall/shared';
 import type { SimPlayer } from '../simulation/Player.ts';
 import { cancelEquipment, reloading } from '../simulation/Player.ts';
@@ -41,7 +41,7 @@ export function updateEquipment(p: SimPlayer, tick: number, hooks: EquipmentHook
   const interrupt = medical.interruptedBy;
   let command = p.pendingEquipment && allowed(p.pendingEquipment) ? p.pendingEquipment : undefined;
   // Wer trägt, benutzt nur die Sekundärwaffe: keine Primärwaffe, keine Granate; die Waffe wechselt von selbst.
-  if (p.carry) {
+  if (carryHinders(p.carry)) {
     if (command === 'primary' || command === 'grenade') command = undefined;
     if (!command && gear.slot === 'primary' && !gear.action && p.hp > 0 && allowed('secondary')) command = 'secondary';
   }
