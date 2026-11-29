@@ -22,6 +22,8 @@ Stand 29.11.2026 (Kriechgeflecht und Atmen seit 29.11.2026). Umsetzung von Absch
 - Schritte auf dem Geflecht melden sich einmal je Sekunde wie Waffenlärm an die Wahrnehmung des Schwarms (Hörweite 36 m, Lebensdauer eines Schusses), wenn der Operator sich bewegt. Geduckt bleibt er unbemerkt.
 - Fällt der Bau, bremst das Geflecht sofort nicht mehr und welkt in 3 s. Wächst ein Nest zum Bau, breitet es sein Geflecht in 8 s aus.
 - Darstellung: dunkelrote, geäderte Fläche mit ausgefranstem Rand, die dem Gelände folgt (`SwarmBreachController`).
+- HUD: Solange der eigene Operator auf dem Geflecht steht, zeigt die Hinweiszeile „Kriechgeflecht · Schritte hörbar · ducken“, geduckt „Geduckt · leise“ (`creepAlert`).
+- Lagekarte: Geflecht erscheint als roter Kreis, wenn ein lebender Operator des Trupps höchstens 50 m vom Rand entfernt ist (`MAP_CREEP_SIGHT`) oder die Aufklärung das Gebiet aufgedeckt hat. Das Nest selbst bleibt außerhalb der Aufklärung unmarkiert.
 
 ## Schwachstellen
 

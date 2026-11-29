@@ -1,8 +1,9 @@
 import {
-  CARRY_ITEMS, DIFFICULTIES, NET, STAGE_RULES, SUPPORT, carryHinders, destroyTotal, distanceSquared, missionObjectives, signalStrength, taskOnLevel,
+  CARRY_ITEMS, DIFFICULTIES, NET, STAGE_RULES, SUPPORT, carryHinders, creepZones, destroyTotal, distanceSquared, missionObjectives, onCreep, signalStrength,
+  taskOnLevel,
 } from '@freefall/shared';
 import { bindings } from '../input/Bindings.ts';
-import type { CarryKind, MissionSnapshot, ObjectiveDefinition, ObjectiveSnapshot, PositionXZ, StageTask, TaskSnapshot } from '@freefall/shared';
+import type { CarryKind, MissionSnapshot, ObjectiveDefinition, ObjectiveSnapshot, PlayerState, PositionXZ, StageTask, TaskSnapshot } from '@freefall/shared';
 
 /** Anzeige gestufter Ziele (8.4A): Zeilen im Einsatz-Overlay, Hinweis an der Interaktion und dringende HUD-Zeilen. */
 type Staged = Extract<ObjectiveDefinition, { kind: 'staged' }>;
@@ -89,6 +90,13 @@ export function signalBars(strength: number): string {
  * ist. Er zeigt keine Richtung; der Trupp sucht durch Bewegen.
  */
 export function signalAlert(mission: MissionSnapshot, position: PositionXZ): { tone: string; label: string; value?: string } | undefined {
+  const best = signalAt(mission, position);
+  if (best < 0) return undefined;
+  return { tone: best > .75 ? 'extract' : 'warn', label: 'Signalpeiler', value: `${signalBars(best)} ${Math.round(best * 100)} %` };
+}
+
+/** Stärke (0–1) des Signals der nächsten verborgenen Codekarte am Boden; −1, solange keine Datensperre offen ist. Auch für den Peilton. */
+export function signalAt(mission: MissionSnapshot, position: PositionXZ): number {
   let best = -1;
   for (const { objective, entry } of stagedObjectives(mission)) {
     if (entry.state !== 'available' || entry.stage === undefined) continue;
@@ -101,8 +109,18 @@ export function signalAlert(mission: MissionSnapshot, position: PositionXZ): { t
       }
     }
   }
-  if (best < 0) return undefined;
-  return { tone: best > .75 ? 'extract' : 'warn', label: 'Signalpeiler', value: `${signalBars(best)} ${Math.round(best * 100)} %` };
+  return best;
+}
+
+/**
+ * Kriechgeflecht unter dem eigenen Operator: Es bremst und verrät Schritte an den Schwarm, außer geduckt. Die Zeile steht,
+ * solange der Operator auf dem Geflecht ist.
+ */
+export function creepAlert(mission: MissionSnapshot, player: Pick<PlayerState, 'x' | 'z' | 'posture'>): { tone: string; label: string; value?: string } | undefined {
+  if (!onCreep(creepZones(mission.nests), player)) return undefined;
+  return player.posture?.current === 'CROUCHING'
+    ? { tone: 'extract', label: 'Kriechgeflecht', value: 'Geduckt · leise' }
+    : { tone: 'warn', label: 'Kriechgeflecht', value: 'Schritte hörbar · ducken' };
 }
 
 /** Dringende Zeilen ohne TAB: laufender Uplink, Ausfall, Überlast, Tragegegenstand, Signalpeiler. */

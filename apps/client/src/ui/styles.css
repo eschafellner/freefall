@@ -462,6 +462,8 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .map-legend .legend-secondary i { border: 1.5px solid #8fd3e6; }
 .map-legend .legend-extraction i { background: #9fe0bf; border-radius: 50%; transform: none; }
 .map-legend .legend-inactive i { background: #5b6461; }
+.map-legend .legend-creep i { background: #8a2238; border-radius: 50%; }
+.map-creep circle { fill: #a0284499; stroke: #e05070; stroke-width: 1.4px; vector-effect: non-scaling-stroke; }
 .map-legend .legend-ping i { background: #eef1e8; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
 
 @media (max-width: 900px) {

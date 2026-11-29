@@ -239,6 +239,7 @@ function CombatMetrics({ combat }: { combat: NonNullable<GameStatus['metrics']>[
 
 function AudioSettings({ game }: { game: Game | null }) {
   const [, refresh] = useState(0);
+  const [audition, setAudition] = useState<string>();
   const settings = game?.audio.settings;
   if (!game || !settings) return null;
   const channels = [['master', 'Master'], ['weapons', 'Kampf'], ['environment', 'Welt'],
@@ -254,6 +255,11 @@ function AudioSettings({ game }: { game: Game | null }) {
       <input type="range" min={0} max={100} value={Math.round(settings[channel] * 100)} aria-label={`Lautstärke ${label}`}
         onChange={(event) => { game.setVolume(channel, Number(event.target.value) / 100); refresh((n) => n + 1); }}/>
       <span>{Math.round(settings[channel] * 100)}</span></label>)}
+    <button className="text-button audio-audition" type="button" disabled={!settings.enabled || audition !== undefined}
+      title="Generator, Uplink, Sperrfeuer, Nachschub, Nest und Signalpeiler nacheinander"
+      onClick={() => { if (game.auditionObjectiveAudio((label) => setAudition(label))) setAudition('…'); }}>
+      {audition ? `Hörtest · ${audition}` : 'Zielklänge anhören'}
+    </button>
   </fieldset>;
 }
 

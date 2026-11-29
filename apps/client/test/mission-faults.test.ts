@@ -4,11 +4,11 @@ import { BALANCE, BODENBRUCH, NEST_ANATOMY, STAGE_RULES, STANDARD_LOADOUT, resol
 import type { CreepZone, MissionSnapshot, PlayerInput } from '@freefall/shared';
 import { playerSnapshot } from '../../server/src/networking/snapshots.ts';
 import { Battlefield } from '../../server/src/simulation/Battlefield.ts';
-import { relayPowered, synthesize, uplinkProgress } from '../src/audio/ObjectiveAudio.ts';
+import { PING_INTERVAL, pingInterval, relayPowered, synthesize, uplinkProgress } from '../src/audio/ObjectiveAudio.ts';
 import { Prediction } from '../src/game/Prediction.ts';
-import { signalAlert, signalBars, stagedAlerts, stagedDetail, stagedPrompt, taskLines, stagedObjectives } from '../src/ui/objectiveStages.ts';
+import { creepAlert, signalAt, signalAlert, signalBars, stagedAlerts, stagedDetail, stagedPrompt, taskLines, stagedObjectives } from '../src/ui/objectiveStages.ts';
 import { relayFaults, relayObjective } from '@freefall/shared';
-import { tacticalMapModel } from '../src/ui/tacticalMap.ts';
+import { MAP_CREEP_SIGHT, tacticalMapModel } from '../src/ui/tacticalMap.ts';
 
 // Datensperre, Unterhöhlt, Kriechgeflecht und Missionsklänge im Client.
 const bravo = BODENBRUCH.objectives[1];
@@ -93,7 +93,7 @@ test('the prediction walks creep 10 % slower, exactly like the server', () => {
 });
 
 test('mission sounds: bounded synthesis, seamless loops, rising uplink and the generator runs once power is back', () => {
-  for (const sound of ['hum', 'uplink', 'klaxon', 'whistle', 'whoosh', 'breath'] as const) {
+  for (const sound of ['hum', 'uplink', 'klaxon', 'whistle', 'whoosh', 'breath', 'ping'] as const) {
     const samples = synthesize(sound, 8000);
     let peak = 0;
     for (const value of samples) { assert.ok(Number.isFinite(value)); peak = Math.max(peak, Math.abs(value)); }
@@ -110,4 +110,37 @@ test('mission sounds: bounded synthesis, seamless loops, rising uplink and the g
   assert.equal(relayPowered(bravo, { ...entry, tasks: [{ ...entry.tasks![0], state: 'complete' }, entry.tasks![1]] }), true);
   assert.equal(relayPowered(bravo, { ...entry, stage: 0 }), false, 'before the diagnosis');
   assert.equal(relayPowered(bravo, { ...entry, state: 'complete' }), true);
+});
+
+test('the tracker pings faster the closer the code card lies and stays silent without an open Datensperre', () => {
+  const far = signalAt(base, { x: card.x - 80, z: card.z }), near = signalAt(base, { x: card.x - 5, z: card.z });
+  assert.ok(far > 0 && near > far);
+  assert.ok(pingInterval(near) < pingInterval(far));
+  assert.equal(pingInterval(0), PING_INTERVAL[0]);
+  assert.ok(Math.abs(pingInterval(1) - PING_INTERVAL[1]) < 1e-9);
+  assert.equal(signalAt({ ...base, carryItems: [{ ...card, carrier: 'a' }] } as MissionSnapshot, card), -1);
+  assert.ok(signalAt(base, { x: card.x + 200, z: card.z }) === 0, 'out of range: no tone');
+});
+
+const burrow = { id: 7, x: 30, z: 30, stage: 'burrow', state: 'ACTIVE', hp: 100, maxHp: 100 };
+const nested = { ...base, nests: [burrow] } as unknown as MissionSnapshot;
+
+test('standing on creep shows a hint line; crouched it reads quiet', () => {
+  const standing = creepAlert(nested, { x: 32, z: 30, posture: { current: 'STANDING' } as never })!;
+  assert.equal(standing.label, 'Kriechgeflecht');
+  assert.equal(standing.tone, 'warn');
+  assert.equal(creepAlert(nested, { x: 32, z: 30, posture: { current: 'CROUCHING' } as never })!.value, 'Geduckt · leise');
+  assert.equal(creepAlert(nested, { x: 30 + NEST_ANATOMY.creepRadius + 1, z: 30, posture: undefined }), undefined);
+  const seed = { ...base, nests: [{ ...burrow, stage: 'seed' }] } as unknown as MissionSnapshot;
+  assert.equal(creepAlert(seed, { x: 30, z: 30, posture: undefined }), undefined, 'only burrows carry creep');
+});
+
+test('the map shows creep the squad sees or the recon revealed, nothing else', () => {
+  const player = (x: number, hp = 100) => ({ id: 'a', slot: 0, x, z: 30, yaw: 0, hp }) as never;
+  const sight = 30 + NEST_ANATOMY.creepRadius + MAP_CREEP_SIGHT;
+  assert.deepEqual((tacticalMapModel(nested, [player(sight - 1)], 'a').creep ?? []), [{ x: 30, z: 30, radius: NEST_ANATOMY.creepRadius }]);
+  assert.deepEqual((tacticalMapModel(nested, [player(sight + 1)], 'a').creep ?? []), []);
+  assert.deepEqual((tacticalMapModel(nested, [player(sight - 1, 0)], 'a').creep ?? []), [], 'a downed operator sees nothing');
+  const recon = { ...nested, support: { charges: {}, calls: [], intel: [{ x: 30, z: 30, radius: 60 }] } } as unknown as MissionSnapshot;
+  assert.equal((tacticalMapModel(recon, [], 'a').creep ?? []).length, 1);
 });

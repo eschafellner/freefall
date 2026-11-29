@@ -49,6 +49,9 @@ export class MissionAudio {
     this.objective = new ObjectiveAudio(engine);
   }
 
+  /** Hörtest der Zielklänge (Audio-Einstellungen). */
+  audition(step: (label?: string) => void): boolean { return this.objective.playAudition(step); }
+
   warm(): void { this.engine.preload(['radio', 'confirm', 'lander', 'landing-burn', 'takeoff-burn', 'recovery', 'hull-impact', 'voice/callout-go']); }
 
   /** Radio callout of the pilot ("Go, go, go!"); falls back to the radio chirp when the voice file is missing. */
@@ -137,7 +140,8 @@ export class MissionAudio {
     }
   }
 
-  update(now: number, tick: number, state: MissionSnapshot, transport: AudioTransport, listener: AudioPosition, world: WorldDefinition): void {
+  update(now: number, tick: number, state: MissionSnapshot, transport: AudioTransport, listener: AudioPosition, world: WorldDefinition,
+    seeker?: PositionXZ): void {
     this.flushAlert(now);
     // Carrier alarm sounds are switched off until the sound design is reworked (lamps still run).
     if (CARRIER_ALARM_SOUND) this.alarm.update(state.result ? undefined : state);
@@ -173,7 +177,7 @@ export class MissionAudio {
     this.layers.set('recovery', recovery ? 'recovery' : undefined, 'environment',
       .79, .9, recovery, AIR_RANGE, 6.1);
     if (docked) this.objective.clear();
-    else this.objective.update(tick, state, missionObjectives(state), world, listener);
+    else this.objective.update(tick, state, missionObjectives(state), world, listener, seeker);
 
     if (tick < this.nextNest || state.result || state.state === 'DEPLOYMENT') return;
     this.nextNest = tick + NET.tickHz * (3.2 + Math.random() * 4.7);
@@ -234,6 +238,7 @@ export class MissionAudio {
     this.music.stop();
     this.layers.clear();
     this.objective.clear();
+    this.objective.stopAudition();
     this.burn?.stop();
     this.burn = undefined;
     this.takeoffBurn = false;

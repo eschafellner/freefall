@@ -866,6 +866,8 @@ export class Game {
   /** Host only: calls the run off during boarding and returns the squad to mission selection. */
   cancelBoarding(): void { if (this.status.host && this.status.mission?.state === 'BOARDING') this.match?.cancelBoarding(); }
   debug(action: MissionDebugAction): void { if (this.status.host && this.status.mission?.debug) this.match?.debug(action); }
+  /** Hörtest der Zielklänge aus den Audio-Einstellungen; `step` meldet den laufenden Klang, am Ende `undefined`. */
+  auditionObjectiveAudio(step: (label?: string) => void): boolean { return this.missionAudio.audition(step); }
   toggleRoutes(): void { if (this.status.mission?.debug) this.debugRoutes = !this.debugRoutes; }
 
   /** Own operator as rendered this frame (prediction, not the last server snapshot) with the camera heading, for the maps. */
@@ -978,7 +980,8 @@ export class Game {
           ((state.motion ?? 0) & PLAYER_MOTION.sprint) !== 0, activeWorld, b.tick, false, listener);
       }
     }
-    if (mission) this.missionAudio.update(now, tick, mission, this.view.audioTransport(), listener, this.surface);
+    if (mission) this.missionAudio.update(now, tick, mission, this.view.audioTransport(), listener, this.surface,
+      this.hp > 0 ? this.prediction.position : undefined);
     if (this.telemetry) this.audioUpdateTotal += performance.now() - started;
   }
 

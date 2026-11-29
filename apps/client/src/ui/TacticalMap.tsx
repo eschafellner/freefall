@@ -65,6 +65,9 @@ export function TacticalMap({ mission, status, pose }: { mission: MissionSnapsho
       <g className="map-grid">
         {grid.map((line) => <path key={line} d={`M${line} ${-half}V${half}M${-half} ${line}H${half}`}/>)}
       </g>
+      {model.creep && <g className="map-creep">
+        {model.creep.map((zone, i) => <circle key={i} cx={zone.x} cy={zone.z} r={zone.radius}/>)}
+      </g>}
       {model.intel && <g className="map-intel">
         {model.intel.areas.map((area, i) => <circle key={'a' + i} className="map-intel-area" cx={area.x} cy={area.z} r={area.radius}/>)}
         {model.intel.finds.map((find, i) => <circle key={'f' + i} className="map-intel-find" cx={find.x} cy={find.z} r={3.2 * k}/>)}
@@ -119,6 +122,7 @@ export function TacticalMap({ mission, status, pose }: { mission: MissionSnapsho
       <span className="legend-secondary"><i/>Nebenziel</span>
       <span className="legend-extraction"><i/>Extraktion</span>
       <span className="legend-inactive"><i/>Noch nicht aktiv</span>
+      {model.creep && <span className="legend-creep"><i/>Kriechgeflecht</span>}
       <span className="legend-ping"><i/>Markierung · {bindings.label('PING')}</span>
     </figcaption>
   </figure>;

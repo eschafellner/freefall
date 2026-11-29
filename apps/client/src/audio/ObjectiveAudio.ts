@@ -2,6 +2,7 @@ import { NET, SUPPORT, groundHeight, relayCompound } from '@freefall/shared';
 import type { MissionSnapshot, NestSnapshot, ObjectiveDefinition, PositionXZ, WorldDefinition } from '@freefall/shared';
 import type { AudioEngine, AudioPosition, SampleVoice } from './AudioEngine.ts';
 import { PRIORITY } from './VoiceBudget.ts';
+import { signalAt } from '../ui/objectiveStages.ts';
 
 /**
  * Klänge der Missionsziele (Missionskonzept 9, Klang): Generatorbrummen einer Relaisstation mit Strom, Uplink-Ton, der mit
@@ -10,9 +11,9 @@ import { PRIORITY } from './VoiceBudget.ts';
  * Busse, Stimmenbudgets und die Raumposition wie die Samples.
  */
 type Staged = Extract<ObjectiveDefinition, { kind: 'staged' }>;
-type Sound = 'hum' | 'uplink' | 'klaxon' | 'whistle' | 'whoosh' | 'breath';
+type Sound = 'hum' | 'uplink' | 'klaxon' | 'whistle' | 'whoosh' | 'breath' | 'ping';
 
-const SECONDS: Record<Sound, number> = { hum: 2, uplink: 1, klaxon: 1.6, whistle: 1.15, whoosh: 2.4, breath: 1 };
+const SECONDS: Record<Sound, number> = { hum: 2, uplink: 1, klaxon: 1.6, whistle: 1.15, whoosh: 2.4, breath: 1, ping: .14 };
 /** Hörweiten (Meter): Referenz und Grenze. */
 const HUM_RANGE = [3, 30] as const;
 const UPLINK_RANGE = [5, 60] as const;
@@ -21,6 +22,11 @@ const WHOOSH_RANGE = [10, 150] as const;
 const BREATH_RANGE = [3, 26] as const;
 /** Uplink-Ton: Tonhöhe am Anfang und am Ende des Uplinks. */
 const UPLINK_PITCH = [.82, 1.55] as const;
+/** Peilton des Signalpeilers: Abstand der Töne (s) bei schwachem und bei vollem Signal. */
+export const PING_INTERVAL = [1.6, .22] as const;
+
+/** Abstand der Peiltöne (s) für eine Signalstärke (0–1). */
+export const pingInterval = (strength: number): number => PING_INTERVAL[0] + (PING_INTERVAL[1] - PING_INTERVAL[0]) * Math.min(1, Math.max(0, strength));
 
 /** Deterministisches Rauschen für die Klangsynthese. */
 function noise(seed: number): () => number {
@@ -83,6 +89,11 @@ export function synthesize(sound: Sound, rate: number): Float32Array<ArrayBuffer
         value = bandpass(random(), 3200 - 2700 * u, .5) * (.1 + .9 * u ** 2) * 1.6 * Math.min(1, (1 - u) * 30);
         break;
       }
+      case 'ping': {
+        // Peilton: kurzer, heller Ton mit Oktave, schnell abklingend.
+        value = (Math.sin(tau * 1250 * t) * .8 + Math.sin(tau * 2500 * t) * .2) * Math.exp(-t * 32) * Math.min(1, t / .003);
+        break;
+      }
       case 'breath': {
         // Einatmen des Nests: Rauschen um 500 Hz, darunter ein tiefes Grollen.
         const envelope = u < .6 ? Math.sin(u / .6 * Math.PI / 2) : Math.cos((u - .6) / .4 * Math.PI / 2);
@@ -130,6 +141,9 @@ export class ObjectiveAudio {
   /** Bereits geplante Einzelklänge (Abruf und Einschlag), damit jeder nur einmal spielt. */
   private readonly played = new Set<string>();
   private readonly vents = new Map<number, { mask: number; at: number }>();
+  /** Zeit des letzten Peiltons (Context-Zeit, s). */
+  private lastPing = -Infinity;
+  private readonly audition: number[] = [];
 
   constructor(engine: AudioEngine) { this.engine = engine; }
 
@@ -151,7 +165,9 @@ export class ObjectiveAudio {
     return buffer && this.engine.playBuffer(buffer, options, 'objective:' + sound);
   }
 
-  update(tick: number, state: MissionSnapshot, objectives: readonly ObjectiveDefinition[], world: WorldDefinition, listener: AudioPosition): void {
+  /** `seeker`: der lebende eigene Operator; nur er hört den Peilton des Signalpeilers. */
+  update(tick: number, state: MissionSnapshot, objectives: readonly ObjectiveDefinition[], world: WorldDefinition, listener: AudioPosition,
+    seeker?: PositionXZ): void {
     if (!this.engine.running || state.result || state.state === 'DEPLOYMENT') {
       this.stopLoops();
       return;
@@ -197,6 +213,54 @@ export class ObjectiveAudio {
     for (const [id, loop] of this.uplinks) if (!uplinks.has(id)) { loop.voice?.fadeOut(.25); this.uplinks.delete(id); }
     this.support(tick, state, world, listener);
     this.breathing(tick, state.nests, world, listener);
+    this.seek(state, seeker);
+  }
+
+  /** Peilton (Datensperre): piept schneller und etwas höher, je näher die verborgene Codekarte liegt. */
+  private seek(state: MissionSnapshot, seeker?: PositionXZ): void {
+    const strength = seeker ? signalAt(state, seeker) : -1;
+    const now = this.engine.context?.currentTime ?? 0;
+    if (strength <= 0 || now - this.lastPing < pingInterval(strength)) return;
+    this.lastPing = now;
+    this.play('ping', { bus: 'ui', level: .26, pitch: .92 + .3 * strength, priority: PRIORITY.alert, owner: 'signal-ping' });
+  }
+
+  /**
+   * Hörtest (Audio-Einstellungen): spielt alle Zielklänge nacheinander ohne Raumposition ab, damit sich Pegel und Klang
+   * prüfen lassen. `step` meldet den laufenden Klang, am Ende `undefined`. Gibt false zurück, wenn kein Audio läuft.
+   */
+  playAudition(step: (label?: string) => void): boolean {
+    this.stopAudition();
+    if (!this.engine.running) return false;
+    const at = (seconds: number, run: () => void) => this.audition.push(setTimeout(run, seconds * 1000) as unknown as number);
+    const loop = (sound: 'hum' | 'uplink', level: number, start: number, seconds: number, pitch?: [number, number]) => at(start, () => {
+      const voice = this.play(sound, { bus: 'environment', level, loop: true, fade: .3, pitch: pitch?.[0], priority: PRIORITY.alert, owner: 'audition' });
+      if (pitch) for (let i = 1; i <= 20; i++) at(i * seconds / 20, () => voice?.rate(pitch[0] + (pitch[1] - pitch[0]) * i / 20));
+      at(seconds, () => voice?.fadeOut(.3));
+    });
+    const steps: [number, string][] = [[0, 'Generatorbrummen'], [3, 'Uplink-Ton (steigt mit dem Fortschritt)'], [8, 'Sperrfeuer · Vorwarnung'],
+      [10, 'Sperrfeuer · Pfeifen'], [12, 'Nachschubkapsel · Anflug und Aufschlag'], [15.5, 'Nest atmet'], [17.5, 'Signalpeiler · fern bis nah']];
+    for (const [start, label] of steps) at(start, () => step(label));
+    loop('hum', .42, 0, 2.6);
+    loop('uplink', .3, 3, 4.4, [UPLINK_PITCH[0], UPLINK_PITCH[1]]);
+    at(8, () => this.play('klaxon', { bus: 'ui', level: .5, priority: PRIORITY.alert, owner: 'audition' }));
+    at(10, () => this.play('whistle', { bus: 'weapons', level: .55, priority: PRIORITY.alert, owner: 'audition' }));
+    at(12, () => this.play('whoosh', { bus: 'environment', level: .8, priority: PRIORITY.alert, owner: 'audition' }));
+    at(12 + SECONDS.whoosh, () => this.engine.play('hull-impact', { bus: 'environment', level: .9, pitch: .7, priority: PRIORITY.alert }));
+    at(15.5, () => this.play('breath', { bus: 'environment', level: .6, priority: PRIORITY.alert, owner: 'audition' }));
+    let time = 17.5;
+    for (let strength = .05; strength <= 1; strength += .07) {
+      const pitch = .92 + .3 * strength;
+      at(time, () => this.play('ping', { bus: 'ui', level: .26, pitch, priority: PRIORITY.alert, owner: 'audition' }));
+      time += pingInterval(strength);
+    }
+    at(time + .6, () => step(undefined));
+    return true;
+  }
+
+  stopAudition(): void {
+    for (const id of this.audition) clearTimeout(id);
+    this.audition.length = 0;
   }
 
   /**
@@ -273,5 +337,6 @@ export class ObjectiveAudio {
     this.stopLoops();
     this.played.clear();
     this.vents.clear();
+    this.lastPing = -Infinity;
   }
 }

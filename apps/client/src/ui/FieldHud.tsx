@@ -8,7 +8,7 @@ import { KitIcon, Pips } from './HudIcons.tsx';
 import { TacticalMap } from './TacticalMap.tsx';
 import type { PoseSource } from './tacticalMap.ts';
 import { playerWeapon, reserveLabel } from '../game/Loadouts.ts';
-import { stagedAlerts, stagedDetail, taskLines } from './objectiveStages.ts';
+import { creepAlert, stagedAlerts, stagedDetail, taskLines } from './objectiveStages.ts';
 
 export function seconds(until: number, status: GameStatus): number {
   return Math.max(0, Math.ceil((until - Math.max(status.mission?.tick ?? 0, status.serverTick)) / NET.tickHz));
@@ -125,6 +125,8 @@ export function FieldAlerts({ mission, status }: { mission: MissionSnapshot; sta
       label: mission.albatross.lifecycleState === 'DEPARTED' ? 'Albatross 02 abgeflogen' : 'Albatross 02 flugunfähig', value: 'Nur Ballon-Extraktion' });
   }
   items.push(...stagedAlerts(mission, Math.max(mission.tick, status.serverTick), own?.carry, own && own.hp > 0 ? own : undefined));
+  const creep = own && own.hp > 0 ? creepAlert(mission, own) : undefined;
+  if (creep) items.push(creep);
   if (mission.activeBreaches > 0) items.push({ tone: 'warn', label: 'Schwarmdurchbruch', value: `${mission.activeBreaches} aktiv` });
   return <AlertStack items={items} map/>;
 }

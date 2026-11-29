@@ -1,4 +1,4 @@
-import { CARRY_ITEMS, NET, isOptionalObjective, missionObjectives } from '@freefall/shared';
+import { CARRY_ITEMS, NET, creepZones, isOptionalObjective, missionObjectives } from '@freefall/shared';
 import type { MissionSnapshot, PlayerState, PositionXZ } from '@freefall/shared';
 
 /**
@@ -56,8 +56,16 @@ export interface MapIntel {
   readonly finds: readonly PositionXZ[];
 }
 
+/**
+ * Sichtweite für Kriechgeflecht (m): Die Karte zeigt Geflecht, das ein lebender Operator des Trupps sieht oder das die
+ * Aufklärung aufgedeckt hat. Das Nest selbst bleibt außerhalb der Aufklärung unmarkiert.
+ */
+export const MAP_CREEP_SIGHT = 50;
+
 export interface TacticalMapModel {
   readonly objectives: readonly MapObjective[];
+  /** Bekanntes Kriechgeflecht um Baue (Kreise); fehlt, wenn keins bekannt ist. */
+  readonly creep?: readonly (PositionXZ & { radius: number })[];
   readonly intel?: MapIntel;
   readonly albatross?: MapExtraction;
   readonly balloon?: MapExtraction;
@@ -78,6 +86,9 @@ export function tacticalMapModel(mission: MissionSnapshot, players: readonly Pla
     finds: [...finds.filter(inside), ...(mission.carryItems ?? []).filter((item) => CARRY_ITEMS[item.kind].hidden && !item.carrier && inside(item))
       .map(({ x, z }) => ({ x, z }))],
   } : undefined;
+  const seen = (point: PositionXZ, radius: number) => inside(point) || players.some((player) => player.hp > 0 &&
+    (point.x - player.x) ** 2 + (point.z - player.z) ** 2 <= (MAP_CREEP_SIGHT + radius) ** 2);
+  const creep = creepZones(mission.nests).filter((zone) => seen(zone, zone.radius)).map(({ x, z, radius }) => ({ x, z, radius }));
   const objectives: MapObjective[] = [];
   for (const objective of missionObjectives(mission)) {
     const target = objective.kind === 'destroy-nests' ? objective.target : objective;
@@ -125,7 +136,7 @@ export function tacticalMapModel(mission: MissionSnapshot, players: readonly Pla
         fresh: mission.tick - ping.at < FRESH_PING }] : [];
   });
 
-  return { objectives, albatross, balloon, operators, pings, ...(intel && { intel }) };
+  return { objectives, albatross, balloon, operators, pings, ...(intel && { intel }), ...(creep.length && { creep }) };
 }
 
 /**

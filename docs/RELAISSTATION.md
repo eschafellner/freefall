@@ -59,6 +59,9 @@ Seit 29.11.2026 erzeugt `apps/client/src/audio/ObjectiveAudio.ts` die Missionskl
 | Sperrfeuer-Vorwarnung | Zweiton-Warnung beim Abruf über Funk, für den ganzen Trupp | Funk |
 | Pfeifen | Vor jeder zweiten Granate des Sperrfeuers, 1,15 s bis zum Einschlag | am Ziel, bis 130 m |
 | Kapsel | Anflugrauschen 2,4 s vor dem Aufschlag, dann ein schwerer Aufprall | am Ziel, bis 150 m |
+| Peilton | Signalpeiler der Datensperre: piept alle 1,6 s bei schwachem bis alle 0,22 s bei vollem Signal und wird dabei etwas höher; nur der lebende Operator selbst hört ihn | Interface |
+
+Der Hörtest in den Audio-Einstellungen („Zielklänge anhören“) spielt alle Zielklänge nacheinander ohne Raumposition ab und nennt den laufenden Klang auf dem Knopf.
 
 ## Netzwerk
 
@@ -81,8 +84,8 @@ Seit 29.11.2026 erzeugt `apps/client/src/audio/ObjectiveAudio.ts` die Missionskl
 - `apps/server/test/relay-station.test.ts`: Bauplan und Lücken, Störungen je Stufe, gleiche Anlage in Welt und Profil, Wucherungen mit Larven, Funkfenster, Nachschubabwurf und Sperrfeuer, Granaten am Mast.
 - `apps/client/test/relay-presentation.test.ts`: Himmelsrichtung, Kontakt- und Funkfensterzeilen, Hinweis am Uplink, Aufklärung auf der Karte.
 - `apps/server/test/relay-faults.test.ts`: Störungen je Stufe mit Datensperre und Unterhöhlt, Codekarte vom Fundort zur Konsole mit Primärwaffe, Keimnest im Ring vor der Instandsetzung, Kriechgeflecht.
-- `apps/client/test/mission-faults.test.ts`: Signalpeiler, Stufenzählung, Codekarte auf der Lagekarte, Prediction auf Kriechgeflecht, Klangsynthese.
-- `scripts/playtest-faults.mjs [Ausgabe]`: Browser-Aufnahmen von Signalpeiler, Fundort, Keimnest unter der Anlage und Kriechgeflecht.
+- `apps/client/test/mission-faults.test.ts`: Signalpeiler, Stufenzählung, Codekarte auf der Lagekarte, Prediction auf Kriechgeflecht, Klangsynthese, Peilton, Geflecht-Hinweis und Geflecht auf der Lagekarte.
+- `scripts/playtest-faults.mjs [Ausgabe]`: Browser-Aufnahmen von Signalpeiler, Fundort, Keimnest unter der Anlage und Kriechgeflecht, dazu HUD-Zeile und Lagekarte auf dem Geflecht und der Hörtest-Knopf.
 - `apps/server/test/support/relays.ts`: `holdUplink` hält einen Uplink mit Spieleingaben. Ein Operator setzt Überlasten zurück und repariert den Mast, ohne dabei zu schießen. Die Generator-Durchläufe in `procedural-mission.test.ts` nutzen ihn, mit geschütztem Trupp: Der einfache Schuss-Bot hält den Uplink nicht. Die Balance gehört in Spieltests.
 - `scripts/playtest-relay.mjs [Ausgabe]`: Browser-Aufnahmen der Anlage, Überlast, Mastausfall, Aufklärungskarte, Kapsel und Sperrfeuer.
 

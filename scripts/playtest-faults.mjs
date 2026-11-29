@@ -131,6 +131,21 @@ try {
   while (horde.count) horde.despawn(horde.active[horde.count - 1]);
   await delay(300);
   await shot('04b-kriechgeflecht-nah');
+  report.creepAlert = await page.locator('.field-alerts').innerText().catch((error) => String(error));
+  await page.keyboard.down('Tab');
+  await delay(500);
+  await shot('04d-karte-geflecht');
+  report.mapCreep = await page.locator('.map-creep circle').count();
+  await page.keyboard.up('Tab');
+  // Hörtest in den Audio-Einstellungen des Pausenmenüs.
+  try {
+    await page.keyboard.press('Escape');
+    const audition = page.getByRole('button', { name: /Zielklänge anhören/ });
+    await audition.first().click({ timeout: 4000 });
+    await delay(800);
+    report.audition = await page.locator('.audio-audition').first().innerText();
+    await shot('04e-hoertest');
+  } catch (error) { report.audition = String(error).slice(0, 300); }
   await stand({ x: A.nest.x + 14, z: A.nest.z + 14 }, 0, 300);
   await stand(A.nest, 11, 1500);
   while (horde.count) horde.despawn(horde.active[horde.count - 1]);
