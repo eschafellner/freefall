@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { BODENBRUCH, TEAM_COLORS } from '@freefall/shared';
+import { BODENBRUCH, TEAM_COLORS, formatClock } from '@freefall/shared';
 import type { MissionSnapshot } from '@freefall/shared';
 import type { GameStatus } from '../game/Game.ts';
 import { reliefCanvas } from './mapRelief.ts';
@@ -305,5 +305,8 @@ export function Minimap({ mission, status, pose }: { mission: MissionSnapshot; s
     };
   }, [world, pose]);
 
-  return <div className="minimap" aria-hidden="true"><canvas ref={canvas}/></div>;
+  const hour = status.weather?.hour;
+  // Ortszeit unter der Karte: ein Blick genügt, um zu sehen, wann es dunkel wird.
+  return <div className="minimap" aria-hidden="true"><canvas ref={canvas}/>
+    {hour !== undefined && <span className="minimap-clock">{formatClock(hour)}</span>}</div>;
 }

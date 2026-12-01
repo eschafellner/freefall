@@ -7,6 +7,7 @@ import type { AssetLoader } from './AssetLoader.ts';
 import { ASSETS, PRIMARY_WEAPON_ASSET } from './AssetRegistry.ts';
 import { prepareCharacterClips } from './characters/animation/CharacterClipSet.ts';
 import { PlayerRigBatches } from './characters/PlayerRigBatches.ts';
+import { OperatorLamps } from './characters/OperatorLamps.ts';
 import { PlayerVisualController } from './characters/PlayerVisualController.ts';
 import type { PresentShot, WeaponCue } from './characters/PlayerVisualController.ts';
 import { createOperatorWardrobe } from './characters/operator/Catalog.ts';
@@ -31,7 +32,11 @@ export class PlayerView {
   ];
   private readonly models = TEAM_COLORS.map((color) => new PlayerVisualController(this.wardrobe, this.rifle, color, true, this.primaries));
   private readonly batches: PlayerRigBatches;
+  private readonly lamps: OperatorLamps;
+  private readonly lampOrigin = new T.Vector3();
   private disposed = false;
+  /** 0 bei Tag … 1 bei Nacht (Waffenlampen), von der Lichtstimmung des letzten Bilds. */
+  night = 0;
   private latest?: PlayersSnapshot;
   private readonly pose: RemotePose = { x: 0, z: 0, yaw: 0, pitch: 0, tick: 0 };
   localSprint = 0;
@@ -41,6 +46,7 @@ export class PlayerView {
     const roots = this.models.map((model) => model.root);
     scene.add(...roots);
     this.batches = new PlayerRigBatches(scene, roots);
+    this.lamps = new OperatorLamps(scene, this.models.length);
     const soldier = ASSETS.soldier;
     if (soldier) {
       void Promise.all([
@@ -80,6 +86,7 @@ export class PlayerView {
     this.localSprint = 0;
     this.localModel = undefined;
     for (const model of this.models) model.root.visible = false;
+    this.lamps.begin();
     if (!own) {
       this.models[0].tactical = undefined;
       this.models[0].draw('preview', 0, 100, -.7, 5.4, .19, -.12, false, false, 0, 0, now, dt, true);
@@ -106,6 +113,7 @@ export class PlayerView {
         localTick, now, dt, true, gear, localPosture, local.y, undefined, me.reload, actionTick, world);
       this.localSprint = model.animation.sprint;
       this.localModel = model;
+      if (!me.drop && model.lampOrigin(this.lampOrigin)) this.lamps.place(me.slot, this.lampOrigin, yaw, pitch, true);
       const ground = localPosture && isGroundPosture(localPosture.current);
       if (!me.drop || localTick >= me.drop.land) shadows.add(local.x, local.z, -(ground ? localPosture.yaw : yaw), .95, ground || !me.hp ? 1.65 : 1.19);
     }
@@ -133,11 +141,15 @@ export class PlayerView {
       this.models[player.slot].draw(frame.id, frame.life, frame.hp, x, z, heading, playerPitch,
         Boolean(motion & PLAYER_MOTION.aim), Boolean(motion & PLAYER_MOTION.sprint), reload.reloadUntil ?? 0, tick, now, dt,
         false, gear, posture, altitude ? (y ?? 0) + altitude : y, bodyYaw, reload.reload, tick, world);
+      if (!drop && this.models[player.slot].lampOrigin(this.lampOrigin)) this.lamps.place(player.slot, this.lampOrigin, heading, playerPitch, false);
       if (altitude < 2) shadows.add(x, z, -(bodyYaw ?? heading), .95, !frame.hp || posture && isGroundPosture(posture.current) ? 1.65 : 1.19);
     }
   }
 
-  drawBatches(camera: T.Camera): void { this.batches.draw(camera); }
+  drawBatches(camera: T.Camera): void {
+    this.batches.draw(camera);
+    this.lamps.end(this.night, camera);
+  }
 
   /** Weltlage eines Punkts im lokalen Raum des sichtbaren Modells eines Slots (Tragegegenstand am Rücken). */
   anchor(slot: number, local: T.Vector3, target: T.Vector3): boolean {
@@ -172,6 +184,7 @@ export class PlayerView {
   dispose(): void {
     this.disposed = true;
     this.batches.dispose();
+    this.lamps.dispose();
     for (const model of this.models) model.dispose();
     this.wardrobe.dispose();
     const materials = new Set<T.Material>([this.rifle.finish]);

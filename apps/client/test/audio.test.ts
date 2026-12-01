@@ -116,7 +116,7 @@ test('soundscape follows authoritative weather interpolation without restarting 
   const clear = planetWeather('ice')[0], snow = planetWeather('ice')[3];
   const state = { version: 1, current: { weather: clear.id, wind: clear.wind }, target: { weather: snow.id, wind: snow.wind },
     worldId: world.id, biome: 'ice', profileId: clear.lightingId, seed: 456, instanceId: 'instance',
-    originTick: 0, revision: 2, timeOfDay: 'day' as const, startTick: 30, durationTicks: 900 };
+    originTick: 0, revision: 2, timeOfDay: 'day' as const, clockHour: 10, clockTick: 0, startTick: 30, durationTicks: 900 };
   soundscape.update(0, 30, 'ice', world, state, meters, false);
   const calm = levels.at(-1)!;
   soundscape.update(200, 480, 'ice', world, state, meters, false);

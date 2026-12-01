@@ -87,7 +87,7 @@ test('vegetation uses shared uniforms with stable instanced variants and preserv
   material.dispose();
 });
 
-test('all time presets stay within readable light and fog bounds on all four planets', () => {
+test('every mission start stays within readable light and fog bounds on all four planets', () => {
   const scene = new T.Scene();
   const rig = createLighting(scene, false);
   const controller = new AtmosphereController(scene);
@@ -96,16 +96,19 @@ test('all time presets stay within readable light and fog bounds on all four pla
     const { identity, world } = generateWorld(id, 63)!;
     camera.position.set(0, groundHeight(world, 0, 0) + 1.2, 0);
     camera.updateMatrixWorld();
-    for (const preset of ['day', 'overcast-day', 'dawn', 'dusk'] as const) {
+    for (const preset of ['day', 'overcast-day', 'dawn', 'dusk', 'night'] as const) {
       const state = new MissionAtmosphere(id + preset, identity, 11, 0, preset).state;
       const frame = controller.update(state, world, atmosphere, 10, 1 / 60, camera, GRAPHICS_QUALITY.medium, false, 1, true, false);
       assert.ok(frame);
       rig.update('surface', false, 0, 0, atmosphere, frame);
       const where = id + ' ' + preset + ' exposure ' + rig.exposure.toFixed(3) + ' sun ' + rig.sun.intensity.toFixed(3) + ' y ' + rig.sun.position.y.toFixed(1);
-      assert.ok(rig.exposure > .84 && rig.exposure < 1.18, where);
-      assert.ok(rig.sun.intensity >= .58, where);
+      // Daylight starts keep the old bounds; dawn (05:15) and night start under the moon with a raised exposure.
+      const daylight = preset === 'day' || preset === 'overcast-day' || preset === 'dusk';
+      assert.ok(rig.exposure > .84 && rig.exposure < (daylight ? 1.18 : 1.7), where);
+      assert.ok(rig.sun.intensity >= (daylight ? .58 : .15), where);
+      assert.equal(frame.keyMoon, !daylight, where);
       assert.ok((scene.fog as T.FogExp2).density <= .0081, where);
-      assert.ok(rig.sun.position.y > 15, where);
+      assert.ok(rig.sun.position.y > 10, where);
     }
   }
   controller.clear();

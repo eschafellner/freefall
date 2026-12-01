@@ -17,7 +17,7 @@ Die von 7.6 validierte Planeten-ID aus dem Missionsplan bestimmt die Präsentati
 
 Die vier Profile oben bleiben die Basis für Sonne, Fülllicht, Umgebungsreflexion und Himmel. Prozedurale Einsätze ergänzen sie über eine unabhängige Wetterkonfigurationsversion und eine optionale Tageszeit im Missionsplan. `AtmosphereController` mischt Dunst, Lichtfaktoren, Himmelsfarbe und Wind aus den gültigen Wetter-Endpunkten. Der bestehende Licht-Rig erhält die Werte im gleichen Render-Update. Der World-Hash beschreibt weiterhin die prozedurale Geometrie.
 
-[Wetterprofile und Audit](PLANET_WEATHER_SYSTEM.md) · [Tageszeiten](TIME_OF_DAY_PRESETS.md) · [Serverzustand und Reconnect](WEATHER_MULTIPLAYER_SYNC.md)
+[Wetterprofile und Audit](PLANET_WEATHER_SYSTEM.md) · [Tag-Nacht-Wechsel](TIME_OF_DAY_PRESETS.md) · [Serverzustand und Reconnect](WEATHER_MULTIPLAYER_SYNC.md)
 
 ## Prüfung 7.7E
 

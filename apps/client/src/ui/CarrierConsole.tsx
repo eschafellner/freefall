@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { DIFFICULTIES, GALAXY_AREAS, GALAXY_PLANETS, MISSION_MODIFIERS, MISSION_REGISTRY, MISSION_TEMPLATES, NET, PLANET_MISSION_PROFILES,
-  PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RING_NAMES, SECTOR_BANDS, TIME_OF_DAY, galaxyNeighbours, isAttackable, isThreatened, isTimeOfDay,
+  PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RING_NAMES, SECTOR_BANDS, TIME_OF_DAY, TIME_OF_DAY_START, formatClock, galaxyNeighbours, isAttackable, isThreatened, isTimeOfDay,
   isWorldSeed, mapState, planetArea, planetDisplayName, planetSector } from '@freefall/shared';
 import type { GalaxyPlanet, MissionGenerationSelection, MissionSnapshot, TimeOfDay } from '@freefall/shared';
 import type { GameStatus } from '../game/Game.ts';
@@ -23,6 +23,9 @@ export function OperatorManifest({ mission, status }: { mission: MissionSnapshot
   </ol>;
 }
 
+/** Einsatzbeginn mit Ortszeit, ab der der Tag-Nacht-Wechsel läuft (2 min Echtzeit je Spielstunde). */
+export const startLabel = (time: TimeOfDay) => `${TIME_OF_DAY[time]} · ${formatClock(TIME_OF_DAY_START[time])}`;
+
 /** Eckdaten des gewählten Auftrags als Liste (Missionskonsole und TAB-Einsatzinfo am Carrier). */
 export function missionParams(mission: MissionSnapshot): [string, string][] {
   const chosen = mission.selection;
@@ -32,7 +35,7 @@ export function missionParams(mission: MissionSnapshot): [string, string][] {
     ['Planet', planetDisplayName(chosen.planetId) ?? '–'],
     ['Schwierigkeit', DIFFICULTIES.find(({ id }) => id === chosen.difficultyId)?.displayName ?? '–'],
   ];
-  if (plan?.world) params.push(['Tageszeit', TIME_OF_DAY[plan.timeOfDay ?? 'day']]);
+  if (plan?.world) params.push(['Einsatzbeginn', startLabel(plan.timeOfDay ?? 'day')]);
   if (plan) {
     params.push(['Gegnerlimit', String(plan.encounter.maxActiveEnemies)]);
     params.push(['Erste Verstärkung', `nach ${Math.ceil(plan.encounter.firstExtractionPressureTicks / NET.tickHz)} s`]);
@@ -168,11 +171,11 @@ export function CarrierConsole({ mission, status, select, start, cancel, close, 
               {DIFFICULTIES.map(({ id, level, displayName }) => <option key={id} value={id}>{level} · {displayName}</option>)}
             </select>
           </label>
-          {worldSelection && <label>Tageszeit
-            <select aria-label="Tageszeit" value={timeOfDay} onChange={(event) => {
+          {worldSelection && <label>Einsatzbeginn
+            <select aria-label="Einsatzbeginn" value={timeOfDay} onChange={(event) => {
               if (isTimeOfDay(event.target.value)) setTimeOfDay(event.target.value);
             }}>
-              {Object.entries(TIME_OF_DAY).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              {Object.keys(TIME_OF_DAY).filter(isTimeOfDay).map((id) => <option key={id} value={id}>{startLabel(id)}</option>)}
             </select>
           </label>}
           {generated && <label className="wide">Vorlage

@@ -410,6 +410,8 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .minimap { position: absolute; top: max(22px, env(safe-area-inset-top)); right: max(24px, env(safe-area-inset-right)); width: clamp(140px, 11.5vw, 210px);
   aspect-ratio: 1; pointer-events: none; filter: drop-shadow(0 6px 16px #0009); }
 .minimap canvas { display: block; width: 100%; height: 100%; border-radius: 50%; }
+.minimap-clock { position: absolute; left: 50%; bottom: -20px; transform: translateX(-50%); font: 600 12px/1 ui-monospace, monospace;
+  letter-spacing: .08em; color: #d9e6ea; text-shadow: 0 1px 3px #000c; }
 .freefall:has(.telemetry) .minimap { right: 290px; }
 
 /* Lagekarte im Feld-Overlay (TAB): große Karte links, Ziele und Lage rechts gestapelt. */

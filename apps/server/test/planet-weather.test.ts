@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  NET, WEATHER_VERSION, WORLD_PROFILES, generateWorld, planetWeather, resolveWeather, sampleWind,
-  validAtmosphereState, validWeatherProfile, weatherEase, weatherProgress,
+  GAME_HOUR_SECONDS, NET, TIME_OF_DAY, TIME_OF_DAY_START, WEATHER_VERSION, WORLD_PROFILES, formatClock, generateWorld, isTimeOfDay,
+  planetWeather, resolveWeather, sampleWind, validAtmosphereState, validWeatherProfile, weatherEase, weatherProgress,
 } from '@freefall/shared';
 import type { WindSample } from '@freefall/shared';
 import { MissionAtmosphere } from '../src/mission/MissionAtmosphere.ts';
@@ -93,4 +93,24 @@ test('optional time of day preserves the generated mission geometry and rejects 
   assert.deepEqual(daylight.plan.extraction, dawn.plan.extraction);
   assert.equal(dawn.plan.timeOfDay, 'dawn');
   assert.equal(missionGenerator.validate({ ...dawn.plan, timeOfDay: 'midnight' }), 'invalid-version-or-seed');
+});
+
+test('the mission clock runs two real minutes per game hour and starts at the chosen time', () => {
+  const night = new MissionAtmosphere('clock', identity, 55, 100, 'night');
+  assert.equal(night.state.clockHour, TIME_OF_DAY_START.night);
+  assert.equal(night.hour(100), 22);
+  assert.ok(Math.abs(night.hour(100 + GAME_HOUR_SECONDS * NET.tickHz) - 23) < 1e-9);
+  // Past midnight the clock wraps.
+  assert.ok(Math.abs(night.hour(100 + 3 * GAME_HOUR_SECONDS * NET.tickHz) - 1) < 1e-9);
+  assert.equal(formatClock(night.hour(100 + 90 * NET.tickHz)), '22:45');
+  const revision = night.state.revision;
+  assert.equal(night.debugTime(400, 'time:25'), false);
+  assert.equal(night.debugTime(400, 'time:5:60'), false);
+  assert.equal(night.debugTime(400, 'weather:clear'), false);
+  assert.ok(night.debugTime(400, 'time:5:30'));
+  assert.equal(night.state.revision, revision + 1);
+  assert.equal(formatClock(night.hour(400)), '05:30');
+  assert.ok(validAtmosphereState(JSON.parse(JSON.stringify(night.state))));
+  assert.equal(validAtmosphereState({ ...night.state, clockHour: 24 }), false);
+  for (const preset of Object.keys(TIME_OF_DAY)) assert.ok(isTimeOfDay(preset) && TIME_OF_DAY_START[preset] >= 0);
 });

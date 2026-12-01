@@ -644,15 +644,21 @@ export class ArenaView {
       ? this.weather.finish(state.instanceId)
       : this.weather.update(state?.result ? undefined : weatherState, mission?.surface, mission?.atmosphere, missionTick, dt, this.camera,
         this.quality, cameraPreferences.reducedMotion, this.renderer.getPixelRatio(), mode === 'surface' && !flying, Boolean(state?.debug));
-    mission?.environment.setTwilight(weather?.glowAmount ?? 0);
+    mission?.environment.setTwilight(Math.max(weather?.glowAmount ?? 0, weather?.night ?? 0));
     mission?.environment.setCloudCover(weather ? weather.skyAmount / .58 : 0);
     const post = this.post && (this.quality.fxaa || (renderCarrier && this.quality.carrierBloom > 0)) ? this.post : undefined;
-    if (this.post) this.post.bloom.enabled = this.post.sanitize.enabled = renderCarrier && this.quality.carrierBloom > 0;
+    // Nachts leuchten Mond, Sterne, Lampen und Mündungsfeuer auf der Oberfläche nach (nur wo der Composer ohnehin läuft).
+    const nightBloom = mode === 'surface' && post && this.quality.carrierBloom > 0 ? T.MathUtils.smoothstep(weather?.night ?? 0, .2, .9) : 0;
+    if (this.post) {
+      this.post.bloom.enabled = this.post.sanitize.enabled = renderCarrier && this.quality.carrierBloom > 0 || nightBloom > 0;
+      this.post.bloom.strength = renderCarrier ? this.quality.carrierBloom : this.quality.carrierBloom * .75 * nightBloom;
+    }
     if (this.light.update(mode, Boolean(post), this.camera.position.x, this.camera.position.z, mission?.atmosphere, weather,
       this.camera.getWorldDirection(this.viewDirection))) {
       this.refreshShadows();
     }
     this.renderer.toneMappingExposure = this.light.exposure;
+    this.players.night = mode === 'surface' && !state?.result ? this.light.night : 0;
     operation?.descent.update(flying && state ? state : undefined, missionTick, low, this.scene, groundBelow,
       operation.ship.root.position.y);
     if (!mission) this.details.update(this.camera, this.quality.gravelDistance, this.quality.brushDistance);

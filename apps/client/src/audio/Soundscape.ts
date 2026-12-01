@@ -1,5 +1,5 @@
 import { DESERT_ID, FOREST_ID, GREEN_PLAINS_ID, ICE_ID, groundHeight, resolveWeather, sampleWind, weatherEase,
-  weatherProgress } from '@freefall/shared';
+  weatherProgress, missionHour, sunHeight } from '@freefall/shared';
 import type { AtmosphereState, WindSample, WorldDefinition } from '@freefall/shared';
 import type { AudioBus, AudioEngine, AudioPosition, SampleVoice } from './AudioEngine.ts';
 import { PRIORITY } from './VoiceBudget.ts';
@@ -146,7 +146,9 @@ export class Soundscape {
     }
     this.weather = current && (target ? current.id + ' → ' + target.id : current.id);
     const phase = (state?.seed ?? 0) % 853 / 13;
-    const dayLevel = state?.timeOfDay === 'dawn' || state?.timeOfDay === 'dusk' ? .90 : 1;
+    // Dämmerung und Nacht: der Planet wird etwas leiser.
+    const height = state ? sunHeight(missionHour(state, tick)) : 1;
+    const dayLevel = 1 - .1 * (1 - Math.min(1, Math.abs(height) / .3)) - .12 * Math.max(0, Math.min(1, -height / .3));
     this.layers.set('planet', profile?.bed ?? (carrier ? 'carrier' : undefined), 'ambience',
       (profile?.baseLevel ?? .36) * dayLevel, profile?.fade ?? 1.4, undefined, undefined, phase);
     this.layers.set('wind', profile?.wind, 'weather', weatherLevel, profile?.fade ?? 1.8, undefined, undefined, phase * .63);

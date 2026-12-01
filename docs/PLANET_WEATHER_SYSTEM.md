@@ -26,7 +26,7 @@ Die bisherigen Abnahmen sind in [7.7A](MILESTONE_7_7_FINAL_ACCEPTANCE.md) und [7
 
 ## Laufzeit
 
-1. `MissionAtmosphere` wird beim Deployment eines generierten Einsatzgebiets angelegt. World Seed, Mission Seed und Wetterkonfigurationsversion bestimmen den Atmosphären-Seed. Die Tageszeit stammt aus dem Plan.
+1. `MissionAtmosphere` wird beim Deployment eines generierten Einsatzgebiets angelegt. World Seed, Mission Seed und Wetterkonfigurationsversion bestimmen den Atmosphären-Seed. Der Einsatzbeginn stammt aus dem Plan, danach läuft die Ortszeit (2 min je Spielstunde).
 2. Der Controller bleibt pro Wetterzustand 175–275 Sekunden stabil. Für den nächsten Zustand kommen die übrigen gültigen Profile desselben Planeten infrage. Der Übergang dauert je nach Zielprofil 28–40 Sekunden.
 3. Der Server publiziert aktuelle und optional nächste Wetter-ID, beide Windparameter und den Übergangsbeginn in Simulationsticks. Der Client wertet denselben Übergang mit Smoothstep aus. Während eines aktiven Übergangs wartet ein weiterer Debug-Auftrag auf den vollständigen Endpunkt. Ein neuer Debug-Auftrag ersetzt einen wartenden Auftrag.
 4. `AtmosphereController` wird aus dem vorhandenen `ArenaView.draw` aktualisiert. Die Instanz hält gemeinsam verwendete Wind-Uniforms, laufende Licht-/Nebeldaten und bei Bedarf einen Partikelbatch. `Lighting.ts` trägt die interpolierten Werte in den bestehenden Licht-Rig und die bestehende Szene ein.
@@ -38,7 +38,7 @@ Alle Komponenten verändern ausschließlich die Darstellung. Raid-Pacing, Server
 
 Jeder Zustand hat eine Audio-Referenz `ambience.<planet>.<weather>`. `atmosphere-state` trägt Konfigurationsversion und Revision. Ein Target markiert den Übergangsbeginn, eine nachfolgende Revision ohne Target den stabilen Endpunkt. `sampleWind` liefert Richtung, Stärke, Böe und Turbulenz. Spätere Audio-Layer können Windgrundpegel, kurze Böen, Schneetreib, trockenen Sand oder Kronenrascheln über diese Werte einblenden. Gleiche Revisionen beim Reconnect sollen vorhandene Stimmen übernehmen. 7.7C enthält die Schnittstelle für die vorhandene Web-Audio-Infrastruktur.
 
-[Wind](PROCEDURAL_WIND_SYSTEM.md) · [Partikel](ENVIRONMENT_PARTICLE_SYSTEM.md) · [Tageszeit](TIME_OF_DAY_PRESETS.md) · [Netzwerk](WEATHER_MULTIPLAYER_SYNC.md)
+[Wind](PROCEDURAL_WIND_SYSTEM.md) · [Partikel](ENVIRONMENT_PARTICLE_SYSTEM.md) · [Tag-Nacht-Wechsel](TIME_OF_DAY_PRESETS.md) · [Netzwerk](WEATHER_MULTIPLAYER_SYNC.md)
 
 ## Prüfung 7.7E
 

@@ -1,15 +1,39 @@
 import { NET } from '../config/arena.ts';
 import { DESERT_ID, FOREST_ID, GREEN_PLAINS_ID, ICE_ID, WORLD_PROFILES } from './PlanetProfiles.ts';
 
-export const WEATHER_VERSION = 1;
+export const WEATHER_VERSION = 2;
 const TAU = 2 * Math.PI;
 
+/** Einsatzbeginn: Startpunkt des Tag-Nacht-Wechsels. `overcast-day` hält zusätzlich den ganzen Einsatz über einen grauen Himmel. */
 export const TIME_OF_DAY = {
-  day: 'Tag', 'overcast-day': 'Bedeckter Tag', dawn: 'Morgendämmerung', dusk: 'Abenddämmerung',
+  day: 'Tag', 'overcast-day': 'Bedeckter Tag', dawn: 'Morgendämmerung', dusk: 'Abenddämmerung', night: 'Nacht',
 } as const;
 export type TimeOfDay = keyof typeof TIME_OF_DAY;
 export function isTimeOfDay(value: unknown): value is TimeOfDay {
   return typeof value === 'string' && Object.hasOwn(TIME_OF_DAY, value);
+}
+
+/** Ortszeit (Stunden) beim Einsatzbeginn. Sonnenaufgang 06:00, Mittag 12:00, Sonnenuntergang 18:00. */
+export const TIME_OF_DAY_START: Readonly<Record<TimeOfDay, number>> = {
+  dawn: 5.25, day: 10, 'overcast-day': 11, dusk: 17, night: 22,
+};
+/** Echtzeit einer Spielstunde: 2 Minuten, ein Tag dauert 48 Minuten. */
+export const GAME_HOUR_SECONDS = 120;
+export const DAY_HOURS = 24;
+
+/** Ortszeit in Stunden [0, 24) zum Tick. Server und Client rechnen sie aus demselben Zustand, ohne laufenden Netzverkehr. */
+export function missionHour(state: Pick<AtmosphereState, 'clockHour' | 'clockTick'>, tick: number): number {
+  const hour = state.clockHour + (tick - state.clockTick) / (GAME_HOUR_SECONDS * NET.tickHz);
+  return (hour % DAY_HOURS + DAY_HOURS) % DAY_HOURS;
+}
+
+/** Höhe der Sonne als grobe Kurve (1 mittags, 0 bei Auf- und Untergang, −1 um Mitternacht). */
+export const sunHeight = (hour: number) => -Math.cos(hour / DAY_HOURS * TAU);
+
+/** "HH:MM" einer Ortszeit. */
+export function formatClock(hour: number): string {
+  const minutes = Math.floor((hour % DAY_HOURS + DAY_HOURS) % DAY_HOURS * 60);
+  return String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
 }
 
 export type WeatherParticle = 'none' | 'snow' | 'dust';
@@ -133,6 +157,9 @@ export interface AtmosphereState {
   readonly profileId: string;
   readonly seed: number;
   readonly timeOfDay: TimeOfDay;
+  /** Ortszeit `clockHour` galt bei `clockTick`; danach läuft die Uhr mit GAME_HOUR_SECONDS weiter. */
+  readonly clockHour: number;
+  readonly clockTick: number;
   readonly originTick: number;
   readonly revision: number;
   readonly current: AtmosphereEndpoint;
@@ -149,7 +176,8 @@ export function validAtmosphereState(data: unknown): data is AtmosphereState {
     profiles.some(({ id }) => id === value.weather);
   return s.version === WEATHER_VERSION && typeof s.instanceId === 'string' && !!s.instanceId &&
     typeof s.worldId === 'string' && !!s.worldId && !!profiles.length && s.profileId === profiles[0].lightingId &&
-    uint32(s.seed) && isTimeOfDay(s.timeOfDay) && tickValue(s.originTick) && tickValue(s.revision) &&
+    uint32(s.seed) && isTimeOfDay(s.timeOfDay) &&
+    between(s.clockHour, 0, DAY_HOURS) && s.clockHour < DAY_HOURS && tickValue(s.clockTick) && tickValue(s.originTick) && tickValue(s.revision) &&
     tickValue(s.startTick) && s.startTick >= s.originTick && tickValue(s.durationTicks) && !!endpoint(s.current) &&
     (s.target === undefined ? s.durationTicks === 0 : !!endpoint(s.target) && between(s.durationTicks, 2 * NET.tickHz, 120 * NET.tickHz));
 }

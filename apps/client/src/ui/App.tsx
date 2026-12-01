@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { BODENBRUCH, DIFFICULTY_REGISTRY, isCarrierScene, HORDE_SIZES, MAX_PLAYERS, NET, PLAYER_MOTION, planetWeather } from '@freefall/shared';
+import { BODENBRUCH, DIFFICULTY_REGISTRY, isCarrierScene, HORDE_SIZES, MAX_PLAYERS, NET, PLAYER_MOTION, planetWeather, formatClock } from '@freefall/shared';
 import { Game, INITIAL_STATUS } from '../game/Game.ts';
 import type { GameStatus } from '../game/Game.ts';
 import { DAMAGE_DIRECTIONS } from '../game/DamageFeedback.ts';
@@ -97,7 +97,7 @@ function Metrics({ status }: { status: GameStatus }) {
       <div className="metrics-divider">ATMOSPHÄRE <span>{weather.profile}</span></div>
       <dl className="metrics" aria-label="Atmosphärentelemetrie" data-atmosphere={JSON.stringify(weather)}>
         <dt>Wetter</dt><dd>{weather.current}{weather.target && ` → ${weather.target} (${Math.round(weather.progress * 100)} %)`}</dd>
-        <dt>Tageszeit / Version</dt><dd>{weather.timeOfDay} / {weather.version}.{weather.revision}</dd>
+        <dt>Ortszeit / Start / Version</dt><dd>{formatClock(weather.hour)} (Nacht {Math.round(weather.night * 100)} %) / {weather.timeOfDay} / {weather.version}.{weather.revision}</dd>
         <dt>Wind / Stärke / Böe</dt><dd>{Math.round(weather.direction * 180 / Math.PI)}° / {weather.strength.toFixed(2)} / {weather.gust.toFixed(2)}</dd>
         <dt>Partikel / Limit</dt><dd>{weather.particles} / {weather.cap}</dd>
         <dt>Atmosphäre / Partikel</dt><dd>{weather.updateMs.toFixed(3)} / {weather.particleMs.toFixed(3)} ms</dd>
@@ -689,6 +689,15 @@ export function App() {
               }}>
                 <option value="">Wetter wählen</option>
                 {planetWeather(mission.plan.world.biome).map(({ id }) => <option key={id} value={id}>{id}</option>)}
+              </select>
+            </label>}
+            {!inCarrier && mission.plan?.world && <label>Testuhrzeit
+              <select value="" onChange={(event) => {
+                if (event.target.value) game.current?.debug(`time:${event.target.value}`);
+              }}>
+                <option value="">Uhrzeit wählen</option>
+                {['5:00', '5:40', '6:20', '8:00', '12:00', '16:00', '17:30', '18:00', '18:30', '19:15', '21:00', '0:00', '3:00'].map((time) =>
+                  <option key={time} value={time}>{time.padStart(5, '0')}</option>)}
               </select>
             </label>}
             <button className="secondary" type="button" onClick={() => game.current?.toggleWeather()}>Wetterdarstellung · F4</button>

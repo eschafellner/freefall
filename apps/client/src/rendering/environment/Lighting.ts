@@ -55,8 +55,47 @@ function skyCoverage(profile: AtmosphereSettings): T.DataTexture {
 }
 
 /**
- * Sun discs, companion stars, moons and gas giants drawn over the sky background. Premultiplied alpha: stars add light,
- * bodies cover the sky. Depth 1 with LessEqual keeps them behind every surface.
+ * Galaxy band of the night sky in the celestial frame (equirectangular, R = glow, G = dust lanes). It turns with the
+ * stars; baked once per planet.
+ */
+function galaxyTexture(seed: number): T.DataTexture {
+  const width = 512, height = 256, data = new Uint8Array(width * height * 4);
+  // Band around a great circle tilted against the celestial equator.
+  const normal = new T.Vector3(.35, .82, -.45).normalize();
+  const along = new T.Vector3(1, 0, 0).cross(normal).normalize();
+  const side = new T.Vector3().crossVectors(normal, along);
+  const d = new T.Vector3();
+  for (let y = 0; y < height; y++) {
+    const e = ((y + .5) / height - .5) * Math.PI, ring = Math.cos(e);
+    for (let x = 0; x < width; x++) {
+      const a = ((x + .5) / width - .5) * Math.PI * 2;
+      d.set(Math.cos(a) * ring, Math.sin(e), Math.sin(a) * ring);
+      const b = d.dot(normal);
+      const phi = Math.atan2(d.dot(side), d.dot(along));
+      const cx = Math.cos(phi) * 3.1 + b * 7, cz = Math.sin(phi) * 3.1;
+      const clumps = noise(cx * 2.1, cz * 2.1, seed) * .55 + noise(cx * 5.3, cz * 5.3, seed + 1) * .3 + noise(cx * 13, cz * 13, seed + 2) * .15;
+      const width0 = .16 + .06 * noise(cx * 1.3, cz * 1.3, seed + 3);
+      const bulge = Math.exp(-(phi * phi) / .55);
+      const core = Math.exp(-(b * b) / (2 * width0 * width0)) * (.45 + .55 * bulge);
+      const glow = core * (.35 + .9 * clumps) + Math.exp(-(b * b) / .18) * .08;
+      const lanes = Math.exp(-((b - .015) ** 2) / (2 * .028 ** 2)) * smoothstep(.42, .7, noise(cx * 4.1, cz * 4.1, seed + 4)) * (.5 + .5 * bulge);
+      const i = (y * width + x) * 4;
+      data[i] = Math.round(Math.min(1, glow) * 255);
+      data[i + 1] = Math.round(Math.min(1, lanes) * 255);
+      data[i + 3] = 255;
+    }
+  }
+  const texture = new T.DataTexture(data, width, height, T.RGBAFormat, T.UnsignedByteType);
+  texture.minFilter = texture.magFilter = T.LinearFilter;
+  texture.wrapS = T.RepeatWrapping;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/**
+ * Sun discs, companion stars, moons, gas giants, the night moon, stars, the galaxy and auroras drawn over the sky
+ * background. Premultiplied alpha: stars add light, bodies cover the sky. Depth 1 with LessEqual keeps them behind every
+ * surface.
  */
 function celestialSky() {
   const geometry = new T.BufferGeometry();
@@ -65,7 +104,12 @@ function celestialSky() {
   const uniforms = {
     coverage: { value: null as T.Texture | null }, veil: { value: 0 }, brightness: { value: 1 },
     sunCount: { value: 0 }, sunDir: { value: vec3s(3) }, sunColor: { value: vec3s(3) }, sunSize: { value: [0, 0, 0] },
-    bodyDir: { value: vec3s(2) }, bodyColor: { value: vec3s(2) }, bodyShape: { value: [new T.Vector4(), new T.Vector4()] },
+    bodyDir: { value: vec3s(3) }, bodyColor: { value: vec3s(3) }, bodyShape: { value: [new T.Vector4(), new T.Vector4(), new T.Vector4()] },
+    bodyLight: { value: [1, 1, 1] },
+    moonGlow: { value: new T.Color() },
+    galaxy: { value: null as T.Texture | null }, galaxyColor: { value: new T.Color() }, stars: { value: 0 },
+    toCelestial: { value: new T.Matrix3() }, time: { value: 0 },
+    aurora: { value: 0 }, auroraColor: { value: new T.Color() }, auroraAxis: { value: new T.Vector2(0, 1) },
   };
   const material = new T.ShaderMaterial({
     uniforms, depthWrite: false, depthFunc: T.LessEqualDepth, transparent: true,
@@ -80,22 +124,80 @@ function celestialSky() {
     fragmentShader: `
       #include <common>
       uniform mat4 projectionMatrix;
-      uniform sampler2D coverage;
-      uniform float veil, brightness;
+      uniform sampler2D coverage, galaxy;
+      uniform float veil, brightness, stars, time, aurora;
       uniform int sunCount;
       uniform vec3 sunDir[3], sunColor[3];
       uniform float sunSize[3];
-      uniform vec3 bodyDir[2], bodyColor[2];
-      uniform vec4 bodyShape[2];
+      uniform vec3 bodyDir[3], bodyColor[3];
+      uniform vec4 bodyShape[3];
+      uniform float bodyLight[3];
+      uniform vec3 moonGlow, galaxyColor, auroraColor;
+      uniform vec2 auroraAxis;
+      uniform mat3 toCelestial;
       varying vec2 screen;
       float angleTo(vec3 a, vec3 b) { return atan(length(cross(a, b)), dot(a, b)); }
+      float hash13(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+      float hash12(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3. - 2. * f);
+        return mix(mix(hash12(i), hash12(i + vec2(1., 0.)), f.x), mix(hash12(i + vec2(0., 1.)), hash12(i + 1.), f.x), f.y);
+      }
+      // Stars on a cube-face grid: each cell holds at most one star well inside it, so no star is ever clipped.
+      vec3 starField(vec3 d, float scale, float density, float px) {
+        vec3 a = abs(d);
+        vec2 uv; float face;
+        if (a.x >= a.y && a.x >= a.z) { uv = d.yz / a.x; face = d.x > 0. ? 1. : 2.; }
+        else if (a.y >= a.z) { uv = d.xz / a.y; face = d.y > 0. ? 3. : 4.; }
+        else { uv = d.xy / a.z; face = d.z > 0. ? 5. : 6.; }
+        vec2 p = uv * scale, cell = floor(p);
+        vec3 key = vec3(cell, face * 17.13 + scale);
+        float h = hash13(key);
+        if (h > density) return vec3(0.);
+        vec2 star = cell + .3 + .4 * vec2(hash13(key + 11.7), hash13(key + 23.1));
+        // At least about a pixel wide; wider stars get dimmer so their total light stays the same.
+        float r = clamp(px * .8, .05, .24);
+        float dist = length(p - star);
+        float mag = pow(hash13(key + 5.3), 6.);
+        float twinkle = .8 + .2 * sin(time * (2.1 + h * 9.) + h * 61.);
+        float core = exp(-dist * dist / (r * r)) * min(1., (.13 / r) * (.13 / r));
+        vec3 tint = mix(vec3(.74, .86, 1.16), vec3(1.14, .93, .74), hash13(key + 9.9));
+        return tint * core * (.16 + 10. * mag) * twinkle;
+      }
+      // Curtains of an aurora at two distances toward the magnetic pole, seen through fourteen height layers.
+      vec3 auroraLight(vec3 ray) {
+        if (ray.y <= .015) return vec3(0.);
+        vec3 light = vec3(0.);
+        vec2 axis = auroraAxis, across = vec2(-axis.y, axis.x);
+        // Per-pixel jitter of the layer heights turns the steps between layers into fine noise.
+        float jitter = hash12(gl_FragCoord.xy) - .5;
+        for (int i = 0; i < 14; i++) {
+          float layer = clamp((float(i) + jitter) / 13., 0., 1.);
+          vec2 p = ray.xz / ray.y * (1. + layer * .9);
+          float s = dot(p, across), toward = dot(p, axis);
+          float sheet = 0.;
+          for (int c = 0; c < 2; c++) {
+            float fc = float(c);
+            float line = 2.2 + fc * 1.5 + .55 * sin(s * (.42 + fc * .13) + time * .045 + fc * 2.) + .25 * sin(s * 1.3 - time * .07);
+            float band = exp(-pow((toward - line) / (.13 + fc * .06), 2.));
+            // Fine vertical rays drifting along the curtain.
+            float rays = vnoise(vec2(s * 7. + fc * 9. + time * .09, fc)) * .55 + vnoise(vec2(s * 21. - time * .05, fc + 4.)) * .45;
+            sheet += band * smoothstep(.3, .9, rays) * (1. - fc * .35);
+          }
+          vec3 tint = mix(auroraColor, vec3(.55, .25, .95), smoothstep(.45, 1., layer));
+          // Bright, sharp lower edge; the curtain fades upward.
+          light += tint * sheet * pow(1. - layer, 1.5) * 1.6;
+        }
+        return light * .12 * smoothstep(.015, .12, ray.y);
+      }
       void main() {
         vec3 ray = normalize(transpose(mat3(viewMatrix)) * vec3(screen.x / projectionMatrix[0][0],
           screen.y / projectionMatrix[1][1], -1.));
         float horizon = smoothstep(-.01, .045, ray.y);
         float cover = clamp(texture2D(coverage, equirectUv(ray)).r + veil, 0., 1.);
         vec4 body = vec4(0.);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
           vec4 shape = bodyShape[i];
           if (shape.w < .5) continue;
           vec3 dir = bodyDir[i];
@@ -114,13 +216,15 @@ function celestialSky() {
           if (r2 < 1. && !(front && ring > .05)) {
             vec3 n = normalize(t * u + b * v - dir * sqrt(1. - r2));
             float lit = max(dot(n, sunDir[0]), 0.);
-            float bands = shape.y > 0. ? .8 + .2 * sin(v * shape.y * 3.14 + sin(u * 2.7) * .7) : .9 + .1 * sin(u * 9. + v * 5.);
-            vec3 color = bodyColor[i] * bands * (.05 + .8 * lit) * brightness;
+            // Maria on moons, cloud bands on gas giants.
+            float bands = shape.y > 0. ? .8 + .2 * sin(v * shape.y * 3.14 + sin(u * 2.7) * .7) :
+              .84 + .16 * vnoise(vec2(u, v) * 3.1 + 7.) - .1 * smoothstep(.55, .75, vnoise(vec2(u, v) * 1.7 + 2.));
+            vec3 color = bodyColor[i] * bands * (.04 + .85 * smoothstep(0., .25, lit)) * bodyLight[i];
             float alpha = (1. - smoothstep(.93, 1., r2)) * fade;
             body = vec4(color * alpha, alpha) + body * (1. - alpha);
           } else if (ring > 0.) {
             float alpha = ring * .75 * fade;
-            body = vec4(bodyColor[i] * .85 * brightness * alpha, alpha) + body * (1. - alpha);
+            body = vec4(bodyColor[i] * .85 * bodyLight[i] * alpha, alpha) + body * (1. - alpha);
           }
         }
         vec3 light = vec3(0.);
@@ -135,8 +239,24 @@ function celestialSky() {
           // A disc hides the sky behind it, so coloured stars keep their colour instead of adding up to white.
           discs = max(discs, disc * .9 * (1. - cover * .92));
         }
-        light *= horizon * brightness * (1. - body.a);
-        gl_FragColor = vec4(body.rgb + light, max(body.a, discs * horizon * (1. - body.a)));
+        light *= brightness;
+        // Halo of the night moon (third body), softened by cloud.
+        if (bodyShape[2].w > .5) {
+          float d = angleTo(ray, bodyDir[2]);
+          light += moonGlow * (exp(-d / (bodyShape[2].x * 1.4)) * .7 + exp(-d / (bodyShape[2].x * 6.)) * .16) * (1. - cover * .45);
+        }
+        if (stars > 0.) {
+          vec3 c = toCelestial * ray;
+          float px = length(fwidth(c));
+          float clear = (1. - cover) * smoothstep(0., .22, ray.y);
+          vec3 field = starField(c, 150., .13, px * 150.) + starField(c, 330., .09, px * 330.) * .5;
+          vec2 g = texture2D(galaxy, equirectUv(c)).rg;
+          field += galaxyColor * (g.r * .42 * (1. - g.g * .85));
+          light += field * stars * clear;
+        }
+        if (aurora > 0.) light += auroraLight(ray) * aurora * (1. - cover * .6);
+        light *= horizon * (1. - body.a);
+        gl_FragColor = vec4(body.rgb + light, max(body.a, discs * horizon * brightness * (1. - body.a)));
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -238,6 +358,8 @@ function blendedSky() {
     glow: { value: 0 }, shiftSun: { value: 0 },
     horizonGlow: { value: new T.Color() }, horizonAmount: { value: 0 }, zenithTint: { value: new T.Color() }, zenithAmount: { value: 0 },
     coverage: { value: null as T.Texture | null },
+    night: { value: 0 }, nightClouds: { value: new T.Color() }, moonDir: { value: new T.Vector3(0, 1, 0) },
+    moonLight: { value: new T.Color() }, airglow: { value: new T.Color() },
   };
   const material = new T.ShaderMaterial({
     uniforms, depthWrite: false, depthFunc: T.LessEqualDepth,
@@ -257,31 +379,45 @@ function blendedSky() {
       uniform vec3 horizonGlow, zenithTint;
       uniform float horizonAmount, zenithAmount;
       uniform sampler2D coverage;
+      uniform float night;
+      uniform vec3 nightClouds, moonDir, moonLight, airglow;
       varying vec2 screen;
       void main() {
         vec3 ray = normalize(transpose(mat3(viewMatrix)) * vec3(screen.x / projectionMatrix[0][0],
           screen.y / projectionMatrix[1][1], -1.));
         vec3 sky = texture2D(sourceSky, equirectUv(ray)).rgb;
-        // Reposition the soft directional highlight for dawn and dusk using the existing sun vector.
+        // The baked sky holds the soft highlight around the noon sun; move it with the sun of the hour.
         if (shiftSun > .5) {
           float was = pow(max(0., dot(ray, bakedSun)), 54.);
-          float now = pow(max(0., dot(ray, directSun)), 50.);
+          float now = pow(max(0., dot(ray, directSun)), 50.) * smoothstep(-.12, .04, directSun.y);
           sky = max(vec3(0.), sky + (directSunColor * now - bakedSunColor * was) * glow);
         }
         vec3 gray = vec3(dot(sky, vec3(.2126, .7152, .0722)));
         vec3 shaded = mix(sky, gray * .60 + tint * .40, amount) * brightness;
-        // Dawn and dusk: cooler, deeper zenith and a warm band along the horizon, strongest toward the sun.
+        // Low sun: cooler, deeper zenith.
         float up = clamp(ray.y, 0., 1.);
         shaded = mix(shaded, zenithTint * brightness, zenithAmount * smoothstep(.06, .75, up));
+        float cloud = texture2D(coverage, equirectUv(ray)).r * smoothstep(-.02, .06, ray.y);
+        float moonward = max(dot(ray, moonDir), 0.);
+        if (night > 0.) {
+          // Night sky: haze colour at the horizon, deep zenith, a faint airglow band, the moon brightening its side.
+          vec3 nightSky = mix(horizon, zenithTint, smoothstep(-.02, .6, up));
+          nightSky += airglow * exp(-up * 14.) * smoothstep(-.03, .01, ray.y);
+          nightSky += moonLight * (pow(moonward, 24.) * .3 + pow(moonward, 4.) * .07);
+          // Clouds: grey-blue, silver toward the moon.
+          vec3 clouds = nightClouds * (.45 + .3 * up) + moonLight * (pow(moonward, 6.) * .55 + pow(moonward, 2.) * .05);
+          nightSky = mix(nightSky, clouds, cloud * .82);
+          shaded = mix(shaded, nightSky, night);
+        }
+        // Dawn and dusk: a warm band along the horizon, strongest toward the sun, also after sunset.
         vec2 rayFlat = ray.xz / max(length(ray.xz), 1e-4);
         vec2 sunFlat = directSun.xz / max(length(directSun.xz), 1e-4);
         float toward = max(0., dot(rayFlat, sunFlat));
         float band = 1. - smoothstep(-.04, .32 + .18 * toward, ray.y);
         shaded += horizonGlow * horizonAmount * band * band * (.35 + .65 * toward * toward * toward);
         // Low sun colours the whole sky, clouds included, most on the sun side.
-        shaded = mix(shaded, shaded * (.55 + horizonGlow * .6), horizonAmount * .55 * (.35 + .65 * toward));
+        shaded = mix(shaded, shaded * (.55 + horizonGlow * .6), horizonAmount * .55 * (.35 + .65 * toward) * (1. - night * .6));
         // Cloud undersides catch the low sun: strongest toward it and in the lower sky.
-        float cloud = texture2D(coverage, equirectUv(ray)).r * smoothstep(-.02, .06, ray.y);
         shaded += horizonGlow * horizonAmount * cloud * (.18 + 1.1 * toward * toward * toward) * (1. - smoothstep(.35, .85, ray.y)) * .55;
         float horizonBlend = (1. - smoothstep(.012, .18, abs(ray.y))) * min(1., amount * 3.);
         gl_FragColor = vec4(mix(shaded, horizon, horizonBlend), 1.);
@@ -296,13 +432,6 @@ function blendedSky() {
   mesh.renderOrder = 100;
   mesh.visible = false;
   return { mesh, uniforms, dispose() { mesh.removeFromParent(); geometry.dispose(); material.dispose(); } };
-}
-
-/** Sun offset of a profile, lowered by `elevation` and turned by `azimuth` around the vertical axis. */
-export function sunOffset(profile: AtmosphereSettings, elevation: number, azimuth: number, out: T.Vector3): T.Vector3 {
-  const [x, y, z] = profile.sun.offset;
-  const c = Math.cos(azimuth), s = Math.sin(azimuth);
-  return out.set(x * c - z * s, y * elevation, x * s + z * c);
 }
 
 export function createLighting(scene: T.Scene, hdr: boolean) {
@@ -328,24 +457,28 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
   }
   scene.add(fill, sun, sun.target, blend.mesh, celestial.mesh);
   const turned = new T.Vector3();
+  const key = new T.Vector3();
+  const lastKey = new T.Vector3();
   const scratchColor = new T.Color();
 
-  let planetSky: { profile: PlanetAtmosphereProfile; texture: T.DataTexture; coverage: T.DataTexture } | undefined;
+  let planetSky: { profile: PlanetAtmosphereProfile; texture: T.DataTexture; coverage: T.DataTexture; galaxy: T.DataTexture } | undefined;
   let background: T.Color | T.DataTexture = legacySky;
   let current: AtmosphereSettings = ARENA;
   let currentMode: LightingScene | undefined;
   let currentPost = false;
   let weatherActive = false;
   let exposure = 1;
-  let sunElevation = 1;
-  let sunAzimuth = 0;
+  let night = 0;
 
   function preparePlanetSky(planet: PlanetAtmosphereProfile): void {
     if (planetSky?.profile === planet) return;
     const texture = skyTexture(hdr, planet);
     planetSky?.texture.dispose();
     planetSky?.coverage.dispose();
-    planetSky = { profile: planet, texture, coverage: skyCoverage(planet) };
+    planetSky?.galaxy.dispose();
+    let seed = 0;
+    for (const char of planet.id) seed = (seed * 31 + char.charCodeAt(0)) % 997;
+    planetSky = { profile: planet, texture, coverage: skyCoverage(planet), galaxy: galaxyTexture(70 + seed) };
   }
 
   function update(mode: LightingScene, post: boolean, x: number, z: number, atmosphere?: PlanetAtmosphereProfile, weather?: AtmosphereLighting,
@@ -382,96 +515,129 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
       currentPost = post;
       weatherActive = applied;
     }
+    const lit = planet && weather && planetSky ? weather : undefined;
+    night = lit?.night ?? 0;
     // DescentView may replace the sky for a cinematic frame; always start from the active profile.
-    blend.mesh.visible = Boolean(planet && weather && planetSky &&
-      (weather.skyAmount > .0001 || weather.glowAmount > .0001 || weather.zenithAmount > .0001));
+    blend.mesh.visible = Boolean(lit);
     scene.background = blend.mesh.visible ? null : background;
-    if (planet && weather && planetSky) {
-      exposure = profile.exposure * weather.exposure;
-      fog.color.copy(weather.fog);
-      if (view && weather.glowAmount > 0) {
+    const distance = Math.hypot(...profile.sun.offset);
+    key.fromArray(profile.sun.offset).normalize();
+    if (planet && lit && planetSky) {
+      exposure = profile.exposure * lit.exposure;
+      fog.color.copy(lit.fog);
+      const sunDir = lit.sky.sun;
+      if (view && lit.glowAmount > 0) {
         // Haze glows warm toward the low sun and stays cool on the opposite side.
-        sunOffset(profile, weather.elevation, weather.azimuth, turned).setY(0).normalize();
+        turned.set(sunDir.x, 0, sunDir.z).normalize();
         const facing = Math.hypot(view.x, view.z) > 1e-4 ? (view.x * turned.x + view.z * turned.z) / Math.hypot(view.x, view.z) : 0;
         const toward = Math.max(0, facing) ** 2, away = Math.max(0, -facing);
-        fog.color.lerp(scratchColor.copy(weather.glow), weather.glowAmount * toward * .32)
-          .lerp(scratchColor.copy(weather.zenith), weather.zenithAmount * away * .18);
+        fog.color.lerp(scratchColor.copy(lit.glow), lit.glowAmount * toward * .32 * (1 - lit.night * .5))
+          .lerp(scratchColor.copy(lit.zenith), lit.zenithAmount * away * .18 * (1 - lit.night));
       }
       if (!post) mapFogToDisplay(fog.color, exposure);
-      fog.density = weather.fogDensity;
-      sun.color.setHex(profile.sun.color).multiply(weather.sunTint);
-      sun.intensity = profile.sun.intensity * weather.sun;
-      fill.intensity = profile.fill.intensity * weather.fill;
-      fill.color.copy(weather.fillSky);
-      fill.groundColor.copy(weather.fillGround);
-      scene.environmentIntensity = profile.environmentIntensity * weather.environment;
-      if (blend.mesh.visible) {
-        blend.uniforms.sourceSky.value = planetSky.texture;
-        blend.uniforms.coverage.value = planetSky.coverage;
-        blend.uniforms.tint.value.copy(weather.skyTint);
-        blend.uniforms.horizon.value.copy(weather.fog);
-        blend.uniforms.amount.value = weather.skyAmount;
-        blend.uniforms.brightness.value = weather.skyBrightness;
-        blend.uniforms.shiftSun.value = Number(weather.elevation < .8 || weather.azimuth !== 0);
-        blend.uniforms.glow.value = profile.sky.sunGlow * .34;
-        sunOffset(profile, weather.elevation, weather.azimuth, blend.uniforms.directSun.value).normalize();
-        blend.uniforms.directSunColor.value.copy(sun.color);
-        blend.uniforms.horizonGlow.value.copy(weather.glow);
-        blend.uniforms.horizonAmount.value = weather.glowAmount;
-        blend.uniforms.zenithTint.value.copy(weather.zenith);
-        blend.uniforms.zenithAmount.value = weather.zenithAmount;
+      fog.density = lit.fogDensity;
+      // One shadowed key light: the sun by day, the moon by night (swapped while both are dark).
+      key.copy(lit.key);
+      if (lit.keyMoon) {
+        sun.color.copy(lit.moonColor);
+        sun.intensity = lit.moon;
+      } else {
+        sun.color.setHex(profile.sun.color).multiply(lit.sunTint);
+        sun.intensity = profile.sun.intensity * lit.sun;
       }
+      fill.intensity = profile.fill.intensity * lit.fill;
+      fill.color.copy(lit.fillSky);
+      fill.groundColor.copy(lit.fillGround);
+      scene.environmentIntensity = profile.environmentIntensity * lit.environment;
+      const u = blend.uniforms;
+      u.sourceSky.value = planetSky.texture;
+      u.coverage.value = planetSky.coverage;
+      u.tint.value.copy(lit.skyTint);
+      u.horizon.value.copy(lit.fog);
+      u.amount.value = lit.skyAmount;
+      u.brightness.value = lit.skyBrightness;
+      u.shiftSun.value = 1;
+      u.glow.value = profile.sky.sunGlow * .34;
+      u.directSun.value.copy(sunDir);
+      u.directSunColor.value.setHex(profile.sun.color).multiply(lit.sunTint);
+      u.horizonGlow.value.copy(lit.glow);
+      u.horizonAmount.value = lit.glowAmount;
+      u.zenithTint.value.copy(lit.zenith);
+      u.zenithAmount.value = lit.zenithAmount;
+      u.night.value = lit.night;
+      u.nightClouds.value.setHex(planet.night.clouds);
+      u.moonDir.value.copy(lit.sky.moon);
+      u.moonLight.value.copy(lit.moonColor).multiplyScalar(lit.moonDisc * lit.night * smoothstep(-.05, .1, lit.sky.moon.y));
+      u.airglow.value.copy(lit.fog).multiplyScalar(.35 * lit.night);
     } else {
       blend.uniforms.sourceSky.value = null;
     }
 
-    // Celestial layer and companion stars follow the same sun rotation as the main light.
+    // Celestial layer and companion stars turn with the sky; moons and gas giants stay where the profile puts them.
     const sky = planet?.celestial;
-    const elevationNow = weather?.elevation ?? 1, azimuthNow = weather?.azimuth ?? 0;
     celestial.mesh.visible = Boolean(planet && sky && planetSky && mode === 'surface');
     if (planet && sky && planetSky) {
       const u = celestial.uniforms;
       u.coverage.value = planetSky.coverage;
-      u.veil.value = weather ? Math.min(.9, weather.skyAmount * 1.2) : 0;
-      u.brightness.value = weather?.skyBrightness ?? 1;
+      u.galaxy.value = planetSky.galaxy;
+      u.veil.value = lit ? Math.min(.9, lit.skyAmount * 1.2) : 0;
+      u.brightness.value = lit?.skyBrightness ?? 1;
       const suns = [{ offset: profile.sun.offset, color: profile.sun.color, size: sky.sunSize, intensity: profile.sun.intensity }, ...sky.suns];
       u.sunCount.value = Math.min(3, suns.length);
       for (const [i, star] of suns.slice(0, 3).entries()) {
-        sunOffset({ ...profile, sun: { ...profile.sun, offset: star.offset } }, elevationNow, azimuthNow, u.sunDir.value[i]).normalize();
+        if (lit) lit.sky.turned(star.offset, lit.hour, u.sunDir.value[i]);
+        else u.sunDir.value[i].fromArray(star.offset).normalize();
         const tint = scratchColor.setHex(star.color);
-        if (i === 0 && weather) tint.multiply(weather.sunTint);
+        if (i === 0 && lit) tint.multiply(lit.sunTint);
         u.sunColor.value[i].set(tint.r, tint.g, tint.b).multiplyScalar(Math.min(1.4, star.intensity));
         u.sunSize.value[i] = star.size;
       }
       for (let i = 0; i < 2; i++) {
         const body = sky.bodies[i];
         u.bodyShape.value[i].set(body?.size ?? 0, body?.bands ?? 0, body?.ring ?? 0, body ? 1 : 0);
+        u.bodyLight.value[i] = 1;
         if (!body) continue;
         u.bodyDir.value[i].set(...body.offset).normalize();
         const tint = scratchColor.setHex(body.color);
         u.bodyColor.value[i].set(tint.r, tint.g, tint.b);
       }
+      // The night moon: the third body, lit by the real sun, so it shows its phase.
+      const moon = planet.night.moon;
+      u.bodyShape.value[2].set(moon.size, 0, 0, lit ? 1 : 0);
+      if (lit) u.bodyDir.value[2].copy(lit.sky.moon);
+      scratchColor.setHex(moon.albedo);
+      u.bodyColor.value[2].set(scratchColor.r, scratchColor.g, scratchColor.b);
+      // By day the moon is a pale disc in the blue; by night it is the brightest thing in the sky.
+      u.bodyLight.value[2] = lit ? .55 + 1.1 * lit.night : 1;
+      u.moonGlow.value.copy(lit?.moonColor ?? scratchColor.setHex(0)).multiplyScalar(lit ? lit.night * lit.moonDisc * .7 : 0);
+      u.stars.value = lit?.stars ?? 0;
+      u.galaxyColor.value.setHex(planet.night.galaxyColor).multiplyScalar(planet.night.galaxy / Math.max(.01, planet.night.stars));
+      if (lit) u.toCelestial.value.copy(lit.sky.toCelestial);
+      u.time.value = lit?.time ?? 0;
+      u.aurora.value = lit?.aurora ?? 0;
+      u.auroraColor.value.setHex(planet.night.auroraColor || 0x3dffa6);
+      if (lit) u.auroraAxis.value.set(lit.sky.pole.x, lit.sky.pole.z).normalize();
     }
     for (const [i, light] of companions.entries()) {
       const star = planet && mode === 'surface' ? sky?.suns[i] : undefined;
-      light.intensity = star ? star.intensity * (weather?.sun ?? 1) : 0;
+      light.intensity = 0;
       if (!star) continue;
+      if (lit) lit.sky.turned(star.offset, lit.hour, turned);
+      else turned.fromArray(star.offset).normalize();
+      light.intensity = star.intensity * (lit?.sun ?? 1) * smoothstep(-.02, .14, turned.y) * (lit ? 1 - lit.night : 1);
       light.color.setHex(star.color);
-      sunOffset({ ...profile, sun: { ...profile.sun, offset: star.offset } }, elevationNow, azimuthNow, turned);
+      turned.y = Math.max(turned.y, .07);
       light.target.position.set(Math.round(x / 24) * 24, 0, Math.round(z / 24) * 24);
-      light.position.copy(light.target.position).add(turned);
+      light.position.copy(light.target.position).addScaledVector(turned.normalize(), distance);
     }
 
     const shadowX = planet ? Math.round(x / 24) * 24 : 0;
     const shadowZ = planet ? Math.round(z / 24) * 24 : 0;
-    const elevation = weather?.elevation ?? 1;
-    const azimuth = weather?.azimuth ?? 0;
-    if (!changed && sunElevation === elevation && sunAzimuth === azimuth && sun.target.position.x === shadowX &&
-        sun.target.position.z === shadowZ) return false;
+    if (!changed && lastKey.equals(key) && sun.target.position.x === shadowX && sun.target.position.z === shadowZ) return false;
     sun.target.position.set(shadowX, 0, shadowZ);
-    sunElevation = elevation;
-    sunAzimuth = azimuth;
-    sunOffset(profile, elevation, azimuth, sun.position).add(sun.target.position);
+    lastKey.copy(key);
+    if (lit) sun.position.copy(sun.target.position).addScaledVector(key, distance);
+    else sun.position.copy(sun.target.position).add(turned.fromArray(profile.sun.offset));
     return true;
   }
 
@@ -480,6 +646,8 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
     sun,
     update,
     get exposure() { return exposure; },
+    /** 0 by day … 1 at night on the planet surface (bloom, operator lights). */
+    get night() { return night; },
     /**
      * Environment map of the surface scene (`scene.environment` in 'surface' mode). Builds the planet sky ahead of the
      * landing, so the shader warm-up can compile against it and the descent does not have to generate it.
@@ -493,11 +661,13 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
       if (scene.environment === planetSky?.texture) scene.environment = null;
       planetSky?.texture.dispose();
       planetSky?.coverage.dispose();
+      planetSky?.galaxy.dispose();
       planetSky = undefined;
       blend.uniforms.sourceSky.value = null;
       blend.mesh.visible = false;
       celestial.mesh.visible = false;
       celestial.uniforms.coverage.value = null;
+      celestial.uniforms.galaxy.value = null;
       for (const light of companions) light.intensity = 0;
       currentMode = undefined;
     },
@@ -506,6 +676,7 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
       scene.environment = null;
       planetSky?.texture.dispose();
       planetSky?.coverage.dispose();
+      planetSky?.galaxy.dispose();
       legacySky.dispose();
       blend.dispose();
       celestial.dispose();

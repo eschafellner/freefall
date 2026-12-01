@@ -1,4 +1,4 @@
-import { NET, WEATHER_VERSION, planetWeather, weatherHash } from '@freefall/shared';
+import { DAY_HOURS, NET, TIME_OF_DAY_START, WEATHER_VERSION, missionHour, planetWeather, weatherHash } from '@freefall/shared';
 import type { AtmosphereEndpoint, AtmosphereState, TimeOfDay, WeatherProfile, WindProfile, WorldIdentity } from '@freefall/shared';
 
 export class MissionAtmosphere {
@@ -15,7 +15,7 @@ export class MissionAtmosphere {
     const profile = this.profiles[weatherHash(seed) % this.profiles.length];
     this.stateValue = {
       instanceId, worldId: world.id, biome: world.biome, profileId: profile.lightingId,
-      version: WEATHER_VERSION, seed, originTick: tick, timeOfDay, revision: 0, current: this.endpoint(profile),
+      version: WEATHER_VERSION, seed, originTick: tick, timeOfDay, clockHour: TIME_OF_DAY_START[timeOfDay], clockTick: tick, revision: 0, current: this.endpoint(profile),
       startTick: tick, durationTicks: 0,
     };
     this.nextTick = tick + this.dwell(0);
@@ -48,6 +48,19 @@ export class MissionAtmosphere {
       const profile = candidates[weatherHash(this.state.seed ^ ++this.sequence) % candidates.length];
       this.begin(tick, this.endpoint(profile), profile.transitionSeconds * NET.tickHz);
     }
+  }
+
+  /** Ortszeit zum Tick. */
+  hour(tick: number): number { return missionHour(this.state, tick); }
+
+  /** Debug `time:HH` oder `time:HH:MM`: stellt die Uhr, der Tag läuft von dort weiter. */
+  debugTime(tick: number, action: string): boolean {
+    const [kind, hours, minutes = '0', extra] = action.split(':');
+    const hour = Number(hours) + Number(minutes) / 60;
+    if (kind !== 'time' || extra !== undefined || !/^\d{1,2}$/.test(hours ?? '') || !/^\d{1,2}$/.test(minutes) ||
+      !(hour >= 0 && hour < DAY_HOURS) || Number(minutes) >= 60) return false;
+    this.stateValue = { ...this.state, clockHour: hour, clockTick: tick, revision: this.state.revision + 1 };
+    return true;
   }
 
   debug(tick: number, action: string): boolean {

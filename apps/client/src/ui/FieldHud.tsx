@@ -1,6 +1,6 @@
 import type { CSSProperties } from 'react';
 import { ALBATROSS, BALLOON, DIFFICULTY_REGISTRY, FRAG, MAX_PLAYERS, MISSION_REGISTRY, NET, PLANET_REGISTRY, PLAYER, STIM, TEAM_COLORS,
-  TIME_OF_DAY, distanceSquared, isOptionalObjective, missionObjectives } from '@freefall/shared';
+  formatClock, distanceSquared, isOptionalObjective, missionObjectives } from '@freefall/shared';
 import type { MissionSnapshot, PlayerState } from '@freefall/shared';
 import type { GameStatus } from '../game/Game.ts';
 import { bindings } from '../input/Bindings.ts';
@@ -22,6 +22,16 @@ const clock = (ticks: number) => {
   return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 };
 const readable = (id: string) => id.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+/** Grobe Tageszeit zur Ortszeit (Sonnenaufgang 06:00, Sonnenuntergang 18:00). */
+function daylightLabel(hour: number): string {
+  if (hour >= 4.75 && hour < 6) return 'Morgendämmerung';
+  if (hour >= 6 && hour < 11) return 'Vormittag';
+  if (hour >= 11 && hour < 14) return 'Mittag';
+  if (hour >= 14 && hour < 18) return 'Nachmittag';
+  if (hour >= 18 && hour < 19.5) return 'Abenddämmerung';
+  return 'Nacht';
+}
 
 function MemberKit({ player }: { player: PlayerState }) {
   const gear = player.equipment;
@@ -146,7 +156,7 @@ export function IntelOverlay({ mission, status, open, pose }: { mission: Mission
     ['Einsatzzeit', clock(elapsed)],
     ['Planet', planet ?? '–'],
     ['Schwierigkeit', difficulty?.displayName ?? '–'],
-    ...(mission.plan?.timeOfDay ? [['Tageszeit', TIME_OF_DAY[mission.plan.timeOfDay]] as [string, string]] : []),
+    ...(status.weather ? [['Ortszeit', `${formatClock(status.weather.hour)} · ${daylightLabel(status.weather.hour)}`] as [string, string]] : []),
     ...(weather ? [['Wetter', readable(weather)] as [string, string]] : []),
     ['Aktive Nester', String(mission.activeNests)],
     ['Durchbrüche', `${mission.activeBreaches} aktiv · ${mission.breachCount} gesamt`],

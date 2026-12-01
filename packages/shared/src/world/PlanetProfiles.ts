@@ -23,6 +23,35 @@ export interface CelestialSettings {
   readonly bodies: readonly CelestialBody[];
 }
 
+/** Nachtstimmung eines Bioms: Mondlicht als Schattenlicht, Nachthimmel, Sterne und Fülllicht. */
+export interface NightSettings {
+  readonly moon: {
+    /** Lichtfarbe und -stärke des Mondes als gerichtetes Licht mit Schatten. */
+    readonly color: number;
+    readonly intensity: number;
+    /** Scheibe am Himmel: Winkelradius (rad) und Oberflächenfarbe. */
+    readonly size: number;
+    readonly albedo: number;
+    /** Stunde des höchsten Stands relativ zu Mitternacht und Neigung der Bahn zum Himmelspol (rad). */
+    readonly transit: number;
+    readonly declination: number;
+  };
+  /** Hemisphärenlicht bei Nacht; `intensity` skaliert das Tagesprofil. */
+  readonly fill: { readonly sky: number; readonly ground: number; readonly intensity: number };
+  readonly zenith: number;
+  readonly horizon: number;
+  /** Farbe der Wolken im Mondlicht. */
+  readonly clouds: number;
+  readonly stars: number;
+  readonly galaxy: number;
+  readonly galaxyColor: number;
+  /** Polarlicht (0 = keines). */
+  readonly aurora: number;
+  readonly auroraColor: number;
+  /** Belichtungsfaktor der Nacht: das Auge passt sich an, die Nacht bleibt lesbar. */
+  readonly exposure: number;
+}
+
 export interface AtmosphereSettings {
   readonly exposure: number;
   readonly sun: {
@@ -45,10 +74,12 @@ export interface AtmosphereSettings {
     readonly sunGlow: number;
   };
   readonly celestial?: CelestialSettings;
+  readonly night?: NightSettings;
 }
 
 export interface PlanetAtmosphereProfile extends AtmosphereSettings {
   readonly id: string;
+  readonly night: NightSettings;
 }
 
 export interface PlanetProfile {
@@ -94,6 +125,13 @@ export const WORLD_PROFILES: ReadonlyMap<string, PlanetProfile> = new Map(Object
         cloudThreshold: .42, cloudScale: .92, hazeHeight: .28, sunGlow: .75 },
       celestial: { sunSize: .0085, suns: [],
         bodies: [{ offset: [62, 21, -70], size: .085, color: 0xc9b9a0, bands: 7, ring: 2.15 }] },
+      // Silbriger Mond über blauem Gras, der Ringplanet als Sichel.
+      night: {
+        moon: { color: 0xbccdf5, intensity: 1.15, size: .021, albedo: 0xe4e0d8, transit: .6, declination: .22 },
+        fill: { sky: 0x5874a4, ground: 0x2e3230, intensity: .95 },
+        zenith: 0x0d1a38, horizon: 0x2d3e56, clouds: 0x2c3850, stars: 1, galaxy: .8, galaxyColor: 0xaab6e4,
+        aurora: 0, auroraColor: 0, exposure: 1.42,
+      },
     },
     landmarks: ['Hügelgruppe', 'Felsblock', 'Baumgruppe'],
   },
@@ -114,6 +152,13 @@ export const WORLD_PROFILES: ReadonlyMap<string, PlanetProfile> = new Map(Object
         { offset: [-58, 30, 66], color: 0xff7f3a, intensity: .48, size: .024 },
         { offset: [20, 80, -48], color: 0xbfd6ff, intensity: .24, size: .0035 },
       ] },
+      // Klare Wüstennacht: viele Sterne, kräftiges Band der Galaxie, kühles Licht auf warmem Sand.
+      night: {
+        moon: { color: 0xcdd3f6, intensity: 1, size: .016, albedo: 0xeadcc6, transit: -.4, declination: .3 },
+        fill: { sky: 0x5a6a96, ground: 0x45392f, intensity: .84 },
+        zenith: 0x0b1332, horizon: 0x363b54, clouds: 0x3c3c4c, stars: 1.25, galaxy: 1.15, galaxyColor: 0xe6cdb4,
+        aurora: 0, auroraColor: 0, exposure: 1.3,
+      },
     },
     landmarks: ['Canyon', 'Sandsteinbogen', 'Dünenkamm'],
   },
@@ -131,6 +176,13 @@ export const WORLD_PROFILES: ReadonlyMap<string, PlanetProfile> = new Map(Object
         cloudThreshold: .36, cloudScale: .86, hazeHeight: .36, sunGlow: .2 },
       // A far, small white star: point-like disc, crisp shadows, little warmth.
       celestial: { sunSize: .0032, suns: [], bodies: [] },
+      // Polarnacht: grünes Polarlicht, heller Mond auf Schnee.
+      night: {
+        moon: { color: 0xd2e4ff, intensity: 1, size: .018, albedo: 0xdde6f0, transit: .2, declination: .35 },
+        fill: { sky: 0x4a7096, ground: 0x36526c, intensity: .84 },
+        zenith: 0x081a32, horizon: 0x263c52, clouds: 0x1e2a3a, stars: 1.1, galaxy: .7, galaxyColor: 0x9fc2ea,
+        aurora: 1, auroraColor: 0x3dffa6, exposure: 1.28,
+      },
     },
     landmarks: ['Gletscherzunge', 'Eisformation', 'Eisplateau'],
   },
@@ -150,6 +202,13 @@ export const WORLD_PROFILES: ReadonlyMap<string, PlanetProfile> = new Map(Object
         { offset: [-70, 38, 52], size: .032, color: 0xb6c4c0 },
         { offset: [-40, 46, 75], size: .014, color: 0xc9a98a },
       ] },
+      // Feuchte Waldnacht: grünliches Mondlicht, wenige Sterne, Glühwürmchen.
+      night: {
+        moon: { color: 0xc2dbd2, intensity: .86, size: .024, albedo: 0xd8dccc, transit: -.8, declination: .18 },
+        fill: { sky: 0x48686e, ground: 0x2a3026, intensity: .92 },
+        zenith: 0x0a1a24, horizon: 0x26393a, clouds: 0x283636, stars: .6, galaxy: .45, galaxyColor: 0x9cbab2,
+        aurora: 0, auroraColor: 0, exposure: 1.45,
+      },
     },
     landmarks: ['Waldlichtung', 'Alter Baum', 'Felsformation'],
   },

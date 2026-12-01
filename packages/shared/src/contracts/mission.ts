@@ -443,4 +443,4 @@ export type MissionEvent = {
 
 export type MissionDebugAction = 'patrol' | 'alert' | 'breach' | 'nest' | 'destroy-nest' | 'objectives' | 'objective-stage' |
   'carrier' | 'board' | 'deploy' | 'land' | 'damage-thruster' | 'destroy-albatross' |
-  'balloon' | 'fighter' | 'takeoff' | 'destroy-supply' | 'horde-wave' | `weather:${string}`;
+  'balloon' | 'fighter' | 'takeoff' | 'destroy-supply' | 'horde-wave' | `weather:${string}` | `time:${string}`;

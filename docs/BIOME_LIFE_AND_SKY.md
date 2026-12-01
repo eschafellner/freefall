@@ -8,7 +8,7 @@ Eine Himmelsebene zeichnet über dem gebackenen Himmel:
 - Sonnenscheiben mit Halo. Hinter der gebackenen Wolkendecke (eigene Coverage-Textur) und tiefem Dunst verblassen sie.
 - Monde und Gasriesen mit Licht der Hauptsonne, Wolkenbändern und einem schrägen Ring, dessen vordere Hälfte den Planeten verdeckt.
 
-Die Sterne drehen sich mit Tageszeit und Sonnenstand. Wetterbewölkung schleiert sie zusätzlich ein.
+Sonnen, Begleitsonnen und der Sternhimmel drehen sich mit der Ortszeit ([Tag-Nacht-Wechsel](TIME_OF_DAY_PRESETS.md)). Monde und Gasriesen bleiben stehen und zeigen Phasen. Wetterbewölkung schleiert alles zusätzlich ein.
 
 | Planet | Himmel | Licht |
 | --- | --- | --- |

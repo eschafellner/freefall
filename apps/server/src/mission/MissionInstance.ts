@@ -1298,6 +1298,7 @@ export class MissionInstance extends Battlefield {
     }
     if (!this.simulatesCombat) return false;
     if (action.startsWith('weather:')) return this.weather?.debug(this.tick, action) ?? false;
+    if (action.startsWith('time:')) return this.weather?.debugTime(this.tick, action) ?? false;
     if (action === 'objectives' && this.state === 'ACTIVE_MISSION') {
       this.objectives.debugComplete(this.tick);
       return true;

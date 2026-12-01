@@ -276,7 +276,7 @@ Phase 1 mit den Schritten G1–G4 ist im Spiel. Die Missionskonsole im Carrier �
 - Titel „Lagekarte · Continuance Armed Forces“. Die Karte lässt sich mit gedrückter Maus verschieben und mit Mausrad oder +/− zoomen. Ein Klick auf einen Sektor zoomt in die Sektorstufe. Ein Klick auf einen Planeten öffnet seine Planetkarte. Eine Brotkrumenleiste zeigt Galaxie › Bereich › Sektor › Planet. Die Leiste „Einsätze“ unter der Karte springt direkt zu den fünf wählbaren Einsätzen.
 - In der Galaxiestufe sind nur Dev' Ault und die umkämpften Planeten beschriftet. Ab der Sektorstufe tragen alle Planeten ihren Namen, und die Routen sind nach Status gefärbt: sicher, Front, Schwarmgebiet, Grenze, Kern.
 - Jeder Kontrollzustand hat eine eigene Randform: Kreis (Continuance), Doppelring mit Biomfüllung (umkämpft), Zackenrand (Schwarm), gestrichelter Kreis (Hinterland), goldener Doppelring (Dev' Ault). Jedes Biom hat sein Symbol: Ähre, Düne, Kristall, Baum.
-- Die Planetkarte zeigt Name, Sektor und Bereich, Lorezeile, Kontrolle, Lage, Biom („Nicht erkundet“ ohne Biom), Atmosphäre, Routen und Aufträge sowie eine Lagezeile. Bei wählbaren Planeten stehen darunter für die Einsatzleitung Auftrag, Schwierigkeit (alle sieben Stufen), Tageszeit und Vorlage. Der Trupp sieht die Karte ohne Auftragswahl.
+- Die Planetkarte zeigt Name, Sektor und Bereich, Lorezeile, Kontrolle, Lage, Biom („Nicht erkundet“ ohne Biom), Atmosphäre, Routen und Aufträge sowie eine Lagezeile. Bei wählbaren Planeten stehen darunter für die Einsatzleitung Auftrag, Schwierigkeit (alle sieben Stufen), Einsatzbeginn (Startzeit des Tag-Nacht-Wechsels) und Vorlage. Der Trupp sieht die Karte ohne Auftragswahl.
 
 ### 12.4 Hologramm (G4)
 

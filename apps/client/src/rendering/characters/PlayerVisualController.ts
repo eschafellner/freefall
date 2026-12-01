@@ -342,6 +342,13 @@ export class PlayerVisualController {
       normalized: true, overlay: tactical.overlay, weight: undefined };
   }
 
+  /** Mündung der gehaltenen Waffe in Weltkoordinaten (Waffenlampe); false, wenn das Modell nichts zeigt. */
+  lampOrigin(target: T.Vector3): boolean {
+    if (!this.root.visible || this.hp <= 0 || !this.activeWeapon.root.visible) return false;
+    this.activeWeapon.muzzle(target);
+    return Number.isFinite(target.x + target.y + target.z);
+  }
+
   private get activeWeapon() {
     if (this.sidearm.root.visible) return this.sidearm;
     const primary = this.primaries.get(this.primary.id);
