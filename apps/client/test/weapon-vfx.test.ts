@@ -181,6 +181,26 @@ test('tracers stop at the confirmed endpoint, hide a blocked ray and clip legacy
   effects.add({ ...shot, traceFrom: { x: shot.toX, y: shot.toY, z: shot.toZ } }, 300, camera, true);
   effects.draw(320, camera);
   assert.equal(lines.geometry.drawRange.count, 0);
+  // The rendered barrel starts the tracer (over-the-shoulder view: the gun sits beside the aim line) …
+  effects.world = undefined;
+  const barrel = new T.Vector3(.95, shot.fromY - .1, -.4);
+  effects.add({ ...shot, traceFrom: { x: .3, y: shot.fromY, z: 0 }, toZ: -length, toX: .8 }, 400, camera, true, undefined, barrel);
+  effects.draw(401, camera);
+  // Both tracer ends lie on the line from the barrel to the confirmed endpoint.
+  const target = new T.Vector3(.8, shot.toY, -length), along = target.clone().sub(barrel).normalize();
+  for (const k of [0, 1]) {
+    const point = new T.Vector3().fromBufferAttribute(vertices, k).sub(barrel);
+    assert.ok(point.clone().cross(along).length() < 1e-3, 'tracer leaves the barrel');
+  }
+  effects.clear();
+  // … but neither a ray blocked at the muzzle nor a model far from the server's muzzle gets one.
+  effects.add({ ...shot, traceFrom: { x: shot.toX, y: shot.toY, z: shot.toZ } }, 500, camera, true, undefined, barrel);
+  effects.draw(520, camera);
+  assert.equal(lines.geometry.drawRange.count, 0);
+  effects.add({ ...shot, traceFrom: { x: .3, y: shot.fromY, z: 0 }, toZ: -length, toX: .8 }, 600, camera, true, undefined,
+    new T.Vector3(9, 0, 9));
+  effects.draw(601, camera);
+  assert.ok(Math.abs(vertices.getX(0) - .3) < .2);
   effects.dispose();
   mesh.dispose();
   material.dispose();

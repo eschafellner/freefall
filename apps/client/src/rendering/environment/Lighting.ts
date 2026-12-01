@@ -92,6 +92,8 @@ function celestialSky(clouds: CloudDeckUniforms) {
   const material = new T.ShaderMaterial({
     uniforms, depthWrite: false, depthFunc: T.LessEqualDepth, transparent: true,
     blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+    // Keep the sky's alpha (open-sky mask for the light shafts): sun discs and clouds stay ray sources.
+    blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor,
     vertexShader: `
       varying vec2 screen;
       void main() {
@@ -370,7 +372,7 @@ function blendedSky(clouds: CloudDeckUniforms) {
     cloudLightDir: { value: new T.Vector3(0, 1, 0) }, cloudLight: { value: new T.Color() }, cloudDark: { value: new T.Color() },
     cloudLit: { value: new T.Color() }, cloudDetail: { value: 0 },
     perez: { value: [new T.Matrix3(), new T.Matrix3(), new T.Matrix3()] }, perezZenith: { value: new T.Vector2(.3, .3) },
-    physical: { value: 0 },
+    physical: { value: 0 }, skyAlpha: { value: 1 },
   };
   const material = new T.ShaderMaterial({
     uniforms, depthWrite: false, depthFunc: T.LessEqualDepth,
@@ -393,6 +395,7 @@ function blendedSky(clouds: CloudDeckUniforms) {
       uniform vec3 moonDir, moonLight, airglow;
       uniform vec3 cloudLightDir, cloudLight, cloudDark, cloudLit;
       uniform float cloudDetail;
+      uniform float skyAlpha;
       uniform mat3 perez[3];
       uniform vec2 perezZenith;
       uniform float physical;
@@ -492,7 +495,9 @@ function blendedSky(clouds: CloudDeckUniforms) {
         // Low sun colours the whole sky, clouds included, most on the sun side.
         shaded = mix(shaded, shaded * (.55 + horizonGlow * .6), horizonAmount * .55 * (.35 + .65 * toward) * (1. - night * .6));
         float horizonBlend = (1. - smoothstep(.012, .18, abs(ray.y))) * min(1., amount * 3.);
-        gl_FragColor = vec4(mix(shaded, horizon, horizonBlend), 1.);
+        // While the light shafts run, alpha 0 marks open sky for them (GodRays): everything drawn over it writes alpha 1.
+        // The shaft pass restores alpha 1; without it the sky stays opaque (the canvas would show through otherwise).
+        gl_FragColor = vec4(mix(shaded, horizon, horizonBlend), skyAlpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -738,6 +743,8 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
     sun,
     update,
     get exposure() { return exposure; },
+    /** Open sky writes alpha 0 (the mask of the light-shaft pass, which writes alpha 1 again) or plain alpha 1. */
+    markOpenSky(on: boolean) { blend.uniforms.skyAlpha.value = on ? 0 : 1; },
     /** 0 by day … 1 at night on the planet surface (bloom, operator lights). */
     get night() { return night; },
     /**

@@ -7,7 +7,7 @@ import type { ModelParts } from '../ModelParts.ts';
 import { createKestrel } from '../weapons/Kestrel.ts';
 import { corpseGeometry, corpseWardrobe } from './OperatorCorpse.ts';
 import type { CorpsePose } from './OperatorCorpse.ts';
-import { PropMaterials, Sculpt, frame, roundedBox, shadeHex } from './PropSculpt.ts';
+import { PropMaterials, Sculpt, dishGeometry, frame, roundedBox, shadeHex } from './PropSculpt.ts';
 import type { SculptChannel } from './PropSculpt.ts';
 import { pickupTemplate } from './PickupModels.ts';
 import { SmokeColumns } from './SmokeColumns.ts';
@@ -745,12 +745,13 @@ function relayDebris(c: PoiContext): void {
     m.glow = 0;
     for (let k = 0; k < 3; k++) m.box(0x2d4a3a, 0, .55 + k * .3, .34, .8, .22, .02, .005);
   });
-  c.sculpt.part('metal', at(c, -2, 2.4, .5, .4, 2.6), (m) => {
+  // Abgestürzte Schüssel, auf der Kante liegend; Rückseite mit Halterung, das Speisehorn abgeknickt.
+  c.sculpt.part('metal', at(c, -2, 2.4, .9, .4, 0, 1.25), (m) => {
     m.gloss = .7;
-    m.custom(new T.SphereGeometry(1.4, 20, 6, 0, Math.PI * 2, 0, Math.PI * .27).scale(1, .8, 1), 0x929386);
-    m.custom(new T.SphereGeometry(1.36, 20, 6, 0, Math.PI * 2, 0, Math.PI * .27).scale(1, .8, 1).translate(0, -.05, 0), 0x6e6f66);
-    m.tube(GUNMETAL, 0, 1.3, 0, .05, .05, .8, 0, 0, 8);
-    m.box(GUNMETAL, 0, 1.75, 0, .18, .12, .18, .02);
+    m.custom(dishGeometry(1.4, .27), 0x929386);
+    m.tube(GUNMETAL, 0, -.12, 0, .12, .16, .25, 0, 0, 10);
+    m.box(GUNMETAL, 0, -.3, 0, .3, .12, .3, .02);
+    m.segment(GUNMETAL, [0, .05, 0], [.3, .7, .1], .02, .02, 5, false);
   });
   c.sculpt.part('metal', null, (m) => {
     for (let k = 0; k < 4; k++) {
@@ -819,8 +820,96 @@ const BUILD: Readonly<Record<PointOfInterest['kind'], (c: PoiContext) => void>> 
   'relay-debris': relayDebris, monolith,
 };
 
+/** Cell size of the clutter grid (metres). */
+const CELL = .2;
+
+/**
+ * Height of the PoI's own geometry above the ground per cell (structures, debris, sandbags), so pickups that the server
+ * placed beside the colliders do not end up inside decorative parts. Triangles with a real footprint are sampled at the
+ * cell centres they cover; steep triangles (walls, posts) mark their whole footprint with their top.
+ */
+class ClutterGrid {
+  readonly size: number;
+  readonly heights: Float32Array;
+  private readonly poi: PointOfInterest;
+  private readonly world: WorldDefinition;
+  constructor(poi: PointOfInterest, root: T.Object3D, world: WorldDefinition) {
+    this.poi = poi;
+    this.world = world;
+    const reach = poi.radius + 3;
+    this.size = Math.ceil(reach * 2 / CELL);
+    this.heights = new Float32Array(this.size * this.size);
+    root.updateWorldMatrix(true, true);
+    const a = new T.Vector3(), b = new T.Vector3(), c = new T.Vector3();
+    root.traverse((object) => {
+      if (!(object instanceof T.Mesh) || object.name.startsWith('PoI decal')) return;
+      const positions = object.geometry.getAttribute('position');
+      const index = object.geometry.index;
+      const count = index ? index.count : positions.count;
+      for (let i = 0; i < count; i += 3) {
+        const ia = index ? index.getX(i) : i, ib = index ? index.getX(i + 1) : i + 1, ic = index ? index.getX(i + 2) : i + 2;
+        a.fromBufferAttribute(positions, ia).applyMatrix4(object.matrixWorld);
+        b.fromBufferAttribute(positions, ib).applyMatrix4(object.matrixWorld);
+        c.fromBufferAttribute(positions, ic).applyMatrix4(object.matrixWorld);
+        this.triangle(a, b, c);
+      }
+    });
+  }
+
+  private cell(x: number, z: number): number {
+    const half = this.size * CELL / 2;
+    const i = Math.floor((x - this.poi.x + half) / CELL), j = Math.floor((z - this.poi.z + half) / CELL);
+    return i < 0 || j < 0 || i >= this.size || j >= this.size ? -1 : j * this.size + i;
+  }
+
+  private mark(x: number, z: number, y: number): void {
+    const k = this.cell(x, z);
+    if (k < 0) return;
+    const rise = y - groundHeight(this.world, x, z);
+    if (rise > this.heights[k]) this.heights[k] = rise;
+  }
+
+  private triangle(a: T.Vector3, b: T.Vector3, c: T.Vector3): void {
+    const minX = Math.min(a.x, b.x, c.x), maxX = Math.max(a.x, b.x, c.x), minZ = Math.min(a.z, b.z, c.z), maxZ = Math.max(a.z, b.z, c.z);
+    const area = ((b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z)) / 2;
+    const top = Math.max(a.y, b.y, c.y);
+    const footprint = (maxX - minX) * (maxZ - minZ);
+    if (Math.abs(area) < footprint * .15 || footprint < CELL * CELL) {
+      // Steep or tiny: the whole footprint counts with the top of the triangle.
+      for (let x = minX; x <= maxX + CELL; x += CELL) for (let z = minZ; z <= maxZ + CELL; z += CELL) this.mark(Math.min(x, maxX), Math.min(z, maxZ), top);
+      return;
+    }
+    for (let x = Math.floor(minX / CELL) * CELL + CELL / 2; x <= maxX; x += CELL) {
+      for (let z = Math.floor(minZ / CELL) * CELL + CELL / 2; z <= maxZ; z += CELL) {
+        const w1 = ((b.x - x) * (c.z - z) - (c.x - x) * (b.z - z)) / 2 / area;
+        const w2 = ((c.x - x) * (a.z - z) - (a.x - x) * (c.z - z)) / 2 / area;
+        const w3 = 1 - w1 - w2;
+        if (w1 < -.05 || w2 < -.05 || w3 < -.05) continue;
+        this.mark(x, z, a.y * w1 + b.y * w2 + c.y * w3);
+      }
+    }
+    for (const p of [a, b, c]) this.mark(p.x, p.z, p.y);
+  }
+
+  /** Clutter height above the ground under a pickup's footprint (about 0,5 m across). */
+  rise(x: number, z: number): number {
+    let high = 0;
+    for (let dx = -.2; dx <= .2001; dx += CELL) for (let dz = -.2; dz <= .2001; dz += CELL) {
+      const k = this.cell(x + dx, z + dz);
+      if (k >= 0) high = Math.max(high, this.heights[k]);
+    }
+    return high;
+  }
+}
+
+/** Clutter flatter than this is stepped over: the pickup rests on it (floor slabs, planks, flat debris). */
+const REST_ON = .45;
+/** At most this far (metres) a pickup is shown beside its server position; pickup range is 1,8 m. */
+const NUDGE = 1.3;
+
 export class PointsOfInterestView {
   readonly root = new T.Group();
+  private readonly sites: { poi: PointOfInterest; root: T.Group; grid?: ClutterGrid }[] = [];
   private readonly world: WorldDefinition;
   private readonly materials = new PropMaterials();
   private readonly smoke = new SmokeColumns();
@@ -850,6 +939,7 @@ export class PointsOfInterestView {
       BUILD[poi.kind](context);
       root.add(sculpt.build('PoI ' + poi.kind));
       this.root.add(root);
+      this.sites.push({ poi, root });
     }
     for (const geometry of [kestrel.body, kestrel.optic, kestrel.magazine, kestrel.pistol.body, kestrel.pistol.optic, kestrel.pistol.magazine]) geometry.dispose();
     kestrel.pistol.slide?.dispose();
@@ -866,6 +956,33 @@ export class PointsOfInterestView {
     this.root.add(library, this.pickupRoot);
   }
 
+  /**
+   * Places a pickup so the PoI's decorative parts do not hide it: on top of low clutter, or up to `NUDGE` metres beside
+   * a taller part (still inside the server's pickup range). Dropped samples away from any PoI stay where they are.
+   */
+  private settle(item: T.Object3D, x: number, z: number): void {
+    const site = this.sites.find(({ poi }) => (poi.x - x) ** 2 + (poi.z - z) ** 2 < (poi.radius + 2.5) ** 2);
+    let px = x, pz = z, rise = 0;
+    if (site) {
+      const grid = site.grid ??= new ClutterGrid(site.poi, site.root, this.world);
+      rise = grid.rise(x, z);
+      if (rise > REST_ON) {
+        let best = Infinity;
+        for (let r = .3; r <= NUDGE + 1e-6 && best > REST_ON; r += .2) {
+          for (let k = 0; k < 12; k++) {
+            const a = k / 12 * Math.PI * 2 + r;
+            const cx = x + Math.cos(a) * r, cz = z + Math.sin(a) * r;
+            const h = grid.rise(cx, cz);
+            if (h < best) { best = h; px = cx; pz = cz; }
+          }
+        }
+        rise = best <= REST_ON ? best : grid.rise(x, z);
+        if (best > REST_ON) { px = x; pz = z; }
+      }
+    }
+    item.position.set(px, groundHeight(this.world, px, pz) + Math.max(0, rise), pz);
+  }
+
   /** Gleicht die Gegenstände mit dem Snapshot ab und animiert Artefakte, Markenstrahlen und Rauch. */
   update(pickups: readonly PickupSnapshot[] | undefined, now: number, reducedMotion = false): void {
     this.pickupRoot.visible = !!pickups;
@@ -877,7 +994,7 @@ export class PointsOfInterestView {
         seen.add(pickup.id);
         if (this.items.has(pickup.id)) continue;
         const item = this.templates.get(pickup.kind)!.clone();
-        item.position.set(pickup.x, groundHeight(this.world, pickup.x, pickup.z), pickup.z);
+        this.settle(item, pickup.x, pickup.z);
         item.rotation.y = (pickup.x * 13.7 + pickup.z * 7.1) % 6.28;
         item.userData.kind = pickup.kind;
         this.pickupRoot.add(item);

@@ -80,6 +80,23 @@ Granaten). Proben haben einen weichen Lichtfleck am Boden in ihrer Farbe.
 Siehe [BIOME_LIFE_AND_SKY](BIOME_LIFE_AND_SKY.md): `Creatures.ts` baut glatte Körper mit Augen, Gliedmaßen und Flossen
 (Körper 1.700–3.100 Dreiecke je Art, instanziert), Rochen schlagen wellenförmig, Vierflügler haben durchscheinende Flügel.
 
+## Korrekturen nach dem ersten Test (01.12.2026)
+
+- **Leuchtspuren** beginnen an der Mündung der gerenderten Waffe (`VisualEffectsManager.add`, Mündung aus dem Pose-Frame des
+  Schusses; eigene, schon vorhergesagte Schüsse über `Agents.muzzleOf`). Vorher begannen sie am Mündungspunkt des Servers,
+  der in der Schulterkamera 40–60 px rechts der Waffe Richtung Bildmitte lag. Ausnahmen: ein direkt an der Mündung
+  blockierter Schuss (keine Spur) und ein Modell, das über 2,5 m vom Serverpunkt entfernt steht.
+- **Lichtstrahlen** (`GodRays.ts`) nehmen nur noch offenen Himmel als Quelle: Solange der Pass läuft, schreibt der Himmel
+  Alpha 0 (`Lighting.markOpenSky`), alles davor Alpha 1; der Pass setzt Alpha wieder auf 1. Lampen im Albatross, helle
+  Rümpfe und sonniger Boden werfen keine Strahlen mehr, Geometrie verdeckt sie.
+- **Relaisstation**: Richtantennen sitzen mit der Schüsselrückseite in einer Gabel, Speisehorn auf der Achse
+  (`dishGeometry`, Scheitel am Ursprung); Konsolenantenne an einer Halterung an der Seitenwand; Mastspitze mit Geländer,
+  Yagi-Antenne auf eigenem Träger und Richtfunkschüssel am Ausleger.
+- **Fundstücke an PoI**: `PointsOfInterestView` rastert die Höhe der PoI-Teile (20 cm) und legt einen Gegenstand auf
+  flache Teile (bis 45 cm) oder bis 1,3 m daneben, wenn er in einem höheren Teil stecken würde (Aufnahmereichweite 1,8 m).
+- **Rumpfwrack** (Kriegsspur `hull-wreck`): die halbe Röhre hat eine Innenhaut und ist von beiden Seiten geschlossen; die
+  Prop-Kanäle von `PropSculpt` sind zweiseitig (Schüsseln, Planen, offene Röhren).
+
 ## Messungen
 
 Chromium, ANGLE/OpenGL, RX 9070 XT, Hoch, 1280 × 720 (`scripts/playtest-planet-detail.mjs`, F2-Telemetrie):
@@ -93,4 +110,6 @@ Relais und Gefallenen), zweiter Einsatz ~0,48 s.
 - `apps/client/test/planet-detail.test.ts`: Kreaturen (endlich, Attribute, Budget), gebackene Gefallene (am Boden, ohne
   Skin-Attribute), Sculpt (ein Mesh je Kanal, geteilte Formen), Kachelgrößen und Sichtweiten je Stufe.
 - Sichtprüfung: `scripts/playtest-planet-detail.mjs [out] [planets]` (Weitblick, Boden, drei PoI, Fundstücke, Relais,
-  Himmel; `DETAIL_PERF=1` für GPU-Zeiten, `DETAIL_ONLY_GROUND=1` für den Bodenvergleich).
+  Himmel; `DETAIL_PERF=1` für GPU-Zeiten, `DETAIL_ONLY_GROUND=1` für den Bodenvergleich, `DETAIL_FIRE=1` Feuerstoß,
+  `DETAIL_DAWN=1` Sonnenaufgang aus dem Albatross, `DETAIL_ONLY_FIRE=1` nur diese beiden).
+- `weapon-vfx.test.ts`: Leuchtspur verlässt die gerenderte Mündung, blockierte Schüsse und weit entfernte Modelle nicht.

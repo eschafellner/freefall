@@ -5,7 +5,7 @@ const SAMPLES = 28;
 
 /**
  * Light shafts (High, inside the existing composer): each pixel marches toward the sun on screen and gathers the bright
- * sky it passes, so gaps between clouds and leaves shoot rays across the image. Strongest with a low sun and broken
+ * open sky it passes (alpha 0 in the scene buffer, see `blendedSky`), so gaps between clouds and leaves shoot rays across the image. Strongest with a low sun and broken
  * cloud; off by night, when the sun is behind the camera or when the strength is zero.
  */
 export function createGodRays(): ShaderPass {
@@ -30,16 +30,18 @@ export function createGodRays(): ShaderPass {
         float decay = 1., light = 0.;
         for (int i = 0; i < ${SAMPLES}; i++) {
           uv -= delta;
-          vec3 c = texture2D(tDiffuse, clamp(uv, vec2(.001), vec2(.999))).rgb;
-          // Only bright pixels close to the sun send rays (sky gaps, silver linings), not sunlit ground far away.
+          vec4 c = texture2D(tDiffuse, clamp(uv, vec2(.001), vec2(.999)));
+          // Only bright open sky close to the sun sends rays (sky gaps, silver linings). The sky writes alpha 0, every
+          // surface alpha 1: lamps, lit hulls and sunlit ground never become sources, and geometry blocks the shafts.
           vec2 s = (uv - sun) * vec2(aspect, 1.);
-          float source = exp(-dot(s, s) * 7.);
-          light += min(max(dot(c, vec3(.2126, .7152, .0722)) - threshold, 0.), 4.) * source * decay;
+          float source = exp(-dot(s, s) * 7.) * (1. - clamp(c.a, 0., 1.));
+          light += min(max(dot(c.rgb, vec3(.2126, .7152, .0722)) - threshold, 0.), 4.) * source * decay;
           decay *= .968;
         }
         vec2 d = (vUv - sun) * vec2(aspect, 1.);
         float near = exp(-dot(d, d) * 1.3);
-        gl_FragColor = vec4(base.rgb + tint * light / float(${SAMPLES}) * strength * near, base.a);
+        // Alpha back to opaque: the open-sky mask must not reach the canvas.
+        gl_FragColor = vec4(base.rgb + tint * light / float(${SAMPLES}) * strength * near, 1.);
       }
     `,
   });

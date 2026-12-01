@@ -171,12 +171,24 @@ export function traceGeometry(id: TraceId): T.BufferGeometry {
     case 'hull-wreck': {
       // Curved hull section with ribs, half buried, torn edge.
       const shellRgb = (p: T.Vector3) => burnt(mix(oliveDark, steel, .4), p, .5);
-      const geometry = new T.CylinderGeometry(1, 1, 1.9, 12, 3, true, 0, Math.PI * 1.1);
-      geometry.rotateZ(Math.PI / 2);
-      geometry.translate(0, -.15, 0);
-      const pos = geometry.getAttribute('position');
-      for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + Math.sin(pos.getX(i) * 7 + pos.getZ(i) * 3) * .06);
-      parts.add(geometry, shellRgb);
+      // The shell is a thin plate: an outer skin and an inner skin facing the other way (single-sided materials showed
+      // only the far half of the pipe from either side).
+      for (const radius of [1, .93]) {
+        const geometry = new T.CylinderGeometry(radius, radius, 1.9, 12, 3, true, 0, Math.PI * 1.1).toNonIndexed();
+        geometry.rotateZ(Math.PI / 2);
+        geometry.translate(0, -.15, 0);
+        const pos = geometry.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) pos.setY(i, pos.getY(i) + Math.sin(pos.getX(i) * 7 + pos.getZ(i) * 3) * .06);
+        if (radius < 1) {
+          // Reverse the winding: the inner skin faces the pipe's axis.
+          for (let i = 0; i < pos.count; i += 3) {
+            const x = pos.getX(i + 1), y = pos.getY(i + 1), z = pos.getZ(i + 1);
+            pos.setXYZ(i + 1, pos.getX(i + 2), pos.getY(i + 2), pos.getZ(i + 2));
+            pos.setXYZ(i + 2, x, y, z);
+          }
+        }
+        parts.add(geometry, radius < 1 ? (p) => scale(shellRgb(p), .55) : shellRgb);
+      }
       for (let k = 0; k < 4; k++) {
         const x = -.8 + k * .53;
         parts.limb([x, -.95, -.92], [x, .7, -.4], .05, .05, 4, () => rust, false);

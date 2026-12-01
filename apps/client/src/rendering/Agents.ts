@@ -165,6 +165,12 @@ export class PlayerView {
     if (me) this.models[me.slot].root.visible = false;
   }
 
+  /** World position of the rendered muzzle of an operator's held weapon (tracer origin); false when not shown. */
+  muzzleOf(shooter: PlayerState | undefined, target: T.Vector3): boolean {
+    const model = shooter ? this.models[shooter.slot] : undefined;
+    return !!model && model.lampOrigin(target);
+  }
+
   queueShot(cue: WeaponCue, shooter: PlayerState | undefined, now: number, present: PresentShot): boolean {
     if (!shooter) return false;
     this.models[shooter.slot].queueShot(cue, now, present);

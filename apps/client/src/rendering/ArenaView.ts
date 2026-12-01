@@ -437,6 +437,8 @@ export class ArenaView {
   }
 
   /** Predicted gameplay recoil of the local weapon. Moves the camera (and crosshair) onto the server's shot line. */
+  private readonly muzzle = new T.Vector3();
+
   setRecoil(pitch: number, yaw: number): void {
     this.recoilPitch = pitch;
     this.recoilYaw = yaw;
@@ -460,10 +462,13 @@ export class ArenaView {
     const slot = event.slot ?? 'primary';
     const present: PresentShot = (weapon, at) => {
       if (weapon) this.effects.fire(weapon, slot, at, local, this.camera);
+      // Tracers leave the rendered barrel (the pose of this very frame), not the server's muzzle estimate. Own shots were
+      // already presented by the prediction and arrive here without a weapon: they use the shooter's model directly.
+      const muzzle = weapon ? weapon.muzzle(this.muzzle) : this.players.muzzleOf(shooter, this.muzzle) ? this.muzzle : undefined;
       // A shot shell presents every pellet: its own tracer, impact and, on a kill, the fall of that enemy.
       for (const ray of shotRays(event)) {
         const fallen = ray.impact?.kind === 'enemy' && ray.eliminated ? this.horde.hit(ray.enemy, at, true) : undefined;
-        this.effects.add(ray, at, this.camera, local, fallen);
+        this.effects.add(ray, at, this.camera, local, fallen, muzzle);
       }
       audio();
     };
@@ -674,6 +679,8 @@ export class ArenaView {
       // The shafts read the scene before bloom; the sanitize pass must run for them.
       if (this.post.rays.enabled) this.post.sanitize.enabled = true;
     }
+    // The sky marks itself as open sky (alpha 0) only while the shaft pass runs and writes alpha 1 again.
+    this.light.markOpenSky(Boolean(this.post?.rays.enabled && post));
     this.players.night = mode === 'surface' && !state?.result ? this.light.night : 0;
     operation?.descent.update(flying && state ? state : undefined, missionTick, low, this.scene, groundBelow,
       operation.ship.root.position.y);

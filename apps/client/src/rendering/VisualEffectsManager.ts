@@ -215,8 +215,13 @@ export class VisualEffectsManager {
     this.weaponFire.dispose();
   }
 
-  add(shot: ShotEvent, now: number, camera: T.Camera, local: boolean, fallen?: EnemyPose): void {
-    this.addEffect({ x: shot.toX, y: shot.toY, z: shot.toZ }, shot.impact, shot.tick ?? 0, now, camera, local, shot, fallen);
+  /**
+   * `muzzle`: world position of the rendered muzzle of the shooter's weapon. The tracer starts there, so it leaves the
+   * barrel the player sees instead of the server's muzzle estimate (which sits nearer the aim line, toward the screen
+   * centre in the over-the-shoulder view).
+   */
+  add(shot: ShotEvent, now: number, camera: T.Camera, local: boolean, fallen?: EnemyPose, muzzle?: T.Vector3): void {
+    this.addEffect({ x: shot.toX, y: shot.toY, z: shot.toZ }, shot.impact, shot.tick ?? 0, now, camera, local, shot, fallen, muzzle);
   }
 
   melee(event: MeleeEvent, now: number, camera: T.Camera, local: boolean, fallen?: EnemyPose): void {
@@ -227,7 +232,7 @@ export class VisualEffectsManager {
   }
 
   private addEffect(contact: CombatPosition, impact: ShotImpact | undefined, tick: number, now: number, camera: T.Camera,
-    local: boolean, shot?: ShotEvent, fallen?: EnemyPose): void {
+    local: boolean, shot?: ShotEvent, fallen?: EnemyPose, muzzle?: T.Vector3): void {
     const { x, y, z } = contact;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) return;
     const material = impact?.kind === 'world' ? (Object.hasOwn(IMPACTS, impact.surface) ? IMPACTS[impact.surface] : IMPACTS.neutral)
@@ -262,9 +267,14 @@ export class VisualEffectsManager {
     slot.contact = contact;
     slot.tick = tick;
     slot.started = now;
-    slot.startX = shot?.traceFrom?.x ?? shot?.fromX ?? x;
-    slot.startY = shot?.traceFrom?.y ?? shot?.fromY ?? y;
-    slot.startZ = shot?.traceFrom?.z ?? shot?.fromZ ?? z;
+    const fromX = shot?.traceFrom?.x ?? shot?.fromX ?? x, fromY = shot?.traceFrom?.y ?? shot?.fromY ?? y, fromZ = shot?.traceFrom?.z ?? shot?.fromZ ?? z;
+    // The rendered barrel replaces the server's start when both describe the same shot: a visible ray (not blocked right
+    // at the muzzle) and a barrel within reach of the server's muzzle (not a model far off from its snapshot).
+    const visible = shot && muzzle && Number.isFinite(muzzle.x + muzzle.y + muzzle.z)
+      && Math.hypot(x - fromX, y - fromY, z - fromZ) > .08 && Math.hypot(muzzle.x - fromX, muzzle.y - fromY, muzzle.z - fromZ) < 2.5;
+    slot.startX = visible ? muzzle.x : fromX;
+    slot.startY = visible ? muzzle.y : fromY;
+    slot.startZ = visible ? muzzle.z : fromZ;
     const dx = x - slot.startX, dy = y - slot.startY, dz = z - slot.startZ;
     const range = Math.hypot(dx, dy, dz);
     const inverse = range > 0 ? 1 / range : 0;

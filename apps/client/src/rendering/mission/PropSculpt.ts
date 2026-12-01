@@ -29,7 +29,8 @@ export class PropMaterials {
   constructor() {
     const channels = {} as Record<SculptChannel, T.MeshStandardMaterial>;
     for (const [name, [wear, roughness, metalness]] of Object.entries(CHANNELS)) {
-      const material = applySurfaceWear(surfaceMaterial({ vertexColors: true, roughness, metalness }), wear);
+      // Two-sided: dishes, torn plates, open tubes and tent sheets are single surfaces that must read from behind too.
+      const material = applySurfaceWear(surfaceMaterial({ vertexColors: true, roughness, metalness, side: T.DoubleSide }), wear);
       material.name = 'prop/' + name;
       channels[name as SculptChannel] = material;
     }
@@ -145,6 +146,17 @@ export function roundedBox(w: number, h: number, d: number, bevel: number): T.Bu
   }
   return shape;
 }
+
+/**
+ * Parabolic-looking dish (a sphere cap) with its apex at the origin, opening along +Y. Turn it with `aimDish` so the
+ * back of the dish sits on its mount instead of floating a sphere radius away from it.
+ */
+export function dishGeometry(radius: number, spread = .28, segments = 20): T.BufferGeometry {
+  return new T.SphereGeometry(radius, segments, 6, 0, Math.PI * 2, 0, Math.PI * spread).translate(0, -radius, 0).rotateX(Math.PI);
+}
+
+/** Pitch that turns the +Y opening of a dish toward local −Z, raised by `elevation` radians. */
+export const dishPitch = (elevation: number) => -(Math.PI / 2 - elevation);
 
 /** Darker or lighter shade of a hex colour (stencils, worn edges). */
 export function shadeHex(hex: number, factor: number): number {

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { CARRY_ITEMS, NET, groundHeight, relayCompound } from '@freefall/shared';
 import type { CarryItemSnapshot, GrowthSnapshot, MissionDefinition, ObjectiveSnapshot, RelayPart, StructureSnapshot, WorldDefinition } from '@freefall/shared';
-import { PropMaterials, Sculpt, frame, roundedBox, shadeHex } from './PropSculpt.ts';
+import { PropMaterials, Sculpt, dishGeometry, dishPitch, frame, roundedBox, shadeHex } from './PropSculpt.ts';
 import { corpseGeometry, corpseWardrobe } from './OperatorCorpse.ts';
 import { LOOK_PRESETS } from '../characters/operator/Catalog.ts';
 
@@ -151,13 +151,25 @@ export class RelayStationView {
           for (let y = 2.5; y < 13.5; y += 1.2) { const k = at(y); p.custom(new T.TorusGeometry(.32 * k, .012, 4, 12, Math.PI).rotateX(Math.PI / 2).translate(0, y, .62 * k + .02), DARK); }
           // Plattform, Antennen und Richtfunkschüssel.
           p.box(DARK, 0, 13.9, 0, 1.2, .06, 1.2, .01);
+          // Geländer der Plattform: Pfosten mit umlaufendem Handlauf.
           for (const [x, z] of [[-.6, -.6], [.6, -.6], [-.6, .6], [.6, .6]]) p.box(STEEL, x, 14.25, z, .03, .7, .03, 0);
+          for (const [x, z, w2, d2] of [[0, -.6, 1.23, .03], [0, .6, 1.23, .03], [-.6, 0, .03, 1.23], [.6, 0, .03, 1.23]]) p.box(STEEL, x, 14.58, z, w2, .03, d2, 0);
+          // Mittelmast mit Stabantenne und Yagi-Antenne: die Elemente sitzen quer auf ihrem eigenen Träger.
           p.tube(STEEL, 0, 14.6, 0, .03, .05, 1.4, 0, 0, 8);
-          p.tube(STEEL, .25, 15.1, .25, .015, .015, 1.6, 0, 0, 6);
-          for (let k = 0; k < 4; k++) p.box(STEEL, -.25, 14.2 + k * .25, -.25, .5 - k * .08, .02, .02, 0, 0, 0, Math.PI / 4);
-          p.tube(DARK, 0, 12.6, -.62, .05, .05, .3, Math.PI / 2, 0, 8);
-          p.custom(new T.SphereGeometry(.75, 20, 6, 0, Math.PI * 2, 0, Math.PI * .3).rotateX(-Math.PI / 2 - .35).translate(0, 12.6, -.95), 0x9a9c90);
-          p.tube(DARK, 0, 12.55, -1.25, .03, .03, .5, Math.PI / 2 - .35, 0, 6);
+          p.tube(STEEL, .25, 15.0, .25, .015, .015, 1.4, 0, 0, 6);
+          p.box(DARK, .25, 14.32, .25, .06, .06, .06, .01);
+          p.tube(STEEL, -.25, 14.6, -.25, .02, .02, 1.3, 0, 0, 6);
+          p.box(DARK, -.25, 14.0, -.25, .06, .06, .06, .01);
+          p.tube(STEEL, -.25, 15.15, -.25 - .35, .012, .012, .7, Math.PI / 2, 0, 6);
+          for (let k = 0; k < 5; k++) p.tube(STEEL, -.25, 15.15, -.25 - k * .16, .008, .008, .5 - k * .06, 0, Math.PI / 2, 5);
+          // Richtfunkschüssel am Ausleger: Rückseite sitzt am Halter, Speisehorn auf der Achse.
+          p.tube(DARK, 0, 12.6, -.6, .05, .05, .34, Math.PI / 2, 0, 8);
+          p.box(DARK, 0, 12.6, -.78, .16, .16, .06, .01);
+          const tilt = .3, axis = new T.Vector3(0, Math.sin(tilt), -Math.cos(tilt));
+          p.custom(dishGeometry(.72, .3).rotateX(dishPitch(tilt)).translate(0, 12.6, -.8), 0x9a9c90);
+          const horn = new T.Vector3(0, 12.6, -.8).addScaledVector(axis, .48);
+          for (const side of [-1, 1]) p.segment(DARK, [side * .5, 12.6 + axis.y * .12, -.8 + axis.z * .12 + .02], horn.toArray(), .012, .012, 4, false);
+          p.tube(DARK, horn.x, horn.y, horn.z, .035, .05, .12, Math.PI / 2 - tilt, 0, 8);
           // Kabelbündel den Mast hinunter.
           p.segment(RUBBER, [.5, 13, -.45], [.55, .6, -.55], .035, .035, 6, false);
           p.segment(RUBBER, [.55, .6, -.55], [1.6, .05, -1.2], .035, .035, 6, false);
@@ -205,8 +217,10 @@ export class RelayStationView {
           p.box(0x1b1f1f, 0, 1.085, -.065, w * .84, .012, d * .6, .004, .4);
           for (let k = 0; k < 5; k++) p.box(0x2a2f2c, -w * .32 + k * w * .16, 1.0, d * .38, w * .1, .03, .05, .008, .4);
           p.box(HAZARD, 0, .15, d / 2 + .01, w * .9, .1, .01, .002);
-          // Antennenstab und Kabelauslass.
-          p.tube(0x6f766a, w * .42, 1.55, d * .3, .012, .015, .9, 0, 0, 6);
+          // Antennenstab an einer Halterung an der Seitenwand, Kabelauslass hinten.
+          p.box(0x6f766a, w / 2 + .03, .62, -d * .28, .06, .14, .08, .01);
+          p.tube(0x6f766a, w / 2 + .05, 1.15, -d * .28, .01, .016, 1.1, 0, 0, 6);
+          p.tube(DARK, w / 2 + .05, 1.72, -d * .28, .02, .02, .04, 0, 0, 8);
           p.segment(RUBBER, [-w * .3, .2, -d / 2], [-w * .6, .03, -d], .03, .03, 6, false);
         });
         add(m.screen, 0, 1.094, -.04, w * .78, .012, d * .52).rotation.x = .4;
@@ -217,8 +231,9 @@ export class RelayStationView {
           p.box(DARK, 0, .78, 0, w, 1.45, d, .03);
           p.box(shadeHex(DARK, 1.2), 0, 1.53, 0, w * 1.1, .05, d * 1.12, .01);
           // Schranktür mit Scharnieren, Lüftungsschlitzen und Warnschild.
-          p.box(shadeHex(DARK, 1.1), 0, .8, -d / 2 - .01, w * .9, 1.3, .02, .01);
-          for (let k = 0; k < 5; k++) p.box(0x1b1f1f, 0, .38 + k * .06, -d / 2 - .022, w * .55, .02, .005, .001);
+          p.box(shadeHex(DARK, 1.35), 0, .8, -d / 2 - .01, w * .9, 1.3, .02, .01);
+          for (let k = 0; k < 5; k++) p.box(0x14171a, 0, .62 + k * .07, -d / 2 - .022, w * .55, .025, .006, .001);
+          for (const y of [.35, 1.25]) p.box(0x6f766a, -w * .45, y, -d / 2 - .02, .03, .1, .03, .005);
           p.box(HAZARD, 0, .4, -d / 2 - .025, w * .7, .1, .005, .001);
           p.box(0xe9e4d4, 0, 1.35, -d / 2 - .025, w * .4, .12, .004, .001);
           p.box(0x6f766a, w * .35, .9, -d / 2 - .04, .04, .14, .04, .01);
@@ -237,12 +252,17 @@ export class RelayStationView {
         });
         s.part('metal', null, (p) => {
           p.gloss = .55;
-          // Schwenk-Neige-Kopf mit Richtantenne (Parabol) und Speisehorn.
+          // Schwenk-Neige-Kopf mit Gabel; die Schüssel sitzt mit der Rückseite in der Gabel, das Speisehorn auf der Achse.
           p.tube(0x6f766a, 0, 1.15, 0, .07, .09, .3, 0, 0, 10);
-          p.box(DARK, 0, 1.35, 0, .3, .12, .2, .02);
-          p.custom(new T.SphereGeometry(.42, 20, 6, 0, Math.PI * 2, 0, Math.PI * .28).rotateX(-Math.PI / 2 + .5).translate(0, 1.75, -.12), 0x9a9c90);
-          p.tube(0x6f766a, 0, 1.85, -.35, .015, .015, .55, Math.PI / 2 - .5, 0, 6);
-          p.tube(DARK, 0, 1.97, -.58, .04, .03, .1, Math.PI / 2 - .5, 0, 8);
+          p.box(DARK, 0, 1.33, 0, .3, .08, .22, .02);
+          for (const side of [-1, 1]) p.box(DARK, side * .13, 1.5, 0, .04, .3, .08, .01);
+          p.tube(0x6f766a, 0, 1.58, 0, .025, .025, .3, 0, Math.PI / 2, 8);
+          const tilt = .45, axis = new T.Vector3(0, Math.sin(tilt), -Math.cos(tilt));
+          const apex = new T.Vector3(0, 1.58, 0).addScaledVector(axis, .05);
+          p.custom(dishGeometry(.4, .3).rotateX(dishPitch(tilt)).translate(apex.x, apex.y, apex.z), 0x9a9c90);
+          const horn = apex.clone().addScaledVector(axis, .3);
+          p.segment(0x6f766a, apex.clone().addScaledVector(axis, .04).toArray(), horn.toArray(), .012, .012, 5, false);
+          p.tube(DARK, horn.x, horn.y, horn.z, .035, .025, .08, Math.PI / 2 - tilt, 0, 8);
         });
         break;
       case 'sandbag': {
