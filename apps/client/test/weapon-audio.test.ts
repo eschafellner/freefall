@@ -37,14 +37,19 @@ function makeAudioProbe(load = true) {
   engine.settings.enabled = true;
   const created: { file: string; at: number }[] = [];
   let stopped = 0;
-  const param = () => ({ value: 0 });
+  let oscillators = 0;
+  const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {} });
   const node = () => ({
     gain: param(), pan: param(), frequency: param(), Q: param(),
     connect: (destination: unknown) => destination, disconnect() {},
   });
   const context = {
     currentTime: 0, state: 'running',
-    createGain: node, createStereoPanner: node, createBiquadFilter: node,
+    createGain: node, createStereoPanner: node, createBiquadFilter: node, createWaveShaper: node,
+    createOscillator: () => {
+      oscillators++;
+      return { ...node(), start() {}, stop() {} };
+    },
     createBufferSource: () => ({
       ...node(), playbackRate: param(), buffer: undefined as { id: string } | undefined,
       start(at: number) { created.push({ file: this.buffer!.id, at }); },
@@ -55,7 +60,7 @@ function makeAudioProbe(load = true) {
   engine.bus = () => node() as unknown as AudioNode;
   engine.assets.get = (id) => load ? { id, duration: id.endsWith('distant') ? .24 : .226 } as unknown as AudioBuffer : undefined;
   engine.preload = () => {};
-  return { engine, context, weapons: new WeaponAudio(engine), created, stopped: () => stopped };
+  return { engine, context, weapons: new WeaponAudio(engine), created, stopped: () => stopped, oscillators: () => oscillators };
 }
 
 test('four rifles submit 80 one-shots to bounded audio voices, with near variations and a spatial distant sample', () => {
@@ -79,6 +84,16 @@ test('four rifles submit 80 one-shots to bounded audio voices, with near variati
   weapons.clearTransient();
   assert.equal(engine.activeVoices, 0);
   assert.equal(stopped(), created.length);
+});
+
+test('recorded shots get a synthesised low end; distant ones keep only the soft sub', () => {
+  const { weapons, oscillators } = makeAudioProbe();
+  const listener = { x: 0, y: 1, z: 0, yaw: 0 };
+  assert.equal(weapons.shot('shotgun', 'own', listener, listener, true), true);
+  // Saturated punch and clean sub.
+  assert.equal(oscillators(), 2);
+  assert.equal(weapons.shot('rifle', 'far', { ...listener, x: 140 }, listener, false), true);
+  assert.equal(oscillators(), 3);
 });
 
 test('missing or suspended samples never schedule a fallback or a deferred ghost shot', () => {

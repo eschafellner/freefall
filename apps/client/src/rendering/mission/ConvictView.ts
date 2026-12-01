@@ -4,15 +4,19 @@ import type { ConvictSnapshot, WorldDefinition } from '@freefall/shared';
 import { PlayerVisualController } from '../characters/PlayerVisualController.ts';
 import type { PresentShot, WeaponCue } from '../characters/PlayerVisualController.ts';
 import { PlayerRigBatches } from '../characters/PlayerRigBatches.ts';
-import { createOperatorWardrobe } from '../characters/operator/Catalog.ts';
+import { CONVICT_LOOKS, createOperatorWardrobe } from '../characters/operator/Catalog.ts';
 import { createKestrel } from '../weapons/Kestrel.ts';
 
+import { ConvictMotion } from './ConvictMotion.ts';
 import { stencil } from './ShipParts.ts';
 
 export class ConvictView {
   private readonly wardrobe = createOperatorWardrobe();
   private readonly rifle = createKestrel();
-  private readonly models = Array.from({ length: 4 }, () => new PlayerVisualController(this.wardrobe, this.rifle, 0xc47541, false));
+  /** Every convict wears the same overall, but each has its own headgear and kit, so the four read as individuals. */
+  private readonly models = Array.from({ length: 4 }, (_, index) =>
+    new PlayerVisualController(this.wardrobe, this.rifle, 0xc47541, false, [], CONVICT_LOOKS[index % CONVICT_LOOKS.length]));
+  private readonly motion = new ConvictMotion();
   private readonly batch: PlayerRigBatches;
   /** Backpack stencils (own geometry, material and canvas texture per convict). */
   private readonly signs: T.Mesh[] = [];
@@ -29,15 +33,18 @@ export class ConvictView {
 
   draw(convicts: readonly ConvictSnapshot[], tick: number, now: number, dt: number, camera: T.Camera, hidden: boolean, world?: WorldDefinition): void {
     for (const model of this.models) model.root.visible = false;
-    if (!hidden) for (const convict of convicts) {
-      const model = this.models[convict.slot];
-      const offset = Math.hypot(model.root.position.x - convict.x, model.root.position.z - convict.z);
-      const blend = offset > 4 || !model.root.position.lengthSq() ? 1 : 1 - Math.exp(-dt * 15);
-      const x = T.MathUtils.lerp(model.root.position.x, convict.x, blend);
-      const z = T.MathUtils.lerp(model.root.position.z, convict.z, blend);
-      model.draw(convict.id, 0, convict.hp, x, z, convict.yaw, 0, convict.state === 'FIRING',
-        convict.state === 'MOVING', convict.reloadUntil, tick, now, dt, false, undefined, undefined, groundHeight(world, x, z));
-      if (convict.lastHitAt && tick - convict.lastHitAt < 5 && convict.hp) model.root.rotateZ((5 - (tick - convict.lastHitAt)) * .018);
+    if (hidden) this.motion.reset();
+    else {
+      const fresh = this.motion.frame(convicts, now);
+      for (const convict of convicts) {
+        const model = this.models[convict.slot];
+        if (!model) continue;
+        const { x, z } = this.motion.position(convict.slot, convict.x, convict.z, now, fresh);
+        // Convicts march at 5.1 m/s: a run, never a sprint. A hit plays the rig's flinch (falling hp); the old extra
+        // root roll accumulated every frame and tipped the model sideways into the ground.
+        model.draw(convict.id, 0, convict.hp, x, z, convict.yaw, 0, convict.state === 'FIRING',
+          false, convict.reloadUntil, tick, now, dt, false, undefined, undefined, groundHeight(world, x, z));
+      }
     }
     for (const model of this.models) model.expireShots(now);
     this.batch.draw(camera);

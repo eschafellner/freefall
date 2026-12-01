@@ -14,4 +14,17 @@ Jede Mission initialisiert vier Convicts mit instancebezogenen Entity-IDs. Sie r
 | Albtraum | `restricted-issue` | `kestrel-restricted` | 84 / 0 |
 | FREEFALL | `minimum-issue` | `kestrel-minimum` | 72 / 0 |
 
-Die provisorischen Datenprofile skalieren auch Waffenschaden, Feuerrate und Magazingröße. Der Server bestimmt alle Werte. Die Clientmodelle verwenden das Soldatenrig in der Variante `convict` (Overall mit Reflexstreifen, Atemmaske, Gewahrsamshalsband, Schrottplatten) und die vorhandenen Waffen. [Charaktersystem](CHARACTER_SYSTEM.md) Individuelle Rüstungs- und Waffenmodelle pro Profil sowie animiertes Sitzen stehen aus. Balancing und Übernahme in eine spätere Equipment-Registry sind offen.
+Die provisorischen Datenprofile skalieren auch Waffenschaden, Feuerrate und Magazingröße. Der Server bestimmt alle Werte. Die Clientmodelle verwenden das Soldatenrig mit den Convict-Teilen aus [Convict.ts](../apps/client/src/rendering/characters/operator/kit/Convict.ts) und die vorhandenen Waffen. [Charaktersystem](CHARACTER_SYSTEM.md)
+
+Alle tragen denselben Overall mit Reflexstreifen und Panzertape-Flicken, ein Gewahrsamshalsband, Handgelenksfesseln mit Statuslicht, Knie- und Schienbeinplatten und einen Seesack mit Schlafrolle. Weste und Kopf unterscheiden sich pro Slot (`CONVICT_LOOKS`):
+
+| Slot | Weste | Kopf |
+| --- | --- | --- |
+| C–01 | Festgeschnallte Schrottplatten | Haube, Atemmaske mit Doppelfilter, Brille |
+| C–02 | Geschweißte Plattenweste mit Magazintaschen | Strickmütze, hochgeschobene Brille, Halstuch |
+| C–03 | Festgeschnallte Schrottplatten | Verbeulter Helm mit Sehschlitz-Visier |
+| C–04 | Geschweißte Plattenweste mit Magazintaschen | Rasierter Kopf, Funkbügel, Halbmaske |
+
+Missionszustände kommen nur mit 5 Hz an. Pro Snapshot rückt ein laufender Convict deshalb etwa einen Meter vor. `ConvictMotion` fährt jeden Snapshot als gleichförmiges Segment über das gemessene Snapshot-Intervall ab. Die Laufanimation sieht so die echte Marschgeschwindigkeit von 5,1 m/s und bleibt im Laufschritt. Zuvor schwankte die Geschwindigkeit fünfmal pro Sekunde zwischen etwa 2,7 und 6,8 m/s, und der Gang flackerte zwischen Gehen, Laufen und Sprint. Treffer spielen die Zuckreaktion des Rigs. Die frühere zusätzliche Rollbewegung der Wurzel summierte sich jedes Frame auf und kippte Modelle seitlich in den Boden.
+
+Individuelle Rüstungs- und Waffenmodelle pro Schwierigkeitsprofil sowie animiertes Sitzen stehen aus. Balancing und Übernahme in eine spätere Equipment-Registry sind offen.

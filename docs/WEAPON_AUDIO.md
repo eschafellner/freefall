@@ -2,6 +2,17 @@
 
 Die Kestrel AR-01 und die P-01 verwenden jeweils zwei Nahaufnahmen und eine eigene Distanzaufnahme. Ein gültiger Schuss startet eine kurze Einmalwiedergabe. Distanzübergänge überblenden zwei Aufnahmen innerhalb derselben Stimme. Tonhöhe ±2 % und Pegel ±4 % variieren pro Schuss. Die Aufnahme trägt Transiente, Waffenmechanik und Ausklang. Ein zusätzliches, leises Metall-Foley begleitet gelegentlich lokale Kestrel-Hülsen auf harten Oberflächen.
 
+## Tiefe und Druck
+
+Die kurzen Nahaufnahmen tragen den Knall, aber kaum Druck. Ohne Zusatz lag der Anteil unter 150 Hz rund 19 dB unter dem Gesamtpegel. Darum hebt ein Low-Shelf bei 170 Hz jede Schussaufnahme an: um 3,5 dB nah, um 60 % davon in der Distanzaufnahme. Zusätzlich legt `WeaponAudio.body` innerhalb derselben Stimme eine synthetische Tiefe darunter:
+
+- Ein gesättigter, fallender Sinus gibt den Punch. Seine Obertöne bleiben auch auf kleinen Lautsprechern hörbar.
+- Ein sauberer Sinus liefert den Sub.
+- Tiefpassgefiltertes Rauschen bildet den Mündungsdruck.
+- In der Ferne bleibt nur ein weicher, dumpfer Nachhall.
+
+Grundfrequenz und Stärke kommen pro Waffe aus `combat.json › audio.weapons.*.bodyHz/bodyGain`. Schwere Waffen (Cerberus, Kaibal) klingen dadurch tiefer und länger als Pistole und MP-99. Den Gesamtanteil steuert `SHOT_BODY_MIX` in [WeaponAudio.ts](../apps/client/src/audio/WeaponAudio.ts). Alle Schichten enden innerhalb der reservierten Stimmlänge. Das Stimmenbudget ändert sich deshalb nicht. Im Offline-Render einer Kestrel-Salve steigt der Anteil unter 150 Hz um etwa 16 dB, die Spitzen bleiben mit −9 dBFS unter dem Master-Limiter.
+
 ## Ereignisse und Lebenszyklus
 
 - Lokale Schüsse nutzen `Game.predictShot`. Ein Echo einer bereits hörbaren Vorhersage erzeugt keinen zweiten Klang. Schüsse, die vor dem Laden des Samples vorausgesagt wurden, können bei rechtzeitiger Bestätigung aus der vorhandenen Aufnahme erklingen.

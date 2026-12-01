@@ -25,6 +25,10 @@ interface Voice {
 type HandlingCue = 'remove' | 'insert' | 'finish' | 'switch';
 const HANDLING_LATE_TICKS = 3;
 const RECORDED_MAX_TRAVEL_SECONDS = .115;
+/** Level of the synthesised low end under recorded shots, scaled per weapon by `combat.json › audio.weapons.*.bodyGain`. */
+const SHOT_BODY_MIX = .4;
+/** Low-shelf boost of the recorded reports in dB. */
+const SHOT_SHELF_DB = 3.5;
 
 /** Admit only newly observed authoritative transitions. A baseline, a life change or a stale phase is silent. */
 export function weaponHandlingCue(player: PlayerState, previous: PlayerState | undefined, from: number, tick: number):
@@ -198,19 +202,49 @@ export class WeaponAudio {
     return buffer;
   }
 
-  private sample(voice: Voice, buffer: AudioBuffer, pitch: number, level = 1, offset = 0): void {
+  /** `shelf`: low-shelf boost in dB (below ~170 Hz) that thickens thin close-mic recordings. */
+  private sample(voice: Voice, buffer: AudioBuffer, pitch: number, level = 1, offset = 0, shelf = 0): void {
     const context = this.engine.context!;
     const node = context.createBufferSource();
     node.buffer = buffer;
     node.playbackRate.value = pitch;
     const gain = level === 1 ? undefined : context.createGain();
+    const eq = shelf > 0 ? context.createBiquadFilter() : undefined;
+    if (eq) {
+      eq.type = 'lowshelf';
+      eq.frequency.value = 170;
+      eq.gain.value = shelf;
+    }
+    let head: AudioNode = node;
+    if (eq) head = head.connect(eq);
     if (gain) {
       gain.gain.value = level;
-      node.connect(gain).connect(voice.out);
-    } else node.connect(voice.out);
+      head = head.connect(gain);
+    }
+    head.connect(voice.out);
     voice.sources.add(node);
-    node.onended = () => { voice.sources.delete(node); node.disconnect(); gain?.disconnect(); };
+    node.onended = () => { voice.sources.delete(node); node.disconnect(); eq?.disconnect(); gain?.disconnect(); };
     node.start(voice.at + offset);
+  }
+
+  /**
+   * Synthesised low end under a recorded report: the short close-mic samples carry the crack and the action but little
+   * chest pressure. A saturated, falling sine gives the punch (its harmonics stay audible on small speakers), a clean
+   * sine the sub and low-passed noise the muzzle blast. Heavier weapons (`bodyGain`) get a longer, lower body. With
+   * distance the punch fades and only a soft boom remains. Every layer ends inside the reserved voice length.
+   */
+  private body(voice: Voice, sound: WeaponSound, span: number, closeness: number): void {
+    const { bodyHz, bodyGain } = COMBAT.audio.weapons[sound];
+    const weight = SHOT_BODY_MIX * bodyGain;
+    const heavy = Math.max(0, Math.min(1, (bodyGain - .5) / .7));
+    const room = Math.max(.04, span - .015);
+    const hz = bodyHz * (.97 + this.rand() * .06);
+    const { at } = voice;
+    const far = 1 - closeness;
+    this.tone(voice, at, Math.min(room, .075 + .06 * heavy), hz * 2.5, hz * .9, .5 * weight * closeness, 'sine', true);
+    this.tone(voice, at + .003, Math.min(room, .15 + .14 * heavy), hz * 1.15, hz * .5, .42 * weight * (.4 + .6 * closeness));
+    this.noise(voice, at, Math.min(room, .07 + .07 * heavy), 'lowpass', 1100, .7, .3 * weight * closeness, .0015, 170);
+    if (far > .05) this.noise(voice, at + .012, Math.min(room, .22), 'lowpass', 300, .5, .24 * weight * far, .012, 90);
   }
 
   shot(sound: WeaponSound, shooter: string, source: SoundSource, listener: Listener, own: boolean, hardFloor = false): boolean {
@@ -232,8 +266,9 @@ export class WeaponAudio {
     const priority = own ? PRIORITY.threat - 1 : PRIORITY.combat - Math.min(14, distance / 6);
     const voice = this.voice(shooter, source, listener, own, length, profile.level * (.96 + this.rand() * .08), priority, true, profile.voices);
     if (!voice) return false;
-    if (near) this.sample(voice, near, pitch, distant ? 1 - mix : 1);
-    if (distant) this.sample(voice, distant, pitch, near ? mix : 1);
+    if (near) this.sample(voice, near, pitch, distant ? 1 - mix : 1, 0, SHOT_SHELF_DB);
+    if (distant) this.sample(voice, distant, pitch, near ? mix : 1, 0, SHOT_SHELF_DB * .6);
+    this.body(voice, sound, length, 1 - mix);
     if (casing) {
       this.sample(voice, casing, 1, .24, casingOffset);
       this.counts.casing++;

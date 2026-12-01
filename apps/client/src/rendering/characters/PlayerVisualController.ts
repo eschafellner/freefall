@@ -216,6 +216,8 @@ export class PlayerVisualController {
     const tilt = dropping === 'fall' ? -1.2 : 0;
     this.dropTilt = fresh ? tilt : this.dropTilt + (tilt - this.dropTilt) * (1 - Math.exp(-dt * 5));
     this.root.rotation.x = this.dropTilt;
+    // Nothing rolls the whole rig; clear what a view may have left behind so the model always stands upright.
+    this.root.rotation.z = 0;
     if (Math.abs(this.dropTilt) > 1e-3) this.root.position.y += .9 * Math.sin(-this.dropTilt);
     this.jetpack.visible = falling;
     const flame = this.jetpack.getObjectByName('flame');
