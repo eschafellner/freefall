@@ -1,6 +1,5 @@
-import type { SupportKind } from '@freefall/shared';
 import { MAX_PITCH, wrapAngle } from '@freefall/shared';
-import type { DiveIntent, EquipmentCommand, PlayerInput, PostureCommand } from '@freefall/shared';
+import type { DiveIntent, EquipmentCommand, PlayerInput, PostureCommand, TacticalCommand } from '@freefall/shared';
 
 import { cameraPreferences } from '../rendering/CameraPreferences.ts';
 import { bindings, inputContext, keyboardCode } from './Bindings.ts';
@@ -19,10 +18,23 @@ export function analogMovement(x: number, y: number): Pick<DiveIntent, 'forward'
   return { forward: -y / length * strength, strafe: x / length * strength };
 }
 
+/**
+ * Eingabefeld der Taktikausrüstung: Solange es offen ist, steuert die Maus seinen Cursor statt der Kamera und die LMB
+ * zeichnet statt zu feuern. Sprint und Abzug gehen dann nicht an den Server.
+ */
+export interface PointerCapture {
+  move(dx: number, dy: number): void;
+  down(): void;
+  up(): void;
+}
+
 export class DesktopInput {
   yaw = 0;
   pitch = -0.12;
   lastAction?: InputAction;
+  /** Offenes Eingabefeld (Taktikausrüstung). */
+  capture?: PointerCapture;
+  private tacticalCommand?: TacticalCommand;
   private posture?: PostureCommand;
   private diveIntent?: DiveIntent;
   private acquiredAt = -Infinity;
@@ -36,7 +48,7 @@ export class DesktopInput {
   private readonly canvas: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement, onLock: (locked: boolean) => void, onError: () => void, onIdle: () => void, onInteract: () => void, onBalloon: () => void,
-    onPing: () => void = () => {}, onSupport: (kind: SupportKind) => void = () => {}) {
+    onPing: () => void = () => {}, onTactical: () => void = () => {}) {
     this.canvas = canvas;
     const options = { signal: this.listeners.signal };
     const clear = () => {
@@ -72,8 +84,7 @@ export class DesktopInput {
       if (action === 'INTERACT') onInteract();
       if (action === 'BALLOON') onBalloon();
       if (action === 'PING') onPing();
-      if (action === 'SUPPORT_SUPPLY') onSupport('supply');
-      if (action === 'SUPPORT_BARRAGE') onSupport('barrage');
+      if (action === 'TACTICAL_PAD') onTactical();
       if (action === 'RELOAD') this.reloadPressed = true;
       if (action in EQUIPMENT) this.equipment = EQUIPMENT[action as keyof typeof EQUIPMENT];
       if (action in POSTURE) {
@@ -93,9 +104,18 @@ export class DesktopInput {
       if (keyboardCode(event.code) !== 'Shift' || !event.shiftKey) this.keys.delete(keyboardCode(event.code));
     }, options);
     window.addEventListener('mousedown', (event) => {
+      // Bei offenem Eingabefeld zeichnet die linke Maustaste das Muster (sie feuert nicht).
+      if (this.capture && event.button === 0 && this.active) {
+        event.preventDefault();
+        this.capture.down();
+        return;
+      }
       if (press(`Mouse${event.button}`)) event.preventDefault();
     }, options);
-    window.addEventListener('mouseup', (event) => this.keys.delete(`Mouse${event.button}`), options);
+    window.addEventListener('mouseup', (event) => {
+      if (event.button === 0) this.capture?.up();
+      this.keys.delete(`Mouse${event.button}`);
+    }, options);
     canvas.addEventListener('contextmenu', (event) => {
       if (this.locked) event.preventDefault();
     }, options);
@@ -106,6 +126,10 @@ export class DesktopInput {
       const largeDelta = Math.abs(event.movementX) > 175 || Math.abs(event.movementY) > 175;
       if (largeDelta && (this.expectingFirstMotion || sinceLock < 650)) return;
       this.expectingFirstMotion = false;
+      if (this.capture) {
+        this.capture.move(event.movementX, event.movementY);
+        return;
+      }
       const sensitivity = 0.00235 * cameraPreferences.sensitivity;
       this.yaw = wrapAngle(this.yaw + event.movementX * sensitivity);
       this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch - event.movementY * sensitivity));
@@ -147,8 +171,11 @@ export class DesktopInput {
     return { forward: 0, strafe: 0 };
   }
 
-  get aim(): boolean { return this.active && this.held('AIM'); }
-  get sprint(): boolean { return this.active && this.held('SPRINT'); }
+  get aim(): boolean { return this.active && !this.capture && this.held('AIM'); }
+  get sprint(): boolean { return this.active && !this.capture && this.held('SPRINT'); }
+
+  /** Einmaliger Befehl der Taktikausrüstung für den nächsten Input (Feld öffnen/schließen, OBD-7 wegstecken). */
+  tactical(command: TacticalCommand): void { this.tacticalCommand = command; }
 
   sample(seq: number, idle = false, life = 0): PlayerInput {
     const active = this.active && !idle;
@@ -156,20 +183,24 @@ export class DesktopInput {
     const equipment = active ? this.equipment : undefined;
     const posture = active ? this.posture : undefined;
     const intent = posture === 'dive' ? this.diveIntent : undefined;
+    // Der Befehl geht auch ohne Fokus raus: Schließt der Spieler das Feld per Esc, erfährt es der Server trotzdem.
+    const tactical = this.tacticalCommand;
+    const drawing = !!this.capture;
     this.posture = undefined;
     this.diveIntent = undefined;
     this.equipment = undefined;
     this.reloadPressed = false;
+    this.tacticalCommand = undefined;
     return {
       seq,
       ...(active ? this.movement() : { forward: 0, strafe: 0 }),
       yaw: this.yaw,
       ...(intent && { diveIntent: intent }),
       pitch: this.pitch,
-      sprint: active && this.sprint,
-      fire: active && this.held('FIRE'),
-      aim: active && this.held('AIM'),
-      reload, ...(equipment && { equipment }), ...(posture && { posture }), life,
+      sprint: active && !drawing && this.sprint,
+      fire: active && !drawing && this.held('FIRE'),
+      aim: active && !drawing && this.held('AIM'),
+      reload, ...(equipment && { equipment }), ...(posture && { posture }), ...(tactical && { tactical }), life,
     };
   }
 

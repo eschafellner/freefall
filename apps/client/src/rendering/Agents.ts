@@ -71,6 +71,9 @@ export class PlayerView {
     }
   }
 
+  /** Taktikausrüstung des eigenen Operators (lokal, sofort). */
+  localTactical?: 'pad' | 'armed';
+
   draw(a: PlayersSnapshot | undefined, b: PlayersSnapshot | undefined, alpha: number, own: string, local: OperatorPosition,
     yaw: number, pitch: number, aim: boolean, sprint: boolean, now: number, dt: number, shadows: ContactShadows, latest?: PlayersSnapshot, currentTick = latest?.tick ?? 0, localPosture?: PostureState, localTick = currentTick, world?: WorldDefinition): void {
     this.latest = latest ?? b ?? a;
@@ -78,6 +81,7 @@ export class PlayerView {
     this.localModel = undefined;
     for (const model of this.models) model.root.visible = false;
     if (!own) {
+      this.models[0].tactical = undefined;
       this.models[0].draw('preview', 0, 100, -.7, 5.4, .19, -.12, false, false, 0, 0, now, dt, true);
       shadows.add(-.7, 5.4, -.19, 1.04, 1.14);
       return;
@@ -89,6 +93,7 @@ export class PlayerView {
       model.setWeapons(me.weapons);
       model.setLook(me.look);
       model.setStamina(me.stamina);
+      model.tactical = me.hp > 0 ? this.localTactical : undefined;
       const actionTick = a && b ? T.MathUtils.lerp(a.tick, b.tick, Math.min(1, alpha)) : localTick;
       const earlier = a?.players.find((p) => p.id === own && p.life === me.life)?.equipment;
       const later = b?.players.find((p) => p.id === own && p.life === me.life)?.equipment;
@@ -119,6 +124,7 @@ export class PlayerView {
       this.models[player.slot].setWeapons(frame.weapons);
       this.models[player.slot].setLook(frame.look);
       this.models[player.slot].setStamina(frame.stamina);
+      this.models[player.slot].tactical = frame.hp > 0 ? frame.tactical?.mode : undefined;
       this.models[player.slot].draw(frame.id, frame.life, frame.hp, x, z, heading, playerPitch,
         Boolean(motion & PLAYER_MOTION.aim), Boolean(motion & PLAYER_MOTION.sprint), reload.reloadUntil ?? 0, tick, now, dt,
         false, gear, posture, y, bodyYaw, reload.reload, tick, world);

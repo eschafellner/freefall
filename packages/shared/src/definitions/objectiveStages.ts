@@ -155,7 +155,8 @@ export type ObjectiveGrant = SupportKind | 'recon';
 export const isSupportKind = (value: unknown): value is SupportKind => (SUPPORT_KINDS as readonly unknown[]).includes(value);
 
 /**
- * Unterstützung über Funk. Abgerufen an die eigene Markierung. Werte vorläufig (Balance-Registry folgt).
+ * Unterstützung über Funk. Abgerufen über die Taktikausrüstung (`TACTICAL`), Ziel ist der Pfeil der OBD-7. Werte vorläufig
+ * (Balance-Registry folgt).
  * - Nachschubabwurf: Kapsel mit Munition, Stims und Granaten; was unter ihr steht, wird zerquetscht.
  * - Sperrfeuer: Granaten in einem Kreis nach einer Vorwarnzeit; es trifft auch Operator.
  */
@@ -228,7 +229,10 @@ export interface GrowthSnapshot extends PositionXZ {
 
 export interface SupportCallSnapshot extends PositionXZ {
   readonly id: number;
-  readonly kind: SupportKind;
+  /** Gerät der Taktikausrüstung (Nachschub und Sperrfeuer aus dem Funkfenster, Orbitalschlag). */
+  readonly kind: import('./tactical.ts').TacticalId;
+  /** Höhe des Ziels, wenn es nicht am Boden liegt (Pfeil auf einem Felsen). */
+  readonly y?: number;
   readonly operatorId: string;
   readonly calledAt: number;
   readonly arrivesAt: number;

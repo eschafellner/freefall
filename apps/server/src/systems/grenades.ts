@@ -1,5 +1,5 @@
-import { ARENA_HALF, BALANCE, BASE_LOADOUT, ENEMY_PROTECTION, ENEMY_TRAITS, MUZZLE_HEIGHT, armorMultiplier, directionalArmorClass, resistanceMultiplier, NET, clearGroundLine, groundHeight, impactNormal,
-  impactSurface, obstacleIntersection, postureCollider, terrainIntersection } from '@freefall/shared';
+import { ARENA_HALF, BALANCE, BASE_LOADOUT, ENEMY_PROTECTION, ENEMY_TRAITS, MUZZLE_HEIGHT, armorMultiplier, directionalArmorClass, resistanceMultiplier, NET, clearGroundLine, clearWorldLine, groundHeight, impactNormal,
+  impactSurface, obstacleIntersection, postureCollider, strikeFalloff, terrainIntersection } from '@freefall/shared';
 import type { DamagePolicy, EffectiveGrenade, ExplosionEvent, GrenadeState, ImpactSurface, Obstacle, WorldDefinition } from '@freefall/shared';
 import type { HordeManager } from '../ecs/HordeManager.ts';
 import type { UniformGrid } from '../ecs/UniformGrid.ts';
@@ -37,13 +37,26 @@ const BOUNCE: Record<ImpactSurface, readonly [number, number, number]> = {
   concrete: [.36, .5, 6.5], metal: [.42, .55, 6], neutral: [.25, .42, 9],
 };
 
+/** Height above the impact point from which a strike's cover line starts (a strike on a rock reaches past its edge). */
+const STRIKE_COVER_LIFT = .6;
+
 /**
  * Linear falloff from `baseDamage` at the center to zero at `blastRadius`. Cover blocks the blast: the ground line
  * from the detonation to the target must not cross a solid obstacle (same test as enemy melee line of sight).
+ * Orbitalschlag (`grenade.strike`): voller Schaden bis zum inneren Radius, dann linear auf den Randanteil am äußeren
+ * Radius, dahinter null. Deckung prüft die Sichtlinie vom Einschlagpunkt (knapp darüber) zum Ziel, auch über Gelände.
  */
 export function blastDamage(g: GrenadeState, x: number, y: number, z: number, world?: WorldDefinition,
   grenade: EffectiveGrenade = BASE_LOADOUT.grenade): number {
   const distance = Math.hypot(x - g.x, y - g.y, z - g.z);
+  const strike = grenade.strike;
+  if (strike) {
+    const share = strikeFalloff(distance, strike);
+    if (!share) return 0;
+    const fromY = g.y + STRIKE_COVER_LIFT;
+    if (world && !clearWorldLine(world, g.x, fromY, g.z, x - g.x, y - fromY, z - g.z)) return 0;
+    return Math.round(grenade.baseDamage * share);
+  }
   if (distance >= grenade.blastRadius || (world && !clearGroundLine(world, g.x, g.z, x, z))) return 0;
   return Math.round(grenade.baseDamage * (1 - distance / grenade.blastRadius));
 }
@@ -83,8 +96,9 @@ export class Grenades {
    * Granate des Sperrfeuers: detoniert an `detonates` am Boden bei (x, z). Schaden, Deckung und Ereignisse laufen wie bei
    * einer geworfenen Granate, der Besitzer ist der Operator, der das Sperrfeuer gerufen hat.
    */
-  drop(x: number, z: number, world: WorldDefinition | undefined, tick: number, detonates: number, owner: string, definition: EffectiveGrenade): void {
-    const y = groundHeight(world, x, z) + .09;
+  drop(x: number, z: number, world: WorldDefinition | undefined, tick: number, detonates: number, owner: string, definition: EffectiveGrenade,
+    at?: number): void {
+    const y = at ?? groundHeight(world, x, z) + .09;
     this.items.push({ x, y, z, id: ++this.serial, owner, release: { x, y, z, tick }, vx: 0, vy: 0, vz: 0, resting: true,
       rolling: false, bounces: 0, decel: 0, detonates, definition, shell: true });
   }

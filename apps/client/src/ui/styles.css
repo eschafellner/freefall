@@ -922,3 +922,49 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .planet-situation.contested, .planet-situation.capital { color: #ffd08a; }
 .planet-situation.swarm { color: #ffb19c; }
 .galaxy-order { display: grid; gap: 10px; padding-top: 4px; }
+
+/* Taktikausrüstung (docs/TAKTIKAUSRUESTUNG.md): Eingabefeld, Geräteliste, Hinweis der OBD-7 und HUD-Zeilen. */
+.tactical-pad-open .reticle { visibility: hidden; }
+.tactical-pad { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 6; pointer-events: none;
+  padding: 14px 16px 12px; border: 1px solid #f2b46466; background: linear-gradient(160deg, #0b1416fa, #0b1214f2); color: #eef1e8;
+  font: 12px var(--mono); box-shadow: 0 0 0 1px #0007, 0 18px 40px #0009; }
+.tactical-pad[hidden] { display: none; }
+.tactical-pad header { display: flex; align-items: center; gap: 8px; font: 650 11px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--accent); }
+.tactical-pad header .signal { width: 7px; height: 7px; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.tactical-body { display: flex; gap: 18px; margin-top: 10px; align-items: flex-start; }
+.tactical-field { display: grid; justify-items: center; gap: 6px; }
+.tactical-grid { display: block; background: radial-gradient(circle at 50% 50%, #18282b 0, #0d1719 72%); border: 1px solid #ffffff1a; }
+.tactical-dot { fill: #f2b4640d; stroke: #c9d6cf66; stroke-width: 2; transition: fill .08s, stroke .08s; }
+.tactical-dot.on { fill: #f2b46433; stroke: var(--accent); }
+.tactical-core { fill: #c9d6cfaa; }
+.tactical-path { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+.tactical-live { stroke: #f2b46488; stroke-width: 4; stroke-linecap: round; stroke-dasharray: 2 7; }
+.tactical-cursor { fill: #eef1e8; stroke: #050a0b; stroke-width: 2; }
+.tactical-cursor.drawing { fill: var(--accent); }
+.tactical-pad.pending .tactical-path, .tactical-pad.pending .tactical-dot.on { stroke: #9fb0aa; }
+.tactical-pad.rejected .tactical-path, .tactical-pad.rejected .tactical-dot.on { stroke: #ff5a4a; }
+.tactical-pad.rejected .tactical-dot.on { fill: #ff5a4a33; }
+.tactical-message { min-height: 15px; margin: 0; font: 600 11px var(--mono); color: var(--hud-dim, #9fb0aa); }
+.tactical-message.error { color: #ff7a66; animation: tactical-shake .28s; }
+@keyframes tactical-shake { 25% { translate: -4px 0; } 75% { translate: 4px 0; } }
+.tactical-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; min-width: 200px; }
+.tactical-list li { display: grid; grid-template-columns: 42px 1fr; grid-template-rows: auto auto; column-gap: 10px; align-items: center;
+  padding: 6px 8px; border: 1px solid #ffffff14; background: #ffffff06; }
+.tactical-list li.waiting { opacity: .55; }
+.tactical-list .tactical-mini { grid-row: span 2; width: 42px; height: 42px; }
+.tactical-mini circle { fill: #c9d6cf55; }
+.tactical-mini circle.on { fill: #eef1e8; }
+.tactical-mini circle.start { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.tactical-mini polyline { fill: none; stroke: var(--accent); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tactical-name { font: 650 12px var(--mono); color: #eef1e8; }
+.tactical-list b { font: 600 11px var(--mono); color: var(--hud-dim, #9fb0aa); }
+.tactical-list li.ready b { color: #9fe0bf; }
+.tactical-hint { display: block; margin-top: 10px; color: var(--hud-dim, #9fb0aa); font-size: 11px; }
+.designator-notice { position: absolute; left: 50%; top: calc(50% + 58px); transform: translateX(-50%); display: grid; justify-items: center; gap: 4px;
+  padding: 6px 12px; border: 1px solid #ff5a3a88; background: #1a1210d9; color: #ffd9c8; font: 11px var(--mono); pointer-events: none; }
+.designator-notice strong { color: #ff8a66; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+.tactical-kit { border-top: 1px solid var(--hud-line); margin-top: 8px; padding-top: 2px; }
+.kit-row.tactical-head, .kit-row.tactical { grid-template-columns: 1fr auto; }
+.kit-row.tactical { padding-top: 3px; font-size: 11px; }
+.kit-row.tactical.ready b { color: #9fe0bf; }
+.kit-row.tactical.waiting { color: var(--hud-dim); }

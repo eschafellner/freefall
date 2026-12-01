@@ -21,7 +21,7 @@ function readDiveIntent(value: unknown): DiveIntent | undefined {
 
 export function validateInput(payload: unknown, lastSeq: number): PlayerInput | undefined {
   if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return;
-  const { seq, forward, strafe, yaw, pitch, sprint, fire, aim, reload, equipment, posture, life, diveIntent } = payload as Record<string, unknown>;
+  const { seq, forward, strafe, yaw, pitch, sprint, fire, aim, reload, equipment, posture, life, diveIntent, tactical } = payload as Record<string, unknown>;
   const intent = posture === 'dive' ? readDiveIntent(diveIntent) : undefined;
   if (
     typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq <= lastSeq || seq > 0xffffffff ||
@@ -29,7 +29,8 @@ export function validateInput(payload: unknown, lastSeq: number): PlayerInput | 
     typeof pitch !== 'number' || !Number.isFinite(pitch) || Math.abs(pitch) > MAX_PITCH ||
     typeof sprint !== 'boolean' || typeof fire !== 'boolean' ||
     (aim !== undefined && typeof aim !== 'boolean') ||
-    ((equipment !== undefined || posture !== undefined || life !== undefined) && (typeof life !== 'number' || !Number.isSafeInteger(life) || life < 0)) ||
+    ((equipment !== undefined || posture !== undefined || tactical !== undefined || life !== undefined) && (typeof life !== 'number' || !Number.isSafeInteger(life) || life < 0)) ||
+    (tactical !== undefined && tactical !== 'open' && tactical !== 'close') ||
     (posture !== undefined && posture !== 'crouch' && posture !== 'dive' && posture !== 'stand') ||
     (diveIntent !== undefined && !intent) ||
     (equipment !== undefined && (!(equipment === 'primary' || equipment === 'secondary' ||
@@ -37,5 +38,6 @@ export function validateInput(payload: unknown, lastSeq: number): PlayerInput | 
     (reload !== undefined && typeof reload !== 'boolean')
   ) return;
   return { seq, forward, strafe, yaw, pitch, sprint, fire, ...(equipment && { equipment }), ...(posture && { posture }),
-    ...(intent && { diveIntent: intent }), ...(life !== undefined && { life: life as number }), ...(aim && { aim }), ...(reload && { reload }) };
+    ...(intent && { diveIntent: intent }), ...(life !== undefined && { life: life as number }), ...(aim && { aim }), ...(reload && { reload }),
+    ...(tactical !== undefined && { tactical: tactical as 'open' | 'close' }) };
 }

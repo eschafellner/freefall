@@ -723,6 +723,10 @@ export function App() {
     {status.locked && !result && !cinematic && status.friendlyNotice && <div className="friendly-notice" role="status">{status.friendlyNotice}</div>}
     {status.locked && !cinematic && own && own.hp > 0 && own.posture?.standBlockedAt !== undefined &&
       status.serverTick - own.posture.standBlockedAt < 30 && <div className="posture-notice" role="status">Kein Platz zum Aufstehen</div>}
+    {status.locked && !result && !cinematic && status.tactical?.armed && <div className="designator-notice" role="status">
+      <strong>OBD-7 · {status.tactical.armed.name}</strong>
+      <span>{status.tactical.armed.ready ? <><kbd>{bindings.label('FIRE')}</kbd> Ziel markieren</> : 'Pistole ziehen …'} · <kbd>{bindings.label('TACTICAL_PAD')}</kbd> wegstecken · {status.tactical.armed.seconds} s</span>
+    </div>}
     {active && status.respawn > 0 && <div className="respawn" role="status"><strong>Außer Gefecht</strong><span>Respawn in {status.respawn.toFixed(1)} s</span></div>}
 
     {!result && <footer className="bottom">
@@ -734,7 +738,7 @@ export function App() {
         <span><kbd>{bindings.label('FIRE')}</kbd> Feuern</span><span><kbd>Esc</kbd> Menü</span>
       </div>}
       {active && own && status.locked && !inCarrier && !cinematic && <CombatLoadout player={own} tick={status.serverTick}
-        dryFireTick={status.dryFireTick} resupply={status.missionRoom} staminaMax={status.loadout.mobility.stamina.max}/>}
+        dryFireTick={status.dryFireTick} resupply={status.missionRoom} staminaMax={status.loadout.mobility.stamina.max} tactical={status.tactical}/>}
     </footer>}
   </main>;
 }

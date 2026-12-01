@@ -37,6 +37,11 @@ export function encodeHorde(h: HordeManager, tick: number, positionScale: number
   return tail === bytes.byteLength ? bytes : bytes.subarray(0, tail);
 }
 
+function tactical(arena: Battlefield, player: Parameters<Battlefield['tacticalState']>[0]) {
+  const state = arena.tacticalState(player);
+  return state && { tactical: state };
+}
+
 export function playerSnapshot(arena: Battlefield, host: string): PlayersSnapshot {
   const players: PlayersSnapshot['players'] = [];
   for (const p of arena.players) {
@@ -64,6 +69,7 @@ export function playerSnapshot(arena: Battlefield, host: string): PlayersSnapsho
       ...(stamina && { stamina }),
       ...(p.loadout.maxHealth !== BASE_LOADOUT.maxHealth && { maxHp: p.loadout.maxHealth }),
       ...(p.carry && { carry: p.carry }),
+      ...(tactical(arena, p) ?? {}),
       ...(p.y !== 0 && { y: p.y }),
       ...(sendPosture ? { posture: copyPosture(stance) } : stance.yaw !== yaw ? { bodyYaw: stance.yaw } : {}),
       ...(recent && { reload: { ...reload } }), equipment: { ...p.equipment, magazines: { ...p.equipment.magazines },
@@ -71,5 +77,6 @@ export function playerSnapshot(arena: Battlefield, host: string): PlayersSnapsho
         ...(p.equipment.action === 'melee' && { actionAt: p.equipment.started + p.loadout.melee.windupTicks }) } });
   }
   const grenades = arena.grenades.snapshot(arena.tick);
-  return { tick: arena.tick, host, players, ...(grenades && { grenades }) };
+  const darts = arena.dartStates();
+  return { tick: arena.tick, host, players, ...(grenades && { grenades }), ...(darts && { darts }) };
 }

@@ -40,13 +40,13 @@ Alle Bedienpunkte sind von der Landezone aus erreichbar. Das prüft der Generato
 
 Welches Fenster ein Relais öffnet, legt der Auftrag fest (Entscheidung 28.11.2026). In Bodenbruch und im Generator öffnet das erste Hauptrelais Aufklärung und Nachschubabwurf, jedes weitere Sperrfeuer.
 
-| Fenster | Wirkung | Taste |
+| Fenster | Wirkung | Muster |
 | --- | --- | --- |
 | Aufklärung | Die Lagekarte zeigt im Umkreis von 150 m um das Relais Nester (rote Kreuze) und Fundorte. | – |
-| Nachschubabwurf | Eine Kapsel landet 6 s nach dem Abruf an der eigenen Markierung. Sie zerquetscht Gegner im Umkreis von 2,2 m und legt zwei Munitionsboxen, einen Erste-Hilfe-Kasten und eine Granatenkiste aus. | T |
-| Sperrfeuer | Nach 6 s schlagen 10 Granaten über 3,2 s in 12 m Radius ein (230 Schaden, 5,5 m Radius). Sie treffen auch Operator, Convicts und den eigenen Mast. | F |
+| Nachschubabwurf | Eine Kapsel landet 6 s nach dem Abruf an der eigenen Markierung. Sie zerquetscht Gegner im Umkreis von 2,2 m und legt zwei Munitionsboxen, einen Erste-Hilfe-Kasten und eine Granatenkiste aus. | 1-4-7-8-9 |
+| Sperrfeuer | Nach 6 s schlagen 10 Granaten über 3,2 s in 12 m Radius ein (230 Schaden, 5,5 m Radius). Sie treffen auch Operator, Convicts und den eigenen Mast. | 1-5-9-6-3 |
 
-Abgerufen wird an die eigene Markierung (mittlere Maustaste). Ohne Markierung meldet das HUD „Zuerst eine Markierung setzen“. Die Abrufe gelten für den ganzen Trupp, dazwischen liegen mindestens 2 s. Server: `apps/server/src/mission/Support.ts` (Nachricht `mission-support`). Das Sperrfeuer nutzt den Granatenpfad (`Grenades.drop`), deshalb gelten Deckung, Friendly Fire und die Explosionsdarstellung wie bei Handgranaten.
+Seit 01.12.2026 wird über die [Taktikausrüstung](TAKTIKAUSRUESTUNG.md) abgerufen: STRG, Muster zeichnen, mit der OBD-7 das Ziel markieren. Die Tasten T und F und der Abruf an die Markierung sind entfallen. Die Ladungen gelten für den ganzen Trupp, der Schuss verbraucht eine, zwischen zwei Abrufen liegen mindestens 2 s (Funk belegt). Ein Pfeil ohne gültiges Ziel gibt die Ladung zurück. Server: `apps/server/src/mission/Support.ts` (Ladungen, Funkabstand, Abrufe) und `Tactical.ts` (Muster, Pfeil). Das Sperrfeuer nutzt den Granatenpfad (`Grenades.drop`), deshalb gelten Deckung, Friendly Fire und die Explosionsdarstellung wie bei Handgranaten.
 
 ## Klang
 

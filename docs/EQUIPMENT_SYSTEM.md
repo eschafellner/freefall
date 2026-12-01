@@ -2,7 +2,7 @@
 
 Beim Erstellen einer Mission erhält jeder Operator zwei Granaten, fünf persönliche Stims, eine Kestrel AR-01 mit 45 Patronen und acht Reservemagazinen sowie eine P-01 mit 12 Patronen und vier Reservemagazinen (`weapons.json`, siehe [TACTICAL_RELOADING](TACTICAL_RELOADING.md)). Der Arenamodus vergibt beim Respawn ein neues Loadout. Die Mission hat keinen Feld-Respawn.
 
-**1 / 2** wählen den Slot. **R** lädt die aktive Waffe. **G** wirft, **H** heilt. **B** aktiviert den Ballon. **E** interagiert und sichert. Die frühere Abstimmung über ein vorzeitiges Einsatzende ist entfallen. Das Mausrad bleibt frei.
+**1 / 2** wählen den Slot. **R** lädt die aktive Waffe. **G** wirft, **H** heilt. **B** aktiviert den Ballon. **E** interagiert und sichert. **STRG** öffnet im Einsatz das Eingabefeld der [Taktikausrüstung](TAKTIKAUSRUESTUNG.md) (Muster zeichnen, OBD-7, Orbitalschlag). Die frühere Abstimmung über ein vorzeitiges Einsatzende ist entfallen. Das Mausrad bleibt frei.
 
 ## Zeit und Konflikte
 

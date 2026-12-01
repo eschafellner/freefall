@@ -383,6 +383,44 @@ export class WeaponAudio {
     this.tone(voice, voice.at + .02, .1, 3350, 3150, .05, 'triangle');
   }
 
+  /**
+   * OBD-7 „Dart“: Druckluftpistole. Ein trockener Klick, ein abfallendes Zischen und ein dumpfer Schub, danach piept die
+   * Leuchtmarke einmal scharf. Kein Knall: Gegner sollen den Markierer nicht als Waffe hören.
+   */
+  dartShot(owner: string, source: SoundSource, listener: Listener, own: boolean): void {
+    if (!own && Math.hypot(source.x - listener.x, source.z - listener.z) > 45) return;
+    const voice = this.voice(`${owner}-dart`, source, listener, own, .32, own ? .72 : .55, PRIORITY.combat);
+    if (!voice) return;
+    const { at } = voice;
+    this.noise(voice, at, .012, 'bandpass', 3800, 3, .45, .0004);
+    this.noise(voice, at + .004, .17, 'bandpass', 2600, 1.2, .4, .002, 850);
+    this.tone(voice, at, .07, 540, 170, .26, 'triangle');
+    this.tone(voice, at + .13, .07, 2150, 2150, .07);
+  }
+
+  /**
+   * Orbitalschlag: Zu der Explosion der Granaten kommt ein tiefer Überdruckschlag, ein sattes Krachen und ein langes
+   * Grollen, das über das ganze Gelände rollt (hörbar bis an die Grenze der Hörweite).
+   */
+  orbitalImpact(source: SoundSource, listener: Listener, distance: number): void {
+    const voice = this.voice('orbital', source, listener, false, 5.6, 1.15, PRIORITY.combat + 20);
+    if (!voice) return;
+    const { at, blend } = voice;
+    const near = 1 - blend;
+    this.tone(voice, at, 1.5, 64, 22, .95, 'sine', true);
+    this.tone(voice, at + .01, .9, 118, 40, .55, 'sine', true);
+    this.noise(voice, at, .4, 'lowpass', 3200 - 1800 * blend, .7, .55 + .4 * near, .001, 160);
+    this.noise(voice, at + .06, 4.4, 'lowpass', 320, .5, .5 + .25 * blend, .18, 55);
+    this.noise(voice, at + .9 + .3 * blend, 2.6, 'lowpass', 240, .5, .22 + .12 * blend, .3, 70);
+    if (distance < 40) {
+      // Nah: Erde und Steine regnen lange nach.
+      for (let i = 0; i < 16; i++) {
+        this.noise(voice, at + .5 + i * .13 + this.rand() * .2, .03 + this.rand() * .05, 'bandpass', 900 + this.rand() * 1800, 2,
+          .2 * (1 - distance / 40) * (1 - i / 20), .002);
+      }
+    }
+  }
+
   meleeSwing(operator: string, source: SoundSource, listener: Listener, own: boolean): void {
     if (!own && Math.hypot(source.x - listener.x, source.z - listener.z) > 30) return;
     const voice = this.voice(`${operator}-melee`, source, listener, own, .18, own ? .76 : .53, PRIORITY.combat);

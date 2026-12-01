@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  BODENBRUCH, BOARDING_TICKS, CARRIER_SHIP, DIFFICULTIES, LANDING_STAGE_TICKS, NET, RELAY_FAULT_LEVELS, SUPPORT,
+  BODENBRUCH, BOARDING_TICKS, CARRIER_SHIP, DIFFICULTIES, LANDING_STAGE_TICKS, NET, RELAY_FAULT_LEVELS, SUPPORT, TACTICAL,
   generateWorld, openGround, relayCompound, relayFaults, relayObjective, relayTurn, worldMissionProfile,
 } from '@freefall/shared';
 import type { MissionDefinition, ObjectiveDefinition, StageTask } from '@freefall/shared';
@@ -9,6 +9,7 @@ import { MissionInstance } from '../src/mission/MissionInstance.ts';
 import { GROWTH_ID_BASE } from '../src/mission/SwarmGrowths.ts';
 import type { SimPlayer } from '../src/simulation/Player.ts';
 import { relaySite, relayTask } from './support/relays.ts';
+import { Pilot } from './support/tactical.ts';
 
 const alpha = BODENBRUCH.objectives[0];
 const bravo = BODENBRUCH.objectives[1];
@@ -113,7 +114,7 @@ test('infestation growths are shot, spawn larvae and count toward the repair sta
   assert.ok(relayTask(mission, objective.id, 'uplink'));
 });
 
-test('a completed relay grants its radio window; supply lands at the ping and the barrage drops shells', () => {
+test('a completed relay grants its radio window; supply lands at the dart and the barrage drops shells', () => {
   const { mission, host } = deployed('normal');
   const site = relaySite(alpha);
   at(mission, host, site.console);
@@ -127,14 +128,18 @@ test('a completed relay grants its radio window; supply lands at the ping and th
   assert.equal(support.intel.length, 1);
   assert.equal(support.intel[0].radius, SUPPORT.reconRadius);
 
-  assert.equal(mission.requestSupport(host.id, 'supply'), false, 'needs a ping');
-  assert.ok(mission.drainFeedback().some(({ code }) => code === 'support-no-ping'));
-  const target = { x: site.center.x + 14, z: site.center.z + 14 };
-  assert.ok(mission.ping(host.id, target));
-  assert.equal(mission.requestSupport(host.id, 'barrage'), false, 'no barrage before Bravo');
-  for (let i = 0; i < NET.tickHz * 3; i++) mission.step();
-  assert.ok(mission.requestSupport(host.id, 'supply'));
+  const pilot = new Pilot(mission, host);
+  pilot.step(1, { tactical: 'open' });
+  assert.equal(pilot.pattern(TACTICAL.barrage.pattern), false, 'no barrage before Bravo');
+  assert.equal(pilot.feedback.at(-1), 'tactical-no-charge');
+  assert.ok(pilot.pattern(TACTICAL.supply.pattern), 'the supply pattern draws the OBD-7');
+  pilot.step(Math.ceil(.4 * NET.tickHz));
+  pilot.aimAt({ x: host.x + 12, z: host.z + 9 });
   const pickups = mission.snapshot().pickups!.length;
+  const call = pilot.fire(false);
+  assert.ok(call, 'the dart marks the drop point: ' + pilot.feedback.join(', '));
+  assert.equal(call.kind, 'supply');
+  assert.equal(mission.snapshot().support!.charges.supply, 0, 'the shot spends the charge');
   for (let i = 0; i < SUPPORT.supply.delaySeconds * NET.tickHz + 2; i++) mission.step();
   support = mission.snapshot().support!;
   assert.equal(support.charges.supply, 0);
@@ -146,11 +151,11 @@ test('a completed relay grants its radio window; supply lands at the ping and th
   assert.ok(mission.debug(host.id, 'objective-stage'));
   assert.ok(mission.debug(host.id, 'objective-stage'));
   assert.equal(mission.snapshot().support!.charges.barrage, 1);
-  const shellTarget = { x: relaySite(bravo).center.x + 30, z: relaySite(bravo).center.z };
-  for (let i = 0; i < NET.tickHz * 2; i++) mission.step();
-  assert.ok(mission.ping(host.id, shellTarget));
-  for (let i = 0; i < NET.tickHz * 3; i++) mission.step();
-  assert.ok(mission.requestSupport(host.id, 'barrage'));
+  const shellTarget = { x: host.x + 16, z: host.z };
+  pilot.step(NET.tickHz * 3, {}, false);
+  assert.ok(pilot.arm('barrage'), pilot.feedback.join(', '));
+  pilot.aimAt(shellTarget);
+  assert.equal(pilot.fire(false)?.kind, 'barrage', pilot.feedback.join(', '));
   let blasts = 0;
   for (let i = 0; i < (SUPPORT.barrage.delaySeconds + SUPPORT.barrage.spanSeconds + 1) * NET.tickHz; i++) {
     mission.step();

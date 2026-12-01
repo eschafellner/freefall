@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto';
 import { Room, ServerError } from '@colyseus/core';
 import type { AuthContext, Client } from '@colyseus/core';
-import { ACCOUNT_PROGRESS_MESSAGE, BALANCE_VERSION_MESSAGE, RESEARCH_STAGES, BODENBRUCH, LOADOUT_MESSAGE, validateLoadoutSelection, MAX_PLAYERS, NET, RECONNECT_SECONDS, ROSTER_MESSAGE, UNLOCKS, WIDE_POSITION_SCALE } from '@freefall/shared';
+import { ACCOUNT_PROGRESS_MESSAGE, BALANCE_VERSION_MESSAGE, RESEARCH_STAGES, BODENBRUCH, LOADOUT_MESSAGE, validateLoadoutSelection, MAX_PLAYERS, NET, RECONNECT_SECONDS, ROSTER_MESSAGE, TACTICAL_PATTERN_MESSAGE, UNLOCKS, WIDE_POSITION_SCALE } from '@freefall/shared';
 import type { AccountProfile, AccountProgress, LoadoutReply, LoadoutSelection, AtmosphereState, MissionResult, RosterEntry, ServerMetrics } from '@freefall/shared';
 import type { AccountService } from '../accounts/AccountService.ts';
 import { missionRecord } from '../accounts/MissionSettlement.ts';
@@ -101,7 +101,7 @@ export class FreefallRoom extends Room {
       this.onMessage('mission-action', (client, action: unknown) => simulation.action(client.sessionId, action));
       this.onMessage('mission-interact', (client) => simulation.interact(client.sessionId));
       this.onMessage('mission-ping', (client, payload: unknown) => simulation.ping(client.sessionId, payload));
-      this.onMessage('mission-support', (client, payload: unknown) => simulation.requestSupport(client.sessionId, payload));
+      this.onMessage(TACTICAL_PATTERN_MESSAGE, (client, payload: unknown) => simulation.tacticalPattern(client.sessionId, payload));
       this.onMessage('mission-debug', (client, payload: unknown) => {
         if (this.debug && client.sessionId === this.host) simulation.debug(client.sessionId, payload);
       });
@@ -237,7 +237,7 @@ export class FreefallRoom extends Room {
     if (combat.length > 48) {
       // Keep transient action results even under enemy-hit pressure. Snapshot health remains authoritative.
       const action = (event: (typeof combat)[number]) =>
-        event.type === 'blast' || event.type === 'melee' || event.type === 'grenade-release';
+        event.type === 'blast' || event.type === 'melee' || event.type === 'grenade-release' || event.type === 'dart';
       const actions = combat.filter(action);
       this.broadcast('combat', [...actions, ...combat.filter((event) => !action(event)).slice(0, Math.max(0, 48 - actions.length))]);
     } else if (combat.length) this.broadcast('combat', combat);

@@ -1,7 +1,7 @@
 import { ARENA_HALF, carryHinders, carryInput, carryMobility, creepMobility, onCreep, researchModifiers, BALANCE, ENEMY_TYPES, MAX_PLAYERS, MOVEMENT_INPUT, NET, advancePosture, allowsPostureAction,
   applyPostureInput, enemyProtection, enemyTraits, resolveLoadout, resolveSelection } from '@freefall/shared';
 import type {
-  BalanceRegistry, CombatEvent, CreepZone, LoadoutSelection, EffectiveGrenade, EffectiveLoadout, EnemyGameplay, EnemyAIMetrics, EnemyAISample, EnemyTraits, GrenadeState, MovementDefinition, MovementBoundary, ShotEvent,
+  BalanceRegistry, CombatEvent, CreepZone, DartState, LoadoutSelection, PlayerInput, TacticalState, EffectiveGrenade, EffectiveLoadout, EnemyGameplay, EnemyAIMetrics, EnemyAISample, EnemyTraits, GrenadeState, MovementDefinition, MovementBoundary, ShotEvent,
   WorldDefinition,
 } from '@freefall/shared';
 import { EnemyApproach } from '../ecs/EnemyApproach.ts';
@@ -190,6 +190,7 @@ export class Battlefield {
     player.lastInputSeq = input.seq;
     if (input.life === undefined || input.life === player.life) {
       if (this.simulatesCombat && player.hp > 0) {
+        this.tacticalInput(player, input);
         if (input.equipment) player.pendingEquipment ??= input.equipment;
         if (input.reload && !player.input.reload) player.reloadRequested = true;
       }
@@ -222,6 +223,14 @@ export class Battlefield {
   protected prepareTick(): void {}
   protected onBlast(_g: GrenadeState, _owner: string, _grenade: EffectiveGrenade): void {}
   protected onShot(_shot: ShotEvent): void {}
+  /** Taktikausrüstung (nur im Einsatz): Befehl eines empfangenen Inputs, vor seiner Bewegung. */
+  protected tacticalInput(_player: SimPlayer, _input: PlayerInput): void {}
+  /** Taktikausrüstung je Tick vor Ausrüstung und Waffe (Feld offen, OBD-7 gezogen). */
+  protected updateTactical(_player: SimPlayer): void {}
+  /** Taktikausrüstung eines Operators für den Player-Snapshot. */
+  tacticalState(_player: SimPlayer): TacticalState | undefined { return undefined; }
+  /** Pfeile der OBD-7 für den Player-Snapshot. */
+  dartStates(): DartState[] | undefined { return undefined; }
   protected finishTick(): void {}
   protected readonly targetPlayers: readonly (SimPlayer | undefined)[] = this.players;
   protected updateTargets(): void { this.targeting.update(this.horde, this.targetPlayers, this.tick, this.registry.swarm.hordeAi); }
@@ -396,6 +405,7 @@ export class Battlefield {
           player.activeInput = false;
           player.pendingEquipment = undefined;
         }
+        this.updateTactical(player);
         updateEquipment(player, this.tick, this.hooks, this.movementBalance);
         updateReload(player, this.tick, this.combat, this.movementBalance);
         const shot = fireWeapon(this.horde, player, this.ray, this.tick, this.movementWorld, this.combatTargets, this.combat, this.movementBalance);

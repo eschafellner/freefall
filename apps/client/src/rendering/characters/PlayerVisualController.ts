@@ -65,6 +65,12 @@ export class PlayerVisualController {
   private readonly target = new T.Vector3();
   private readonly look = new T.Matrix4();
   private readonly desired = new T.Quaternion();
+  /**
+   * Taktikausrüstung: `pad` senkt die Waffe (der Operator bedient das Eingabefeld), `armed` zeigt die OBD-7 in der Hand
+   * (Haltung der Pistole, glühende Leuchtmarke am Lauf).
+   */
+  tactical?: 'pad' | 'armed';
+  private readonly designator = new T.Mesh(new T.SphereGeometry(.03, 8, 6), new T.MeshBasicMaterial({ color: 0xff5a1e, toneMapped: false }));
   private id = '';
   private life = 0;
   private hp = 0;
@@ -91,6 +97,9 @@ export class PlayerVisualController {
     }
     this.sidearm = new WeaponVisualController(rifle.pistol, true);
     this.sidearm.root.visible = false;
+    this.designator.visible = false;
+    this.designator.position.set(0, .07, -.04);
+    this.sidearm.root.add(this.designator);
     this.holstered = new T.Mesh(rifle.pistol.body, rifle.finish);
     this.holstered.rotation.set(-1.38, 0, .10);
     if (operator) this.rig.torso.add(this.sidearm.root);
@@ -199,7 +208,9 @@ export class PlayerVisualController {
     const action = hp > 0 && gear && gearTick >= gear.started && gearTick < gear.until ? gear.action : undefined;
     const progress = gear && action ? T.MathUtils.clamp((gearTick - gear.started) / Math.max(1, gear.until - gear.started), 0, 1) : 0;
     const switching = action === 'primary' || action === 'secondary';
-    const slot = switching && progress >= .5 ? action : gear?.slot ?? 'primary';
+    const designating = this.tactical === 'armed' && hp > 0;
+    const slot = designating ? 'secondary' : switching && progress >= .5 ? action : gear?.slot ?? 'primary';
+    this.designator.visible = designating;
     const primary = this.primaries.get(this.primary.id);
     this.holstered.visible = slot === 'primary';
     this.weapon.root.visible = slot === 'primary' && !primary;
@@ -235,11 +246,13 @@ export class PlayerVisualController {
     this.animation.melee = action !== 'melee' ? 0 : progress < impact
       ? -.35 * T.MathUtils.smoothstep(progress, 0, impact) : (1 - T.MathUtils.smoothstep(progress, impact, 1)) ** 1.4;
     this.animation.lower = switching ? handling : .7 * Math.max(this.animation.inject, this.animation.throwing);
+    const drawing = this.tactical === 'pad' && hp > 0;
+    if (drawing) this.animation.lower = Math.max(this.animation.lower, .85);
     this.animation.gearAction = action;
     this.animation.actionProgress = progress;
     this.animation.weaponSlot = slot;
     const reloadEnd = (!reload || tick >= reload.started) && (!posture || allowsPostureAction(posture, 'reload')) ? reloadUntil : 0;
-    this.animation.update(dt, dx * sin - dz * cos, dx * cos + dz * sin, sprint, aim && !action, hp > 0,
+    this.animation.update(dt, dx * sin - dz * cos, dx * cos + dz * sin, sprint, aim && !action && !drawing, hp > 0,
       reloadEnd, tick, rotation / Math.max(.001, dt), this.weaponIn(slot).reloadSeconds, reload?.started);
     this.animation.tactical.update(hp > 0 ? posture : undefined, tick, dt, this.animation, fresh);
     const tactical = hp > 0 && posture && (posture.current === 'PRONE' || posture.current === 'SUPINE' ||

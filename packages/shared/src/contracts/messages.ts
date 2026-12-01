@@ -66,7 +66,7 @@ export interface GrenadeState {
   detonates: number;
   /** Launch sample carried by the first snapshots to interpolate into the flight. */
   release?: CombatPosition & { tick: number };
-  /** Granate des Sperrfeuers (8.4B): fällt aus dem Himmel, der Client zeichnet keinen Kanister. */
+  /** Granate des Sperrfeuers (8.4B) oder Geschoss eines Orbitalschlags: fällt aus dem Himmel, der Client zeichnet keinen Kanister. */
   shell?: true;
 }
 
@@ -92,6 +92,8 @@ export interface PlayerInput {
   posture?: PostureCommand;
   /** Camera-relative axes and camera yaw sampled on the dive button edge. */
   diveIntent?: DiveIntent;
+  /** Taktikausrüstung: Eingabefeld öffnen/schließen bzw. die gezogene OBD-7 wegstecken (einmalig, mit `life`). */
+  tactical?: import('../definitions/tactical.ts').TacticalCommand;
   life?: number;
 }
 
@@ -127,6 +129,8 @@ export interface PlayerState {
   maxHp?: number;
   /** Tragegegenstand (8.4A): langsamer, kein Sprint und Hechtsprung, nur die Sekundärwaffe. Absent: hands free. */
   carry?: import('../definitions/objectiveStages.ts').CarryKind;
+  /** Taktikausrüstung (Eingabefeld, gezogene OBD-7, eigene Cooldowns). Absent: bereit. */
+  tactical?: import('../definitions/tactical.ts').TacticalState;
 }
 
 /**
@@ -156,6 +160,8 @@ export interface PlayersSnapshot {
   host: string;
   players: PlayerState[];
   grenades?: GrenadeState[];
+  /** Pfeile der OBD-7 im Flug und stecken gebliebene Leuchtmarken. */
+  darts?: import('../definitions/tactical.ts').DartState[];
 }
 
 export type ImpactNormal = readonly [x: number, y: number, z: number];
@@ -232,6 +238,14 @@ export interface GrenadeReleaseEvent extends CombatPosition {
   owner: string;
 }
 
+/** Ein Pfeil der OBD-7 verlässt die Pistole (Abschussgeräusch für alle). */
+export interface DartFiredEvent extends CombatPosition {
+  type: 'dart';
+  tick: number;
+  id: number;
+  owner: string;
+}
+
 export interface MeleeEvent {
   type: 'melee';
   tick: number;
@@ -259,7 +273,8 @@ export type CombatEvent =
       discarded: number }
   | { type: 'resupply'; tick: number; operator: string; container: string; charges: number; granted: ResupplyGrant }
   | ExplosionEvent
-  | GrenadeReleaseEvent;
+  | GrenadeReleaseEvent
+  | DartFiredEvent;
 
 /** Per-run combat telemetry. Aggregated per weapon and system, no personal data. */
 export interface CombatTelemetry {

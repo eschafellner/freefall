@@ -296,6 +296,16 @@ function enemyHit(ray: AimRay, h: HordeManager, i: number, min: number, world?: 
   return projection + root < min ? Infinity : Math.max(min, projection - root);
 }
 
+/**
+ * Distance along a unit ray to an enemy's hit zones or hit sphere, Infinity on a miss. Shared with the dart of the
+ * OBD-7 (Taktikausrüstung), which sticks in the first enemy on its path.
+ */
+export function enemyRayDistance(ray: AimRay, h: HordeManager, i: number, min: number, max: number, world?: WorldDefinition,
+  context?: CombatContext): number {
+  const distance = enemyHit(ray, h, i, min, world, context, max);
+  return distance < max ? distance : Infinity;
+}
+
 function operatorHit(ray: AimRay, player: SimPlayer, min: number, max: number, tick: number,
   balance: typeof BALANCE.movement, world?: WorldDefinition): number {
   const { dive } = player.posture;

@@ -1,9 +1,9 @@
 import {
-  CARRY_ITEMS, DIFFICULTIES, NET, STAGE_RULES, SUPPORT, carryHinders, creepZones, destroyTotal, distanceSquared, missionObjectives, onCreep, signalStrength,
+  CARRY_ITEMS, DIFFICULTIES, NET, SQUAD_TACTICAL, STAGE_RULES, TACTICAL, carryHinders, creepZones, destroyTotal, distanceSquared, missionObjectives, onCreep, signalStrength,
   taskOnLevel,
 } from '@freefall/shared';
 import { bindings } from '../input/Bindings.ts';
-import type { CarryKind, MissionSnapshot, ObjectiveDefinition, ObjectiveSnapshot, PlayerState, PositionXZ, StageTask, TaskSnapshot } from '@freefall/shared';
+import type { CarryKind, MissionSnapshot, ObjectiveDefinition, ObjectiveSnapshot, PlayerState, PositionXZ, StageTask, SupportKind, TaskSnapshot } from '@freefall/shared';
 
 /** Anzeige gestufter Ziele (8.4A): Zeilen im Einsatz-Overlay, Hinweis an der Interaktion und dringende HUD-Zeilen. */
 type Staged = Extract<ObjectiveDefinition, { kind: 'staged' }>;
@@ -171,12 +171,12 @@ function supportAlerts(mission: MissionSnapshot, tick: number): { tone: string; 
   const alerts: { tone: string; label: string; value?: string }[] = [];
   for (const call of support.calls) {
     const seconds = secondsUntil(call.arrivesAt, tick);
-    if (seconds > 0) alerts.push({ tone: call.kind === 'barrage' ? 'warn' : 'extract', label: SUPPORT[call.kind].displayName,
-      value: `Einschlag in ${seconds} s` });
+    if (seconds > 0) alerts.push({ tone: call.kind === 'supply' ? 'extract' : 'warn', label: TACTICAL[call.kind].displayName,
+      value: call.kind === 'supply' ? `Landung in ${seconds} s` : `Einschlag in ${seconds} s` });
   }
-  const ready = (['supply', 'barrage'] as const).filter((kind) => support.charges[kind]).map((kind) =>
-    `${bindings.label(kind === 'supply' ? 'SUPPORT_SUPPLY' : 'SUPPORT_BARRAGE')} ${SUPPORT[kind].displayName} ×${support.charges[kind]}`);
-  if (ready.length) alerts.push({ tone: 'extract', label: 'Funkfenster', value: ready.join(' · ') + ' · an die Markierung' });
+  const ready = SQUAD_TACTICAL.filter((kind) => support.charges[kind as SupportKind]).map((kind) =>
+    `${TACTICAL[kind].displayName} ×${support.charges[kind as SupportKind]}`);
+  if (ready.length) alerts.push({ tone: 'extract', label: 'Funkfenster', value: `${ready.join(' · ')} · ${bindings.label('TACTICAL_PAD')} Taktikausrüstung` });
   return alerts;
 }
 

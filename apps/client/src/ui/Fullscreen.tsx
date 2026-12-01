@@ -25,7 +25,7 @@ export function setAutoFullscreen(enabled: boolean): void {
 export function enterFullscreen(): void {
   if (!fullscreenSupported() || isFullscreen()) return;
   document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-    .then(() => keyboard()?.lock(['Escape']).catch(() => { /* nur Chromium */ }))
+    .then(() => keyboard()?.lock(['Escape', 'KeyW', 'KeyT', 'KeyN']).catch(() => { /* nur Chromium */ }))
     .catch(() => { /* abgelehnt: Fenster bleibt normal */ });
 }
 

@@ -46,6 +46,11 @@ export class CombatPresentation {
         }
         return true;
       }
+      case 'dart': {
+        const key = `dart:${event.id}`;
+        if (this.actions.has(key)) this.duplicates++;
+        return this.actions.accept(event.tick, key, head);
+      }
       default: {
         if (event.tick <= feedbackFloor) return false;
         const subject = event.type === 'enemy-hit' ? [event.attack, event.target, event.life]

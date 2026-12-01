@@ -71,7 +71,7 @@ Anzahl der Störungen: Leicht und Normal 1, Herausfordernd und Schwer 2, Extrem 
 
 Ein Relais online gibt dem Trupp für den Rest des Einsatzes eine Fähigkeit. Welches Funkfenster ein Relais öffnet, legt der Hauptauftrag fest. Der Trupp wählt es nicht an der Konsole, und das Briefing nennt es vorab. Bei mehreren Relais spielt die Reihenfolge damit eine Rolle: Das erste Relais erleichtert das zweite.
 
-Nachschubabwurf und Sperrfeuer sind gewünscht, aber noch nicht vorhanden. Sie entstehen als eigenes System „Unterstützung“ (Abruf über eine Markierung, Vorwarnung, Einschlag, serverseitige Prüfung) mit 8.4B.
+Nachschubabwurf und Sperrfeuer sind seit 8.4B umgesetzt; seit 01.12.2026 werden sie über die [Taktikausrüstung](TAKTIKAUSRUESTUNG.md) abgerufen (Muster, Pfeil der OBD-7).
 
 | Funkfenster | Wirkung |
 | --- | --- |

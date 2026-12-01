@@ -39,6 +39,8 @@ import { Prediction } from './Prediction.ts';
 import { remotePose } from './RemoteInterpolation.ts';
 import type { RemotePose } from './RemoteInterpolation.ts';
 import { MatchTimeline } from './Timeline.ts';
+import { TacticalController } from './TacticalController.ts';
+import type { TacticalHud } from './TacticalController.ts';
 
 /** Movement and network diagnostics. Only collected while the telemetry panel is open. */
 export interface MotionTelemetry {
@@ -167,6 +169,8 @@ export interface GameStatus {
     weapon: ReturnType<WeaponAudio['metrics']>;
   } };
   motion?: MotionTelemetry;
+  /** Taktikausrüstung: Feld, gezogene OBD-7, eigene Geräte und Truppladungen (nur im Einsatz). */
+  tactical?: TacticalHud;
 }
 
 const STEP = 1000 / NET.tickHz;
@@ -213,6 +217,7 @@ function supplyInReach(position: { x: number; z: number }, ship: { x: number }, 
 export class Game {
   private readonly view: ArenaView;
   private readonly input: DesktopInput;
+  private readonly tactical: TacticalController;
   private readonly publish: (status: GameStatus) => void;
   private readonly error: (message: string) => void;
   private timeline = new MatchTimeline();
@@ -300,7 +305,18 @@ export class Game {
     this.reticle = reticle;
     this.damageHud = damageHud;
     this.view = new ArenaView(container, quality);
+    this.tactical = new TacticalController(container, {
+      command: (command) => this.input.tactical(command),
+      capture: (capture) => { this.input.capture = capture; },
+      submit: (pattern) => this.match?.tacticalPattern({ pattern, life: this.lastLife }),
+      notice: (text, now) => {
+        this.notices.offer(text, 'information', now, 2600);
+        this.status.notice = this.notices.current(now);
+        this.emit();
+      },
+    });
     this.input = new DesktopInput(this.view.canvas, (locked) => {
+      if (!locked) this.tactical.close(performance.now(), true);
       if (locked) this.quietLock = false;
       if (locked) this.status.station = undefined;
       this.status.locked = locked;
@@ -311,7 +327,7 @@ export class Game {
     },
     () => {
       if (this.match) this.match.input(this.input.sample(++this.seq, true));
-    }, () => this.interact(), () => this.action('balloon'), () => this.ping(), (kind) => this.match?.support(kind));
+    }, () => this.interact(), () => this.action('balloon'), () => this.ping(), () => this.toggleTactical());
     this.view.onGrenadeImpact = (impact) => this.weaponAudio.grenadeImpact(impact, this.listener, impact.strength, impact.surface);
     this.frame = requestAnimationFrame(this.draw);
   }
@@ -538,6 +554,7 @@ export class Game {
           this.resetCombatActions(this.audioFloor);
           resetRecoil(this.recoil);
         },
+        feedback: (code) => this.tactical.feedback(code, performance.now()),
         notice: (message) => {
           const now = performance.now();
           this.notices.offer(message, 'information', now, 3200);
@@ -662,7 +679,13 @@ export class Game {
         const distance = Math.hypot(listener.x - event.x, listener.y - event.y, listener.z - event.z);
         this.view.explosion(event, distance, this.hp > 0, now);
         this.weaponAudio.explosion(event, listener, distance, event.contact?.surface);
+        if (event.grenade === 'orbital-strike') this.weaponAudio.orbitalImpact(event, listener, distance);
         if (event.contact) this.impactAudio.at(event.contact.surface, event, this.audioListener, false, now, false, 'blast');
+        continue;
+      }
+      if (event.type === 'dart') {
+        this.weaponAudio.dartShot(event.owner, event, this.listener, event.owner === ownId);
+        this.view.dartFired(event, now);
         continue;
       }
       if ((event.type === 'enemy-hit' || event.type === 'friendly-fire') && event.target === ownId &&
@@ -716,7 +739,9 @@ export class Game {
     const combat = !this.status.missionRoom || (!!mission && !this.prediction.frozen && !mission.result &&
       (mission.state === 'ACTIVE_MISSION' || mission.state === 'OBJECTIVES_COMPLETED' ||
         mission.state === 'EXTRACTION_AVAILABLE' || mission.state === 'EXTRACTION_IN_PROGRESS'));
-    const busy = !own || own.hp <= 0 || !!own.equipment?.action || reloading || !combat;
+    // Feld offen, OBD-7 gezogen oder Abzug nach dem Pfeil noch gehalten: die Waffe feuert nicht (wie am Server).
+    if (this.tactical.latched && !input.fire) this.tactical.latched = false;
+    const busy = !own || own.hp <= 0 || !!own.equipment?.action || reloading || !combat || this.tactical.mode !== 'idle' || this.tactical.latched;
     const allowed = allowsPostureAction(this.prediction.posture, 'fire');
     if (this.dryTrigger.update(input.fire && allowed && !busy, !!own && weaponEmpty(own, ammo), this.recoilTick >= this.recoilFireAt)) {
       this.weaponAudio.dryFire(slot, this.status.ownId, this.listener);
@@ -825,6 +850,27 @@ export class Game {
     if (point) this.match.ping(point);
   }
 
+  /** STRG: Eingabefeld der Taktikausrüstung öffnen oder schließen bzw. die gezogene OBD-7 wegstecken. */
+  private toggleTactical(): void {
+    const now = performance.now();
+    const mission = this.status.mission;
+    const combat = !!mission && !mission.result && (mission.state === 'ACTIVE_MISSION' || mission.state === 'OBJECTIVES_COMPLETED' ||
+      mission.state === 'EXTRACTION_AVAILABLE' || mission.state === 'EXTRACTION_IN_PROGRESS') && !isCarrierScene(mission.state, mission.phase);
+    const blocked = !this.match || !this.status.missionRoom || !combat || this.prediction.frozen ? 'Taktikausrüstung nur im Einsatz'
+      : this.hp <= 0 ? 'Gefallen' : !isOperatorGrounded(this.prediction.position, this.prediction.world) ? 'Taktikausrüstung nur am Boden' : undefined;
+    this.tactical.toggle(now, blocked);
+    this.status.tactical = this.tacticalHud(now);
+    this.emit();
+  }
+
+  private tacticalHud(now: number) {
+    const own = this.timeline.players.latest?.players.find((player) => player.id === this.status.ownId);
+    const mission = this.status.mission;
+    const tick = Math.max(mission?.tick ?? 0, this.tick + Math.min(3, Math.max(0, (now - this.tickAt) / STEP)));
+    return this.status.missionRoom && mission && !isCarrierScene(mission.state, mission.phase)
+      ? this.tactical.hud(own, mission, tick, now) : undefined;
+  }
+
   private interact(): void {
     if (!this.status.missionRoom) return;
     const mission = this.status.mission;
@@ -886,6 +932,8 @@ export class Game {
 
   private resetMatch(): void {
     this.match = undefined;
+    this.tactical.close(performance.now());
+    this.tactical.latched = false;
     this.loadoutRestored = false;
     this.status.loadout = BASE_LOADOUT;
     this.prediction.setLoadout(BASE_LOADOUT);
@@ -1056,6 +1104,7 @@ export class Game {
         const input = this.input.sample(++this.seq, false, this.lastLife);
         this.prediction.step(input);
         this.predictShot(input, now);
+        if (input.fire && this.tactical.mode === 'armed') this.tactical.trigger(now);
         this.match.input(input);
       }
     }
@@ -1065,6 +1114,15 @@ export class Game {
     const { players, horde } = this.timeline;
     players.sample(now);
     horde.sample(now);
+    const ownSnapshot = players.latest?.players.find((player) => player.id === this.status.ownId);
+    if (!online || mission?.result) this.tactical.close(now);
+    else this.tactical.sync(ownSnapshot, now);
+    this.tactical.update(now);
+    this.view.localTactical = this.tactical.mode === 'idle' ? undefined : this.tactical.mode;
+    if ((this.status.tactical?.mode ?? 'idle') !== this.tactical.mode) {
+      this.status.tactical = this.tacticalHud(now);
+      this.emit();
+    }
     if (online && players.before && players.after) {
       const actionTick = players.before.tick + (players.after.tick - players.before.tick) * Math.min(1, players.alpha);
       this.combatPresentation.draw(actionTick, now, this.presentCombatAction);
@@ -1161,6 +1219,7 @@ export class Game {
         this.status.station = undefined;
       }
       this.status.interaction = this.interaction();
+      this.status.tactical = this.tacticalHud(now);
       this.status.respawn = own && !own.hp ? Math.max(0, (own.respawnTick - this.tick) / NET.tickHz) : 0;
       if (this.telemetry) this.collectMotion(now - this.sampleAt, own);
       this.damageHudTotal = 0;
@@ -1230,6 +1289,7 @@ export class Game {
     this.resetAudio();
     this.audio.close();
     this.input.dispose();
+    this.tactical.dispose();
     this.view.dispose();
     void this.match?.room.leave();
   }

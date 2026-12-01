@@ -2,18 +2,18 @@ import { randomInt, randomUUID } from 'node:crypto';
 import {
   ALBATROSS, BALANCE, BOARDING_TICKS, allowsPostureAction, CARRIER_CONSOLE, CARRIER_SHIP, CARRIER_SPAWN, CARRIER_WORLD, DEPLOYMENT_PHASES,
   WEATHER_VERSION, isTimeOfDay, planetWeather, MISSION_REWARDS, NET, SAMPLE_IDS, missionResourceReward, sampleLimits, spawnPoiLoot, groundHeight, isWorldSeed, PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RESULT_TICKS,
-  MISSION_PING, NEST_ANATOMY, SUPPORT, canSecureExtraction, creepZones, onCreep, isSupportKind, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
+  MISSION_PING, NEST_ANATOMY, SUPPORT, TACTICAL, canSecureExtraction, creepZones, onCreep, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
 } from '@freefall/shared';
 import type {
   BalanceRegistry, DeploymentPhase, EffectiveGrenade, GrenadeState, MissionBalance, MissionDefinition, MissionEvent, MissionResult,
-  HazardSnapshot, MissionFallback, MissionGenerationSelection, MissionPing, SupportCallSnapshot, MissionSelection, MissionSnapshot, MissionState, PositionXZ, SampleAmounts, SampleId, ShotEvent, WorldDefinition,
+  DartState, HazardSnapshot, MissionFallback, MissionGenerationSelection, MissionPing, PlayerInput, SupportCallSnapshot, MissionSelection, TacticalState, MissionSnapshot, MissionState, PositionXZ, SampleAmounts, SampleId, ShotEvent, WorldDefinition,
 } from '@freefall/shared';
 import { Battlefield, seededRandom } from '../simulation/Battlefield.ts';
 import { cancelEquipment, clearMoves, refillPlayer, reloading, respawnPlayer } from '../simulation/Player.ts';
 import type { SimPlayer } from '../simulation/Player.ts';
 import { structureBlastDamage } from '../systems/grenades.ts';
 import type { AllyTarget, MeleeObject } from '../systems/combat.ts';
-import { damageEnemy, damagePlayer } from '../systems/combat.ts';
+import { damageEnemy, damagePlayer, interruptReload } from '../systems/combat.ts';
 import type { ResupplyHooks } from '../systems/equipment.ts';
 import { Albatross } from './Albatross.ts';
 import { ResupplySystem } from './Resupply.ts';
@@ -28,6 +28,7 @@ import { MissionStructures } from './MissionStructures.ts';
 import { CarrySystem } from './CarryItems.ts';
 import { MissionTargets, SwarmGrowths } from './SwarmGrowths.ts';
 import { SupportSystem } from './Support.ts';
+import { TacticalSystem } from './Tactical.ts';
 import { isMissionSeed, missionGenerator } from './MissionGenerator.ts';
 import type { GenerationResult } from './MissionGenerator.ts';
 import { landingOperatorPosition } from './MissionLocations.ts';
@@ -119,6 +120,8 @@ export class MissionInstance extends Battlefield {
   private growths!: SwarmGrowths;
   private support!: SupportSystem;
   private supportRevision = 0;
+  /** Taktikausrüstung: Eingabefeld, OBD-7, Pfeile und eigene Cooldowns (neu je Einsatz). */
+  private tactical!: TacticalSystem;
   /** Horde id of each vehicle-target caste that raids an exposed structure instead of its operator (0: none). */
   private readonly structureRaiders = new Uint32Array(this.horde.id.length);
   private pendingEvents: MissionEvent[] = [];
@@ -172,6 +175,12 @@ export class MissionInstance extends Battlefield {
     this.growths = new SwarmGrowths(this.emit, this.surface);
     this.growths.onDestroyed = (id, tick) => this.objectives.growthDestroyed(id, tick);
     this.support = new SupportSystem(this.emit, this.objectiveSeed ^ 0x5a990);
+    this.tactical = new TacticalSystem({
+      horde: this.horde, context: this.combat,
+      world: () => this.surface, targets: () => this.combatTargets, support: () => this.support,
+      movement: () => this.movementBalance, feedback: (id, code) => { this.feedback.push({ id, code }); },
+      events: () => this.combatEvents, interruptReload: (player) => interruptReload(player, this.tick, this.combat),
+    });
     this.objectiveNests = new Map();
     this.supportRevision = 0;
     return new ObjectiveManager(objectives, this.emit, {
@@ -343,6 +352,7 @@ export class MissionInstance extends Battlefield {
     if (this.telemetry && (this.state === 'DEPLOYMENT' || this.simulatesCombat)) this.telemetry.party.disconnects++;
     this.enemyCombat.interruptOperator(player, this.tick);
     cancelEquipment(player, this.tick);
+    this.tactical.reset(player);
     player.reloadRequested = false;
     clearMoves(player);
     this.ready.delete(id);
@@ -667,18 +677,45 @@ export class MissionInstance extends Battlefield {
       const { baseDamage, blastRadius } = SUPPORT.barrage;
       this.grenades.drop(x, z, this.surface, tick, detonates, call.operatorId, { ...grenade, baseDamage, blastRadius });
     },
+    strike: (call: SupportCallSnapshot, tick: number) => {
+      const effect = TACTICAL[call.kind].effect;
+      if (effect.kind !== 'strike') return;
+      const owner = this.players.find((player) => player?.id === call.operatorId);
+      const grenade = (owner?.loadout ?? this.loadout).grenade;
+      // Einschlag im nächsten Tick am Pfeil; Schaden, Deckung und Ereignisse laufen über die Explosionen der Granaten.
+      this.grenades.drop(call.x, call.z, this.surface, tick, tick + 1, call.operatorId, {
+        ...grenade, id: call.kind, baseDamage: effect.damage, blastRadius: effect.outerRadius, penetration: effect.penetration,
+        structureDamageMultipliers: {}, strike: effect,
+      }, call.y);
+    },
   };
 
-  /** Abruf eines Funkfensters an die eigene Markierung (`mission-support`). */
-  requestSupport(id: string, payload: unknown): boolean {
+  /** Muster aus dem Eingabefeld der Taktikausrüstung (`tactical-pattern`). Liefert true, wenn die OBD-7 gezogen wird. */
+  tacticalPattern(id: string, payload: unknown): boolean {
     const player = this.player(id);
-    if (!player || player.hp <= 0 || !this.simulatesCombat || !this.roster.has(id) || !isSupportKind(payload)) return false;
-    const ping = this.pings.get(id);
-    const code = this.support.request(id, payload, ping && ping.until > this.tick ? ping : undefined, this.tick);
-    this.feedback.push({ id, code });
-    if (this.support.revision !== this.supportRevision) { this.supportRevision = this.support.revision; this.flowRevision++; }
-    return code === 'support-' + payload;
+    if (!player || player.hp <= 0 || !this.simulatesCombat || !this.roster.has(id) || !this.canMove(player)) return false;
+    return this.tactical.pattern(player, payload, this.tick);
   }
+
+  /** Taktikausrüstung nur im Einsatz am Boden: nicht auf dem Carrier, nicht im Abflug, nicht ausgeflogen. */
+  private tacticalAllowed(player: SimPlayer): boolean {
+    return this.simulatesCombat && this.roster.has(player.id) && !this.disconnected.has(player.id) && this.canMove(player) &&
+      isOperatorGrounded(player, this.surface);
+  }
+
+  protected override tacticalInput(player: SimPlayer, input: PlayerInput): void {
+    if (input.tactical || this.tactical.busy(player)) this.tactical.input(player, input, this.tick, this.tacticalAllowed(player));
+  }
+
+  protected override updateTactical(player: SimPlayer): void {
+    this.tactical.update(player, this.tick, this.simulatesCombat && this.canMove(player) && !this.disconnected.has(player.id));
+  }
+
+  override tacticalState(player: SimPlayer): TacticalState | undefined {
+    return this.simulatesCombat ? this.tactical.snapshot(player, this.tick) : undefined;
+  }
+
+  override dartStates(): DartState[] | undefined { return this.simulatesCombat ? this.tactical.dartSnapshot() : undefined; }
 
   protected get respawns(): boolean { return false; }
   protected get simulatesMovement(): boolean { return this.acceptsNewOperators || this.simulatesCombat; }
@@ -802,7 +839,7 @@ export class MissionInstance extends Battlefield {
       const dx = g.x - entry.x, dz = g.z - entry.z, length = Math.hypot(dx, dz) || 1;
       const reach = Math.min(length, entry.definition.radius + .1);
       const damage = structureBlastDamage(g, 'mission-structure', entry.x + dx / length * reach, entry.z + dz / length * reach, this.surface, grenade);
-      if (damage) this.structures.damage(entry.id, Math.round(damage * .5), this.tick);
+      if (damage) this.structures.damage(entry.id, Math.round(damage * (grenade.strike?.structureFactor ?? .5)), this.tick);
     }
     this.reportNoise(g, 'explosion');
   }
@@ -996,6 +1033,7 @@ export class MissionInstance extends Battlefield {
       this.growths.update(this.tick, (growth, exit) =>
         this.director.spawnLarva(exit, growth.definition.anchor, 'growth-' + growth.definition.anchor.x + ',' + growth.definition.anchor.z));
     }
+    this.tactical.updateDarts(this.tick);
     this.support.update(this.tick, this.supportHooks);
     if (this.support.revision !== this.supportRevision) { this.supportRevision = this.support.revision; this.flowRevision++; }
     if (this.state === 'ACTIVE_MISSION' && this.objectives.allPrimaryComplete) {

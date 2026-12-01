@@ -1,10 +1,12 @@
 /**
- * Unterstützung über Funk (8.4B, Funkfenster). Erfüllte Relaisziele geben dem Trupp Abrufe: Nachschubabwurf und
- * Sperrfeuer, beide an die eigene Markierung, und Aufklärung (aufgedeckte Gebiete auf der Karte). Die Abrufe gelten für
- * den ganzen Trupp. Werte: `SUPPORT` in `packages/shared/src/definitions/objectiveStages.ts`.
+ * Unterstützung über Funk und aus dem Orbit (8.4B, Taktikausrüstung). Erfüllte Relaisziele geben dem Trupp Ladungen für
+ * Nachschubabwurf und Sperrfeuer und decken Gebiete auf (Aufklärung). Abgerufen wird über die Taktikausrüstung
+ * (`Tactical.ts`): Muster, Pfeil der OBD-7, dann ein Abruf an den Ort, an dem der Pfeil stecken bleibt. Dieses System
+ * verwaltet die Truppladungen, den gemeinsamen Funkabstand und die laufenden Abrufe bis zu ihrer Wirkung.
+ * Werte: `SUPPORT` in `objectiveStages.ts`, Geräte in `tactical.ts`.
  */
-import { NET, SUPPORT } from '@freefall/shared';
-import type { MissionEvent, ObjectiveGrant, PositionXZ, SupportCallSnapshot, SupportKind, SupportSnapshot } from '@freefall/shared';
+import { NET, SUPPORT, TACTICAL, TACTICAL_FEEDBACK } from '@freefall/shared';
+import type { MissionEvent, ObjectiveGrant, PositionXZ, SupportCallSnapshot, SupportKind, SupportSnapshot, TacticalId } from '@freefall/shared';
 import { seededRandom } from '../simulation/Battlefield.ts';
 
 /** So lange bleibt ein gelandeter Abruf im Snapshot (Kapsel am Boden, Nachglühen des Sperrfeuers). */
@@ -15,6 +17,8 @@ export interface SupportHooks {
   supply(call: SupportCallSnapshot, tick: number): void;
   /** Eine Granate des Sperrfeuers fällt bei (x, z) und detoniert an `detonates`. */
   shell(call: SupportCallSnapshot, x: number, z: number, detonates: number, tick: number): void;
+  /** Das Geschoss eines Orbitalschlags schlägt am Ziel ein. */
+  strike(call: SupportCallSnapshot, tick: number): void;
 }
 
 export class SupportSystem {
@@ -44,19 +48,34 @@ export class SupportSystem {
     this.emit({ type: 'SupportGranted', tick, objectiveId, grants });
   }
 
-  /** Abruf an `target`. Liefert den Rückmeldecode für den Operator. */
-  request(operatorId: string, kind: SupportKind, target: PositionXZ | undefined, tick: number): string {
-    if (!this.charges[kind]) return 'support-none';
-    if (!target) return 'support-no-ping';
-    if (tick < this.nextCallAt) return 'support-cooldown';
-    this.charges[kind]!--;
+  /** Warum ein Truppgerät gerade nicht abrufbar ist (Rückmeldecode), sonst undefined. */
+  blocker(kind: SupportKind, tick: number): string | undefined {
+    if (!this.charges[kind]) return TACTICAL_FEEDBACK.noCharge;
+    if (tick < this.nextCallAt) return TACTICAL_FEEDBACK.radioBusy;
+  }
+
+  /** Verbraucht beim Schuss eine Ladung und belegt den Funk. */
+  consume(kind: SupportKind, tick: number): void {
+    this.charges[kind] = Math.max(0, (this.charges[kind] ?? 0) - 1);
     this.nextCallAt = tick + Math.ceil(SUPPORT.cooldownSeconds * NET.tickHz);
-    const call: SupportCallSnapshot = { id: ++this.serial, kind, operatorId, x: target.x, z: target.z, calledAt: tick,
-      arrivesAt: tick + Math.ceil(SUPPORT[kind].delaySeconds * NET.tickHz) };
+    this.revision++;
+  }
+
+  /** Gibt eine Ladung zurück (Pfeil ohne gültiges Ziel). */
+  refund(kind: SupportKind): void {
+    this.charges[kind] = (this.charges[kind] ?? 0) + 1;
+    this.revision++;
+  }
+
+  /** Abruf an `target`; die Wirkung folgt nach dem Vorlauf des Geräts. */
+  call(operatorId: string, kind: TacticalId, target: PositionXZ & { y?: number }, tick: number): SupportCallSnapshot {
+    const call: SupportCallSnapshot = { id: ++this.serial, kind, operatorId, x: target.x, z: target.z,
+      ...(target.y !== undefined && { y: target.y }), calledAt: tick,
+      arrivesAt: tick + Math.ceil(TACTICAL[kind].delaySeconds * NET.tickHz) };
     this.calls.push(call);
     this.revision++;
-    this.emit({ type: 'SupportCalled', tick, callId: call.id, kind, operatorId, position: target, arrivesAt: call.arrivesAt });
-    return 'support-' + kind;
+    this.emit({ type: 'SupportCalled', tick, callId: call.id, kind, operatorId, position: { x: target.x, z: target.z }, arrivesAt: call.arrivesAt });
+    return call;
   }
 
   update(tick: number, hooks: SupportHooks): void {
@@ -69,7 +88,9 @@ export class SupportSystem {
       }
       if (tick < call.arrivesAt || this.arrived.has(call.id)) continue;
       this.arrived.add(call.id);
-      if (call.kind === 'supply') hooks.supply(call, tick);
+      const effect = TACTICAL[call.kind].effect;
+      if (effect.kind === 'supply') hooks.supply(call, tick);
+      else if (effect.kind === 'strike') hooks.strike(call, tick);
       else {
         // Eigener Zufallsstrom je Abruf: die Einschläge verschieben keine anderen Folgen.
         const random = seededRandom(this.seed ^ Math.imul(call.id, 0x9e3779b1));

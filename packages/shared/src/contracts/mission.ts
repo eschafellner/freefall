@@ -6,7 +6,7 @@ import type { ResourceAmounts, SampleAmounts } from '../definitions/resources.ts
 import type { PickupSnapshot } from '../world/PointsOfInterest.ts';
 import { MISSION_REGISTRY } from '../definitions/missions.ts';
 import type {
-  CarryItemSnapshot, GrowthSnapshot, ObjectiveGrant, StructureSnapshot, SupportKind, SupportSnapshot, TaskSnapshot,
+  CarryItemSnapshot, GrowthSnapshot, ObjectiveGrant, StructureSnapshot, SupportSnapshot, TaskSnapshot,
 } from '../definitions/objectiveStages.ts';
 import { BALANCE } from '../balance/defaults.ts';
 import type { EffectiveMobility } from '../balance/resolver.ts';
@@ -406,8 +406,8 @@ interface MissionEventData {
   SwarmGrowthDestroyed: { growthId: number; position: PositionXZ; shooter?: string };
   /** Funkfenster eines erfüllten Ziels. */
   SupportGranted: { objectiveId: string; grants: readonly ObjectiveGrant[] };
-  SupportCalled: { callId: number; kind: SupportKind; operatorId: string; position: PositionXZ; arrivesAt: number };
-  SupportArrived: { callId: number; kind: SupportKind; position: PositionXZ };
+  SupportCalled: { callId: number; kind: import('../definitions/tactical.ts').TacticalId; operatorId: string; position: PositionXZ; arrivesAt: number };
+  SupportArrived: { callId: number; kind: import('../definitions/tactical.ts').TacticalId; position: PositionXZ };
   PatrolAlerted: { groupId: number };
   ReinforcementCallStarted: AlarmSnapshot;
   ReinforcementCallInterrupted: { groupId: number; reason: 'caller-killed' | 'channel-unavailable' | 'mission-ended' };

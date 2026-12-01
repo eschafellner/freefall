@@ -204,6 +204,11 @@ export interface EffectiveGrenade extends GrenadeDefinition {
   readonly throwTicks: number;
   readonly releaseTicks: number;
   readonly fuseTicks: number;
+  /**
+   * Orbitalschlag (Taktikausrüstung): Abnahme mit innerem Radius und Randanteil statt linear bis null, Deckung über die
+   * Sichtlinie vom Einschlagpunkt, eigener Faktor gegen Missionsstrukturen. `blastRadius` ist der äußere Radius.
+   */
+  readonly strike?: import('../definitions/tactical.ts').StrikeEffect;
 }
 
 export interface EffectiveMedical extends MedicalDefinition {

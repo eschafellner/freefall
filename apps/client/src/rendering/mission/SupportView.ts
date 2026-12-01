@@ -1,19 +1,30 @@
 import * as T from 'three';
-import { NET, SUPPORT, groundHeight } from '@freefall/shared';
+import { NET, SUPPORT, TACTICAL, groundHeight } from '@freefall/shared';
+import type { StrikeEffect } from '@freefall/shared';
+import { TACTICAL_RENDER_ORDER } from './TacticalView.ts';
 import type { SupportSnapshot, WorldDefinition } from '@freefall/shared';
 
 /**
- * Unterstützung über Funk (8.4B): Warnkreis am Ziel, die fallende Nachschubkapsel mit Rauchfahne und die gelandete Kapsel.
- * Die Einschläge des Sperrfeuers zeichnet die Explosionsdarstellung der Granaten (`blast`-Ereignisse).
+ * Unterstützung über Funk (8.4B) und Orbitalschlag (Taktikausrüstung): Warnkreis am Ziel, die fallende Nachschubkapsel mit
+ * Rauchfahne und die gelandete Kapsel; beim Orbitalschlag ein Leitstrahl vom Ziel in den Himmel und das anfliegende Geschoss.
+ * Die Einschläge zeichnet die Explosionsdarstellung der Granaten (`blast`-Ereignisse), den Orbitalschlag zusätzlich
+ * `TacticalView`.
  */
 const DROP_HEIGHT = 140;
 /** Die Kapsel ist in den letzten Sekunden vor der Landung zu sehen. */
 const FALL_SECONDS = 2.4;
+/** Orbitalschlag: Höhe, aus der das Geschoss sichtbar anfliegt, und seine letzte Flugzeit. */
+const STRIKE_HEIGHT = 320;
+const STRIKE_SECONDS = .55;
+const STRIKE = TACTICAL['orbital-strike'].effect as StrikeEffect;
 
 interface Call {
   readonly group: T.Group;
   readonly ring: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>;
   readonly pod?: T.Group;
+  readonly inner?: T.Mesh<T.RingGeometry, T.MeshBasicMaterial>;
+  readonly beam?: T.Mesh<T.CylinderGeometry, T.MeshBasicMaterial>;
+  readonly shell?: T.Mesh<T.CylinderGeometry, T.MeshBasicMaterial>;
 }
 
 export class SupportView {
@@ -53,17 +64,34 @@ export class SupportView {
       if (!view) {
         const group = new T.Group();
         const barrage = call.kind === 'barrage';
-        const radius = barrage ? SUPPORT.barrage.radius : SUPPORT.supply.crushRadius + .6;
-        const ring = new T.Mesh(new T.RingGeometry(radius - (barrage ? .35 : .2), radius, 48),
-          new T.MeshBasicMaterial({ color: barrage ? 0xff4a2a : 0x4ab0ff, transparent: true, opacity: .7, depthWrite: false, side: T.DoubleSide }));
+        const strike = call.kind === 'orbital-strike';
+        const radius = strike ? STRIKE.outerRadius : barrage ? SUPPORT.barrage.radius : SUPPORT.supply.crushRadius + .6;
+        const ring = new T.Mesh(new T.RingGeometry(radius - (barrage || strike ? .35 : .2), radius, 64),
+          new T.MeshBasicMaterial({ color: barrage || strike ? 0xff4a2a : 0x4ab0ff, transparent: true, opacity: .7, depthWrite: false, side: T.DoubleSide }));
         ring.rotation.x = -Math.PI / 2;
         ring.position.y = .06;
         group.add(ring);
         const pod = call.kind === 'supply' ? this.pod() : undefined;
         if (pod) group.add(pod);
-        group.position.set(call.x, groundHeight(this.world, call.x, call.z), call.z);
+        let inner: Call['inner'], beam: Call['beam'], shell: Call['shell'];
+        if (strike) {
+          const glow = (color: number, opacity: number) => new T.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false,
+            blending: T.AdditiveBlending, side: T.DoubleSide, toneMapped: false });
+          inner = new T.Mesh(new T.RingGeometry(STRIKE.innerRadius - .2, STRIKE.innerRadius, 40), glow(0xff3020, .5));
+          inner.rotation.x = -Math.PI / 2;
+          inner.position.y = .07;
+          // Leitstrahl: vom Ziel senkrecht in den Himmel, sichtbar für den ganzen Trupp.
+          beam = new T.Mesh(new T.CylinderGeometry(.16, .16, STRIKE_HEIGHT, 8, 1, true), glow(0xff3a24, .25));
+          beam.position.y = STRIKE_HEIGHT / 2;
+          shell = new T.Mesh(new T.CylinderGeometry(.45, .2, 28, 10, 1, true), glow(0xfff0d8, .95));
+          shell.visible = false;
+          beam.renderOrder = shell.renderOrder = inner.renderOrder = TACTICAL_RENDER_ORDER;
+          group.add(inner, beam, shell);
+        }
+        const y = call.y ?? groundHeight(this.world, call.x, call.z);
+        group.position.set(call.x, y, call.z);
         this.root.add(group);
-        view = { group, ring, pod };
+        view = { group, ring, pod, inner, beam, shell };
         this.calls.set(call.id, view);
       }
       const until = (call.arrivesAt - tick) / NET.tickHz;
@@ -71,6 +99,17 @@ export class SupportView {
       const end = call.kind === 'barrage' ? SUPPORT.barrage.spanSeconds : 0;
       view.ring.visible = until > -end;
       view.ring.material.opacity = reducedMotion ? .6 : .45 + .3 * Math.abs(Math.sin(now / (until < 2 ? 90 : 220)));
+      if (view.beam && view.shell && view.inner) {
+        const delay = TACTICAL[call.kind].delaySeconds;
+        const charge = 1 - Math.max(0, Math.min(1, until / delay));
+        view.inner.visible = view.beam.visible = until > 0;
+        view.beam.material.opacity = (.14 + .4 * charge) * (reducedMotion ? 1 : .75 + .25 * Math.sin(now / 60));
+        view.beam.scale.set(1 + 1.5 * charge, 1, 1 + 1.5 * charge);
+        // Das Geschoss stürzt in der letzten halben Sekunde aus dem Orbit herab.
+        const falling = until > 0 && until <= STRIKE_SECONDS;
+        view.shell.visible = falling;
+        if (falling) view.shell.position.y = 14 + (until / STRIKE_SECONDS) ** 1.15 * STRIKE_HEIGHT;
+      }
       if (view.pod) {
         const falling = !landed && until <= FALL_SECONDS;
         view.pod.visible = landed || falling;

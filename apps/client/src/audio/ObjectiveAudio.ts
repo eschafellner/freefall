@@ -19,6 +19,9 @@ const HUM_RANGE = [3, 30] as const;
 const UPLINK_RANGE = [5, 60] as const;
 const WHISTLE_RANGE = [12, 130] as const;
 const WHOOSH_RANGE = [10, 150] as const;
+/** Orbitalschlag: Heulen des anfliegenden Geschosses (tiefer und weiter hörbar als das Sperrfeuer). */
+const ORBITAL_RANGE = [20, 260] as const;
+const ORBITAL_PITCH = .7;
 const BREATH_RANGE = [3, 26] as const;
 /** Uplink-Ton: Tonhöhe am Anfang und am Ende des Uplinks. */
 const UPLINK_PITCH = [.82, 1.55] as const;
@@ -274,6 +277,24 @@ export class ObjectiveAudio {
       if (call.kind === 'barrage' && tick < call.arrivesAt && !this.played.has('klaxon:' + call.id)) {
         this.played.add('klaxon:' + call.id);
         if (tick - call.calledAt < NET.tickHz) this.play('klaxon', { bus: 'ui', level: .5, priority: PRIORITY.alert, owner: 'barrage-klaxon' });
+      }
+      if (call.kind === 'orbital-strike') {
+        // Abschuss im Orbit: fernes, tiefes Rauschen für alle, kurz nach dem Abruf.
+        const launch = 'launch:' + call.id;
+        if (!this.played.has(launch) && tick - call.calledAt < NET.tickHz) {
+          this.played.add(launch);
+          this.play('whoosh', { bus: 'environment', level: .45, pitch: .42, priority: PRIORITY.combat, owner: 'orbital-launch' });
+        }
+        // Anflug: das Geschoss heult in der letzten Sekunde herab.
+        const seconds = SECONDS.whistle / ORBITAL_PITCH;
+        const start = call.arrivesAt - Math.round(seconds * NET.tickHz);
+        const key = 'orbital:' + call.id;
+        if (tick >= start && tick < call.arrivesAt && !this.played.has(key) && distance < ORBITAL_RANGE[1]) {
+          this.played.add(key);
+          this.play('whistle', { bus: 'weapons', level: .85, position: { ...position, y: position.y + 20 }, range: ORBITAL_RANGE,
+            priority: PRIORITY.combat + 6, pitch: ORBITAL_PITCH, offset: (tick - start) / NET.tickHz, owner: 'orbital-whistle' });
+        }
+        continue;
       }
       if (call.kind === 'supply') {
         const landed = 'impact:' + call.id;

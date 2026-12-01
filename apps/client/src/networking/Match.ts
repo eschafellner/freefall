@@ -1,8 +1,7 @@
-import type { SupportKind } from '@freefall/shared';
 import { Client } from '@colyseus/sdk';
 import type { Room } from '@colyseus/sdk';
-import { ACCOUNT_PROGRESS_MESSAGE, ARENA_ROOM, BALANCE, BALANCE_VERSION_MESSAGE, BODENBRUCH_ROOM, LOADOUT_MESSAGE, ROSTER_MESSAGE, WEATHER_VERSION, WIDE_POSITION_SCALE, compareBalanceVersion, validAtmosphereState } from '@freefall/shared';
-import type { AccountProgress, LoadoutReply, LoadoutSelection, RosterEntry } from '@freefall/shared';
+import { ACCOUNT_PROGRESS_MESSAGE, ARENA_ROOM, BALANCE, BALANCE_VERSION_MESSAGE, BODENBRUCH_ROOM, LOADOUT_MESSAGE, ROSTER_MESSAGE, TACTICAL_PATTERN_MESSAGE, WEATHER_VERSION, WIDE_POSITION_SCALE, compareBalanceVersion, validAtmosphereState } from '@freefall/shared';
+import type { AccountProgress, LoadoutReply, LoadoutSelection, RosterEntry, TacticalPatternRequest } from '@freefall/shared';
 import type { AtmosphereState, CombatEvent, HordeSize, MissionAction, MissionDebugAction, MissionEvent, MissionGenerationSelection, MissionPingRequest, MissionPlan, MissionSnapshot, PlayerInput, PlayersSnapshot, ServerMetrics, ShotEvent } from '@freefall/shared';
 
 export type JoinMode = 'create' | 'quick' | 'code';
@@ -22,6 +21,8 @@ interface MatchHandlers {
   dropped: () => void;
   disconnected: (code: number) => void;
   notice: (message: string) => void;
+  /** Rückmeldungen der Taktikausrüstung (`tactical-*`): true, wenn sie verarbeitet wurde (keine allgemeine Meldung). */
+  feedback?: (code: string) => boolean;
 }
 
 /** Server feedback codes (`mission-feedback`) and their HUD notices. */
@@ -56,11 +57,6 @@ const FEEDBACK: Readonly<Record<string, string>> = {
   'uplink-started': 'Uplink gestartet · Zone halten',
   'overload-cleared': 'Überlast zurückgesetzt',
   'structure-repaired': 'Repariert',
-  'support-supply': 'Nachschubabwurf angefordert · Kapsel in 6 s',
-  'support-barrage': 'Sperrfeuer angefordert · Einschlag in 6 s, Abstand halten',
-  'support-none': 'Kein Abruf verfügbar',
-  'support-no-ping': 'Zuerst eine Markierung setzen (Mausrad)',
-  'support-cooldown': 'Funk belegt',
 };
 
 export function endpoint(): string {
@@ -170,6 +166,7 @@ export class Match {
       handlers.notice(check.message);
     });
     room.onMessage<string>('mission-feedback', (code) => {
+      if (handlers.feedback?.(code)) return;
       const message = FEEDBACK[code];
       if (message) handlers.notice(message);
     });
@@ -211,8 +208,8 @@ export class Match {
   cancelBoarding(): void { this.room.send('mission-cancel'); }
   interact(): void { this.room.send('mission-interact'); }
   ping(request: MissionPingRequest): void { this.room.send('mission-ping', request); }
-  /** Abruf eines Funkfensters an die eigene Markierung (8.4B). */
-  support(kind: SupportKind): void { this.room.send('mission-support', kind); }
+  /** Muster aus dem Eingabefeld der Taktikausrüstung. */
+  tacticalPattern(request: TacticalPatternRequest): void { this.room.send(TACTICAL_PATTERN_MESSAGE, request); }
   debug(action: MissionDebugAction): void { this.room.send('mission-debug', action); }
 
   rate(): number {

@@ -3,6 +3,7 @@ import { emptyWeaponHint } from '../game/DryFire.ts';
 import { FRAG, NET, PLAYER, STIM, allowsPostureAction, reserveInRounds } from '@freefall/shared';
 import { playerWeapon, reserveLabel } from '../game/Loadouts.ts';
 import type { PlayerState } from '@freefall/shared';
+import type { TacticalHud } from '../game/TacticalController.ts';
 import { KitIcon, Pips } from './HudIcons.tsx';
 
 function ActionProgress({ label, remaining, ticks }: { label: string; remaining: number; ticks: number }) {
@@ -34,8 +35,20 @@ function StaminaBar({ player, max }: { player: PlayerState; max: number }) {
   </div>;
 }
 
-export function CombatLoadout({ player, tick, dryFireTick, resupply = false, staminaMax }:
-  { player: PlayerState; tick: number; dryFireTick?: number; resupply?: boolean; staminaMax?: number }) {
+/** Taktikausrüstung: eigene Geräte mit Cooldown, Truppgeräte mit Ladungen (nur solange welche da sind). */
+function TacticalKit({ hud }: { hud: TacticalHud }) {
+  const entries = hud.entries.filter((entry) => entry.charges === undefined || entry.charges > 0);
+  return <div className="tactical-kit" aria-label="Taktikausrüstung">
+    <div className="kit-row tactical-head"><span className="kit-name"><kbd>{bindings.label('TACTICAL_PAD')}</kbd> Taktikausrüstung</span>
+      {hud.mode === 'pad' && <b>Eingabe</b>}</div>
+    {entries.map((entry) => <div key={entry.id} className={`kit-row tactical ${entry.ready ? 'ready' : 'waiting'}`}>
+      <span className="kit-name">{entry.name}</span><b>{entry.status}</b>
+    </div>)}
+  </div>;
+}
+
+export function CombatLoadout({ player, tick, dryFireTick, resupply = false, staminaMax, tactical }:
+  { player: PlayerState; tick: number; dryFireTick?: number; resupply?: boolean; staminaMax?: number; tactical?: TacticalHud }) {
   const gear = player.equipment;
   const slot = gear?.slot ?? 'primary';
   const other = slot === 'primary' ? 'secondary' : 'primary';
@@ -116,5 +129,6 @@ export function CombatLoadout({ player, tick, dryFireTick, resupply = false, sta
         {actionLabel && <ActionProgress label={actionLabel} remaining={gear.until - tick} ticks={gear.until - gear.started}/>}
       </>}
     </div>
+    {tactical && player.hp > 0 && <TacticalKit hud={tactical}/>}
   </section>;
 }
