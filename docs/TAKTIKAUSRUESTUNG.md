@@ -112,15 +112,25 @@ Die Pfeilpistole steht in `DESIGNATOR` (100 m/s, 9,81 m/s², 1,5 s Flugzeit, 0,3
 2. **Muster:** Nachschubabwurf 1-4-7-8-9, Sperrfeuer 1-5-9-6-3, wie vorgeschlagen.
 3. **Pfeil in einem Nest oder einer Struktur:** Das Ziel ist der Trefferpunkt.
 
-## Abnahme offen
+## Offene Punkte (Stand 01.12.2026)
 
-- Spieltest mit zwei Clients über das Netz (Leuchtmarke, Leitstrahl und Einschlag beim zweiten Operator, Haltung der OBD-7 beim anderen). Der Server ist mit zwei Operatoren getestet, die Darstellung nur mit einem Client.
-- Hörtest der neuen Klänge (Pfeilschuss, Abschuss, Anflug, Einschlag) und Leistung bei einem Einschlag inmitten einer großen Horde.
-- Nesttreffer im Einschlag: über denselben Pfad wie Granaten (`onBlast`), aber nicht eigens getestet.
+Seit 01.12.2026 auf dem Testserver. Weiter geht es erst nach dem Test durch den Nutzer.
 
-## Nächste Schritte
+**Abnahme der jetzigen Umsetzung**
 
-- Auswahl von bis zu zwei Geräten in der Rüstkammer, Katalog in die Balance-Registry.
-- Nachschub und Verstärkung (Wiedereinstieg) als Truppgeräte mit Teamcountdown.
-- Eigenes Modell und Haltung der OBD-7 (vorerst die Dienstpistole mit glühender Marke), Unterarmterminal beim Zeichnen.
-- Gamepad-Eingabe für das Feld.
+1. Spieltest mit zwei Clients über das Netz: Leuchtmarke, Leitstrahl und Einschlag beim zweiten Operator, Haltung der OBD-7 beim anderen. Der Server ist mit zwei Operatoren getestet, die Darstellung nur mit einem Client.
+2. Hörtest der synthetisierten Klänge: Pfeilschuss, Abschuss im Orbit, Heulen im Anflug, Einschlag.
+3. Leistung bei einem Einschlag inmitten einer großen Horde (echte GPU).
+4. Nesttreffer im Einschlag: gleicher Pfad wie Granaten (`onBlast`), aber nicht eigens getestet.
+5. Nahaufnahme der gezogenen OBD-7 und des fliegenden Pfeils (auf den bisherigen Aufnahmen nicht deutlich).
+
+**Ausbau (vereinbart)**
+
+6. Auswahl von bis zu zwei Geräten in der Rüstkammer, Katalog in die Balance-Registry.
+7. Nachschub und Verstärkung (Wiedereinstieg) als Truppgeräte mit Teamcountdown.
+8. Eigenes Modell und Haltung der OBD-7 (vorerst die Dienstpistole mit glühender Marke), Unterarmterminal beim Zeichnen.
+9. Gamepad-Eingabe für das Feld.
+
+**Werte nach echten Tests**
+
+10. Freundbeschuss (im 12-m-Radius derzeit tödlich, so gewollt), Cooldown, Vorlauf, Reichweite und Flugbahn des Pfeils.
