@@ -51,6 +51,8 @@ import { createSurfaceMaterials } from './environment/SurfaceMaterials.ts';
 import { HORIZON_REACH } from './mission/PlanetHorizon.ts';
 import { TONE_MAPPING } from './ToneMapping.ts';
 import { PointsOfInterestView } from './mission/PointsOfInterestView.ts';
+import { prewarmPlanetTiles } from './environment/PlanetMaterials.ts';
+import { PLANET_SURFACES } from './environment/PlanetSurfaces.ts';
 
 const FLIGHT_PHASES = new Set(['DROPPING', 'ATMOSPHERIC_ENTRY', 'BRAKING']);
 
@@ -195,8 +197,10 @@ export class ArenaView {
       if (this.mission) this.disposeMissionEnvironment(this.mission.environment);
       this.weather.clear();
       this.light.clearPlanet();
-      const anisotropy = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
-      const environment = new MissionEnvironment(definition, this.materials, reservations, anisotropy, this.weather.wind);
+      // Texture size and filtering follow the quality at mission start; a later change keeps them until the next mission.
+      const anisotropy = Math.min(this.quality.textureAnisotropy, this.renderer.capabilities.getMaxAnisotropy());
+      const environment = new MissionEnvironment(definition, this.materials, reservations, anisotropy, this.weather.wind,
+        this.quality.terrainTextureSize);
       const surface = missionGround(definition.world);
       const openSurface = missionGround(definition.world, false);
       const breach = new SwarmBreachController(this.materials, surface, environment.nestGround(), environment.nestDecals());
@@ -308,6 +312,8 @@ export class ArenaView {
 
   setQuality(name: QualityName): void {
     this.quality = GRAPHICS_QUALITY[name];
+    // Planet surface tiles for this quality are generated in idle time ahead of the first mission selection.
+    prewarmPlanetTiles(Object.keys(PLANET_SURFACES), this.quality.terrainTextureSize);
     this.effects.setQuality(this.quality);
     this.grenades.setQuality(this.quality);
     this.terrain.simplify(name === 'low');

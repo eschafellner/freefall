@@ -29,9 +29,11 @@ Hochgras ist höchstens etwa 1 m hoch, Felsgruppen, Stämme und Wehen bleiben un
 
 | Stufe | Dichte | Sichtweite | Schatten |
 | --- | ---: | ---: | --- |
-| Low | 45 % | 58 m | aus |
-| Medium | 82 % | 92 m | aus |
-| High | 100 % | 125 m | bis 64 m |
+| Low | 45 % | 76 m | aus |
+| Medium | 82 % | 135 m | aus |
+| High | 100 % | 190 m | bis 64 m |
+
+(Seit 01.12.2026, vorher 58/92/125 m, siehe [PLANETENGRAFIK](PLANETENGRAFIK.md).)
 
 Pro Karte: Ebene etwa 15.000 Objekte, Wald etwa 4.000, Wüste etwa 2.600, Eis etwa 1.700. Sichtbar ist nur der Kreis der Sichtweite (Medium etwa 12 % der Karte). Die Bildrate wurde bisher nur mit SwiftShader geprüft. Eine GPU-Messung steht noch aus.
 

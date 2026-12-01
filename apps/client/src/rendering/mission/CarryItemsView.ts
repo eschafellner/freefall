@@ -1,58 +1,131 @@
 import * as T from 'three';
 import { CARRY_ITEMS, CARRY_KINDS, groundHeight } from '@freefall/shared';
 import type { CarryItemSnapshot, CarryKind, PlayerState, WorldDefinition } from '@freefall/shared';
+import { PropMaterials, Sculpt, shadeHex } from './PropSculpt.ts';
 
 /**
  * Tragegegenstände gestufter Ziele (8.4A). Am Boden stehen sie mit einer Lichtsäule in ihrer Farbe, damit der Trupp sie
- * findet. Getragen sitzen sie am Rücken des Operators über dem Rucksack. Alle Modelle sind Grundkörper.
+ * findet. Getragen sitzen sie am Rücken des Operators über dem Rucksack. Die Modelle sind aus abgerundeten Teilen gebaut
+ * (`Sculpt`), der Kern leuchtet in der Farbe des Gegenstands.
  */
-const cube = new T.BoxGeometry(1, 1, 1);
-const cylinder = new T.CylinderGeometry(.5, .5, 1, 14);
 
 /** Lage am Rücken im lokalen Raum des Operator-Modells (-Z ist vorn). */
 const BACK = new T.Vector3(0, 1.28, .46);
 
-function part(parent: T.Object3D, geometry: T.BufferGeometry, material: T.Material, x: number, y: number, z: number,
-  w: number, h: number, d: number): T.Mesh {
-  const mesh = new T.Mesh(geometry, material);
-  mesh.position.set(x, y, z);
-  mesh.scale.set(w, h, d);
-  mesh.castShadow = mesh.receiveShadow = true;
-  parent.add(mesh);
-  return mesh;
+let beamMap: T.Texture | undefined;
+/** Vertical fade for the light column: bright at the ground, gone at the top. */
+function beamTexture(): T.Texture {
+  if (beamMap) return beamMap;
+  const canvas = document.createElement('canvas');
+  canvas.width = 4;
+  canvas.height = 128;
+  const context = canvas.getContext('2d')!;
+  const gradient = context.createLinearGradient(0, 128, 0, 0);
+  gradient.addColorStop(0, 'rgba(255,255,255,1)');
+  gradient.addColorStop(.25, 'rgba(255,255,255,.55)');
+  gradient.addColorStop(1, 'rgba(255,255,255,0)');
+  context.fillStyle = gradient;
+  context.fillRect(0, 0, 4, 128);
+  beamMap = new T.CanvasTexture(canvas);
+  beamMap.name = 'carry-beam';
+  return beamMap;
 }
 
-function template(kind: CarryKind, casing: T.Material, frame: T.Material): T.Group {
+const GUNMETAL = 0x363b3c, STEEL = 0x8a918a, DARK = 0x262a28, OLIVE = 0x4d5638, HAZARD = 0xc08a2e, RUBBER = 0x1f2322;
+
+function template(kind: CarryKind, materials: PropMaterials): T.Group {
   const color = CARRY_ITEMS[kind].color;
-  const glow = new T.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.8, roughness: .35 });
   const item = new T.Group();
-  const body = new T.Group();
-  body.name = 'body';
-  item.add(body);
+  const s = new Sculpt(materials);
   if (kind === 'fuel-cell') {
-    part(body, cylinder, casing, 0, .32, 0, .28, .5, .28);
-    part(body, cylinder, glow, 0, .32, 0, .3, .1, .3);
-    part(body, cylinder, frame, 0, .62, 0, .16, .1, .16);
+    // Brennstoffzelle: gepanzerter Zylinder mit Sichtfenstern auf den leuchtenden Kern, Tragebügel, Steckkontakt.
+    s.part('metal', null, (p) => {
+      p.gloss = .6;
+      p.tube(GUNMETAL, 0, .06, 0, .15, .16, .12, 0, 0, 20);
+      p.tube(GUNMETAL, 0, .55, 0, .15, .15, .1, 0, 0, 20);
+      for (let k = 0; k < 4; k++) {
+        const a = k / 4 * Math.PI * 2;
+        p.box(STEEL, Math.cos(a) * .14, .3, Math.sin(a) * .14, .05, .42, .05, .01, 0, 0, -a);
+      }
+      p.tube(STEEL, 0, .62, 0, .06, .08, .05, 0, 0, 12);
+      p.custom(new T.TorusGeometry(.09, .014, 6, 16, Math.PI).translate(0, .66, 0), STEEL);
+      p.tube(DARK, 0, -.005, 0, .07, .07, .02, 0, 0, 12);
+      p.box(HAZARD, 0, .1, .16, .14, .04, .01, .002);
+    });
+    s.part('glass', null, (p) => p.tube(0xbfe8ff, 0, .3, 0, .135, .135, .38, 0, 0, 24));
+    s.part('metal', null, (p) => {
+      p.glow = 2.4;
+      p.tube(color, 0, .3, 0, .07, .07, .36, 0, 0, 14);
+      p.glow = 1.2;
+      for (const y of [.16, .44]) p.tube(color, 0, y, 0, .1, .1, .015, 0, 0, 16);
+    });
   } else if (kind === 'charge') {
-    part(body, cube, casing, 0, .16, 0, .46, .26, .3);
-    part(body, cube, glow, 0, .3, -.08, .12, .04, .06);
-    part(body, cube, frame, 0, .16, .16, .5, .05, .03);
+    // Thermitladung: Gehäuse mit Haftfüßen, Zünder mit Anzeige, Warnstreifen, Kabelschlaufe.
+    s.part('paint', null, (p) => {
+      p.gloss = .8;
+      p.box(OLIVE, 0, .14, 0, .46, .22, .3, .03);
+      p.box(HAZARD, 0, .14, .151, .44, .05, .01, .002);
+      p.box(DARK, 0, .27, -.04, .2, .07, .14, .02);
+      for (const [x, z] of [[-.19, -.12], [.19, -.12], [-.19, .12], [.19, .12]]) p.tube(RUBBER, x, .02, z, .04, .045, .04, 0, 0, 10);
+      p.glow = 1.8;
+      p.box(color, 0, .31, -.04, .12, .012, .07, .003);
+      p.glow = 0;
+      p.box(0xe9e4d4, -.12, .2, .152, .12, .05, .004, .001);
+    });
+    s.part('metal', null, (p) => {
+      p.tube(STEEL, .16, .3, -.04, .006, .006, .2, 0, .3, 5);
+      p.custom(new T.TorusGeometry(.06, .008, 5, 14).rotateY(Math.PI / 2).translate(.24, .16, 0), 0xa03020);
+    });
   } else if (kind === 'code-card') {
     // Codekarte in einer kleinen Schutzhülle; flach am Boden, ohne Lichtsäule (sie wird gesucht).
-    part(body, cube, frame, 0, .03, 0, .22, .03, .14);
-    part(body, cube, glow, 0, .05, 0, .16, .012, .1);
+    s.part('paint', null, (p) => {
+      p.gloss = .5;
+      p.box(DARK, 0, .015, 0, .22, .025, .15, .006);
+      p.box(0x2a3a4a, 0, .03, 0, .19, .006, .12, .002);
+      p.glow = 1.6;
+      p.box(color, -.05, .034, 0, .06, .003, .04, .001);
+      p.box(color, .05, .034, -.03, .07, .003, .01, .001);
+      p.box(color, .05, .034, 0, .07, .003, .01, .001);
+      p.box(color, .05, .034, .03, .05, .003, .01, .001);
+    });
   } else if (kind === 'data-core') {
-    part(body, cube, frame, 0, .2, 0, .32, .34, .32);
-    part(body, cube, glow, 0, .2, 0, .2, .4, .2);
+    // Datenkern: Käfig aus Streben um einen leuchtenden, gerillten Kristallblock.
+    s.part('metal', null, (p) => {
+      p.gloss = .5;
+      for (const x of [-1, 1]) for (const z of [-1, 1]) p.box(STEEL, x * .15, .2, z * .15, .035, .4, .035, .008);
+      for (const y of [.02, .38]) p.box(GUNMETAL, 0, y, 0, .36, .04, .36, .01);
+      p.box(GUNMETAL, 0, .42, 0, .1, .04, .1, .01);
+      p.glow = 2.2;
+      p.box(color, 0, .2, 0, .17, .3, .17, .02);
+      p.glow = .6;
+      for (let k = 0; k < 4; k++) p.box(shadeHex(color, .5), 0, .09 + k * .075, 0, .19, .012, .19, .002);
+    });
   } else {
-    part(body, cube, glow, 0, .18, 0, .4, .3, .26);
-    part(body, cube, frame, 0, .35, 0, .3, .05, .08);
+    // Flugschreiber: orangefarbener Panzerkasten mit Griffen, Ortungsbake und Beschriftung.
+    s.part('paint', null, (p) => {
+      p.gloss = .7;
+      p.box(0xd26a1a, 0, .16, 0, .42, .28, .28, .04);
+      p.box(0x1b1f1f, 0, .16, .141, .3, .1, .01, .003);
+      p.box(0xe9e4d4, 0, .16, .147, .24, .04, .004, .001);
+      for (const x of [-.22, .22]) p.box(DARK, x, .2, 0, .02, .05, .18, .006);
+      p.glow = 1.8;
+      p.box(color, .15, .32, -.08, .04, .03, .04, .008);
+    });
+    s.part('metal', null, (p) => {
+      p.custom(new T.TorusGeometry(.07, .012, 6, 14, Math.PI).translate(0, .3, 0), STEEL);
+      p.tube(DARK, -.15, .36, -.08, .015, .02, .12, 0, 0, 8);
+    });
   }
+  const body = s.build('Carry ' + kind);
+  body.name = 'body';
+  item.add(body);
   // Lichtsäule nur am Boden.
-  const beam = new T.Mesh(cylinder, new T.MeshBasicMaterial({ color, transparent: true, opacity: .22, depthWrite: false }));
+  const beam = new T.Mesh(new T.CylinderGeometry(.5, .5, 1, 16, 1, true), new T.MeshBasicMaterial({
+    color, map: beamTexture(), transparent: true, opacity: .45, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false,
+    side: T.DoubleSide }));
   beam.name = 'beam';
   beam.position.y = 3.2;
-  beam.scale.set(.18, 6, .18);
+  beam.scale.set(.16, 6.4, .16);
   item.add(beam);
   return item;
 }
@@ -67,12 +140,11 @@ export class CarryItemsView {
   constructor(world: WorldDefinition) {
     this.world = world;
     this.root.name = 'Tragegegenstände';
-    const casing = new T.MeshStandardMaterial({ color: 0x3e4740, roughness: .6, metalness: .55 });
-    const frame = new T.MeshStandardMaterial({ color: 0x9aa39a, roughness: .45, metalness: .7 });
+    const materials = new PropMaterials();
     const library = new T.Group();
     library.visible = false;
     for (const kind of CARRY_KINDS) {
-      const entry = template(kind, casing, frame);
+      const entry = template(kind, materials);
       this.templates.set(kind, entry);
       library.add(entry);
     }

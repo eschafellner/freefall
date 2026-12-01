@@ -1,10 +1,12 @@
 # FREEFALL · LOD und Instancing 7.7B
 
-| Grafikstufe | Anteil im Dekokatalog | Deko-Ausblenddistanz | Terrain-Samples bis | Baumkronen Nah-LOD am Chunkzentrum |
-| --- | ---: | ---: | ---: | ---: |
-| Low | 30 % | 21 m | 52 m | 45 m |
-| Medium | 72 % | 40 m | 100 m | 69 m |
-| High | 100 % | 57 m | 142 m | 92 m |
+| Grafikstufe | Anteil im Dekokatalog | Deko-Ausblenddistanz | Terrain-Samples bis | Baumkronen Nah-LOD am Chunkzentrum | Gelände-Nahnetz | Texturkachel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Low | 30 % | 34 m | 72 m | 60 m | 115 m | 256 |
+| Medium | 72 % | 68 m | 150 m | 105 m | 175 m | 512 |
+| High | 100 % | 95 m | 215 m | 150 m | 240 m | 512 |
+
+Stand 01.12.2026 (Planetengrafik, [PLANETENGRAFIK](PLANETENGRAFIK.md)): Alle Sichtweiten sind angehoben; davor galten 21/40/57 m Deko, 52/100/142 m Terrain-Samples, 45/69/92 m Kronen und fest 105/140 m Gelände-Nahnetz.
 
 Dichte und Reichweite sind Teil von `GRAPHICS_QUALITY`. Dekoration nutzt nach Chunk und Asset gruppierte Instanzen. Größendämpfung im Vertex-Shader setzt bei 72 % der maximalen Reichweite ein. Batch- und Frustum-Culling verwenden vollständige konservative Bounds. Die Allocations und Positionen sind unabhängig von der gewählten Grafikstufe. Distanzwechsel behalten dieselben Meshes und Matrixdaten.
 

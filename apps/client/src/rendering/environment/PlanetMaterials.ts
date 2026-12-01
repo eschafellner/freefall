@@ -6,8 +6,8 @@ import { repeatSurfaceMap } from './SurfaceMaterials.ts';
 import { vivid } from '../ToneMapping.ts';
 
 const TAU = Math.PI * 2;
-const TERRAIN_TILE = 256;
-const PROP_TILE = 128;
+/** Texels per terrain tile edge on Medium and High (Low keeps 256); prop tiles (rock, bark, ice) use half of it. */
+export const TERRAIN_TILE = 512;
 /**
  * Ground haze beyond the playable range: past `start` metres the fog distance grows by `stretch` only, and the fog
  * never fully hides the ground, so the horizon backdrop reads as a silhouette. Terrain and backdrop share it, which
@@ -46,10 +46,11 @@ function leafLitter(u: number, v: number): number {
   return smoothstep(.86, .22, shape) * (.48 + .52 * a);
 }
 
-function grain(finish: SurfaceFinish, u: number, v: number, size: number): Grain {
+/** `grainCycles`: cycles of the finest grain per tile, kept at the original 256 (128 for props) at any resolution. */
+function grain(finish: SurfaceFinish, u: number, v: number, grainCycles: number): Grain {
   const broad = noise(u * 8, v * 8, 38, 8);
   const grit = noise(u * 61, v * 61, 12, 61);
-  const micro = noise(u * size, v * size, 22, size);
+  const micro = noise(u * grainCycles, v * grainCycles, 22, grainCycles);
   const pores = smoothstep(.61, .88, grit);
   switch (finish) {
     case 'snow': {
@@ -115,34 +116,107 @@ function grain(finish: SurfaceFinish, u: number, v: number, size: number): Grain
 
 const byte = (value: number) => Math.round(T.MathUtils.clamp(value, 0, 1) * 255);
 
-function surfaceTile(finish: SurfaceFinish, size: number): Uint8Array {
-  const data = new Uint8Array(size * size * 4);
-  const height = new Float32Array(size * size);
-  for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const pixel = j * size + i;
-    const value = grain(finish, i / size, j / size, size);
-    height[pixel] = value.height;
-    data[pixel * 4] = byte(value.shade);
-    data[pixel * 4 + 1] = byte(value.roughness);
+/**
+ * Tiles depend only on the finish and the size (the mission seed only turns them), so they are generated once per
+ * session and reused by every later mission; textures are rebuilt from the cached texels, disposing them stays safe.
+ */
+const tiles = new Map<string, Uint8Array>();
+/** Tiles being generated in idle time: rows done so far and the height field for the normals. */
+const pending = new Map<string, { finish: SurfaceFinish; size: number; base: number; data: Uint8Array; height: Float32Array; row: number }>();
+
+/**
+ * `base` is the reference resolution the look was tuned at (256 terrain, 128 props): the finest grain keeps its size
+ * in metres and the relief its slope, so a larger tile shows the same surface, only sharper.
+ */
+function surfaceTile(finish: SurfaceFinish, size: number, base: number): Uint8Array {
+  const key = finish + '@' + size + '/' + base;
+  let tile = tiles.get(key);
+  if (!tile) {
+    const job = pending.get(key) ?? startTile(finish, size, base);
+    while (!advanceTile(key, job, Infinity));
+    tile = tiles.get(key)!;
   }
+  return tile;
+}
+
+function startTile(finish: SurfaceFinish, size: number, base: number) {
+  const job = { finish, size, base, data: new Uint8Array(size * size * 4), height: new Float32Array(size * size), row: 0 };
+  pending.set(finish + '@' + size + '/' + base, job);
+  return job;
+}
+
+/** Generates rows until `deadline` (performance.now()); true once the tile is finished and cached. */
+function advanceTile(key: string, job: NonNullable<ReturnType<typeof pending.get>>, deadline: number): boolean {
+  const { finish, size, base, data, height } = job;
+  while (job.row < size) {
+    const j = job.row++;
+    for (let i = 0; i < size; i++) {
+      const pixel = j * size + i;
+      const value = grain(finish, i / size, j / size, base);
+      height[pixel] = value.height;
+      data[pixel * 4] = byte(value.shade);
+      data[pixel * 4 + 1] = byte(value.roughness);
+    }
+    if (job.row % 8 === 0 && performance.now() > deadline) return false;
+  }
+  finishNormals(data, height, size, size / base);
+  pending.delete(key);
+  tiles.set(key, data);
+  return true;
+}
+
+const TERRAIN_BASE = 256, PROP_BASE = 128;
+
+function queueTile(finish: SurfaceFinish, size: number, base: number): void {
+  const key = finish + '@' + size + '/' + base;
+  if (!tiles.has(key) && !pending.has(key)) startTile(finish, size, base);
+}
+
+let prewarming = false;
+/**
+ * Generates the surface tiles of the given planets in idle time (a few rows per idle slot), so selecting a mission
+ * later finds them ready instead of computing several hundred milliseconds of texels in one go.
+ */
+export function prewarmPlanetTiles(planets: readonly string[], tileSize = TERRAIN_TILE): void {
+  for (const planet of planets) {
+    const layers = PLANET_SURFACES[planet];
+    if (!layers) continue;
+    for (const [finish] of layers) queueTile(finish, tileSize, TERRAIN_BASE);
+  }
+  for (const finish of ['rock', 'ice', 'bark'] as const) queueTile(finish, tileSize / 2, PROP_BASE);
+  if (prewarming || typeof requestIdleCallback !== 'function') return;
+  prewarming = true;
+  const step = (idle: IdleDeadline) => {
+    const deadline = performance.now() + Math.max(1, Math.min(6, idle.timeRemaining() - 1));
+    for (const [key, job] of pending) {
+      if (!advanceTile(key, job, deadline)) break;
+      if (performance.now() > deadline) break;
+    }
+    if (pending.size) requestIdleCallback(step, { timeout: 500 });
+    else prewarming = false;
+  };
+  requestIdleCallback(step, { timeout: 500 });
+}
+
+function finishNormals(data: Uint8Array, height: Float32Array, size: number, slope: number): void {
   for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
-    const dx = height[j * size + (i + 1) % size] - height[j * size + (i + size - 1) % size];
-    const dz = height[((j + 1) % size) * size + i] - height[((j + size - 1) % size) * size + i];
+    const dx = (height[j * size + (i + 1) % size] - height[j * size + (i + size - 1) % size]) * slope;
+    const dz = (height[((j + 1) % size) * size + i] - height[((j + size - 1) % size) * size + i]) * slope;
     const normal = Math.hypot(dx, dz, 1);
     const pixel = (j * size + i) * 4;
     data[pixel + 2] = byte(.5 - .5 * dx / normal);
     data[pixel + 3] = byte(.5 - .5 * dz / normal);
   }
-  return data;
 }
 
-export function createPlanetMaterials(planet: string, seed: number, anisotropy: number) {
+export function createPlanetMaterials(planet: string, seed: number, anisotropy: number, tileSize = TERRAIN_TILE) {
   const layers = PLANET_SURFACES[planet];
-  const packed = new Uint8Array(TERRAIN_TILE * TERRAIN_TILE * 4 * layers.length);
+  const size = tileSize, propSize = tileSize / 2;
+  const packed = new Uint8Array(size * size * 4 * layers.length);
   for (const [index, [finish]] of layers.entries()) {
-    packed.set(surfaceTile(finish, TERRAIN_TILE), index * TERRAIN_TILE * TERRAIN_TILE * 4);
+    packed.set(surfaceTile(finish, size, TERRAIN_BASE), index * size * size * 4);
   }
-  const atlas = new T.DataArrayTexture(packed, TERRAIN_TILE, TERRAIN_TILE, layers.length);
+  const atlas = new T.DataArrayTexture(packed, size, size, layers.length);
   atlas.name = planet + ':terrain-surface';
   atlas.wrapS = atlas.wrapT = T.RepeatWrapping;
   atlas.generateMipmaps = true;
@@ -163,7 +237,7 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
   const planetSurface = (shader: Parameters<T.Material['onBeforeCompile']>[0]) => {
     Object.assign(shader.uniforms, {
       planetTile: { value: atlas }, planetColors: { value: colors }, planetScale: { value: scales },
-      planetFacing: { value: facing }, planetDetailRange: detailRange, planetFine: { value: new T.Vector2(14, 34) },
+      planetFacing: { value: facing }, planetDetailRange: detailRange, planetFine: { value: new T.Vector2(18, 44) },
       planetRelief: { value: 1.25 },
       groundHaze: { value: new T.Vector3(GROUND_HAZE.start, GROUND_HAZE.stretch, GROUND_HAZE.cap) },
     });
@@ -293,7 +367,7 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
   const ground = surface('Planet terrain PBR');
 
   const prop = (finish: SurfaceFinish, color: number, roughness: number) => {
-    const tile = surfaceTile(finish, PROP_TILE);
+    const tile = surfaceTile(finish, propSize, PROP_BASE);
     const albedo = new Uint8Array(tile.length);
     const normals = new Uint8Array(tile.length);
     for (let i = 0; i < tile.length; i += 4) {
@@ -302,7 +376,7 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
       const x = tile[i + 2] / 127.5 - 1, y = tile[i + 3] / 127.5 - 1;
       normals.set([tile[i + 2], tile[i + 3], byte(.5 + .5 * Math.sqrt(Math.max(0, 1 - x * x - y * y))), 255], i);
     }
-    const map = repeatSurfaceMap(albedo, PROP_TILE), normalMap = repeatSurfaceMap(normals, PROP_TILE);
+    const map = repeatSurfaceMap(albedo, propSize), normalMap = repeatSurfaceMap(normals, propSize);
     map.anisotropy = normalMap.anisotropy = anisotropy;
     map.name = finish + ':albedo';
     normalMap.name = finish + ':normal';

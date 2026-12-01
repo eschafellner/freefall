@@ -4,8 +4,9 @@ import type { WorldDefinition } from '@freefall/shared';
 import { randomSource } from './noise.ts';
 import type { VegetationWind } from './VegetationWind.ts';
 import type { GraphicsQuality } from '../GraphicsQuality.ts';
+import { applyFlight, creature } from './Creatures.ts';
+import type { FlierKind } from './Creatures.ts';
 
-type FlierKind = 'manta' | 'glider' | 'quad';
 interface Fliers {
   readonly kind: FlierKind; readonly flocks: number; readonly perFlock: number;
   readonly altitude: readonly [number, number]; readonly circle: readonly [number, number];
@@ -63,149 +64,6 @@ export const LIFE_PROFILES: Readonly<Record<string, LifeProfile>> = {
 const RANGE = 75;
 const colorOf = (hex: number) => new T.Color(hex);
 
-/**
- * Creature meshes with volume. Attributes: `span` (0 body … 1 wing tip) drives the wing beat, `tail` (0 root … 1 tip)
- * the tail sway. The glow geometry shares both attributes so markings move with the wings.
- */
-class CreatureBuilder {
-  readonly positions: number[] = [];
-  readonly colors: number[] = [];
-  readonly spans: number[] = [];
-  readonly tails: number[] = [];
-  vertex(p: T.Vector3Tuple, c: T.Color, span: number, tail = 0) {
-    this.positions.push(...p);
-    this.colors.push(c.r, c.g, c.b);
-    this.spans.push(span);
-    this.tails.push(tail);
-  }
-  tri(a: T.Vector3Tuple, b: T.Vector3Tuple, c: T.Vector3Tuple, color: T.Color | [T.Color, T.Color, T.Color], spans: [number, number, number],
-    tails: [number, number, number] = [0, 0, 0]) {
-    const cs = Array.isArray(color) ? color : [color, color, color];
-    this.vertex(a, cs[0], spans[0], tails[0]);
-    this.vertex(b, cs[1], spans[1], tails[1]);
-    this.vertex(c, cs[2], spans[2], tails[2]);
-  }
-  /** Ellipsoid from an icosahedron, all span 0. */
-  ellipsoid(centre: T.Vector3Tuple, size: T.Vector3Tuple, top: T.Color, belly: T.Color, detail = 1, tail = 0) {
-    const shape = new T.IcosahedronGeometry(1, detail);
-    const p = shape.getAttribute('position');
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i);
-      this.vertex([centre[0] + p.getX(i) * size[0], centre[1] + y * size[1], centre[2] + p.getZ(i) * size[2]],
-        belly.clone().lerp(top, y * .5 + .5), 0, tail);
-    }
-    shape.dispose();
-  }
-  /** Wing membrane as a grid from root edge to tip, with darker veins running toward the tip. */
-  membrane(side: number, root: [T.Vector3Tuple, T.Vector3Tuple], tip: T.Vector3Tuple, trailing: number, base: T.Color, edge: T.Color,
-    vein: T.Color, rows = 5, cols = 3, veins = 4) {
-    const point = (u: number, v: number): T.Vector3Tuple => {
-      // u: 0 root … 1 tip; v: 0 leading … 1 trailing edge. The trailing edge is scalloped between the spars.
-      const lead: T.Vector3Tuple = [root[0][0] + (tip[0] - root[0][0]) * u, root[0][1] + (tip[1] - root[0][1]) * u + Math.sin(u * Math.PI) * .08,
-        root[0][2] + (tip[2] - root[0][2]) * u];
-      const back: T.Vector3Tuple = [root[1][0] + (tip[0] - root[1][0]) * u, root[1][1] + (tip[1] - root[1][1]) * u,
-        root[1][2] + (tip[2] - root[1][2]) * u - Math.sin(u * Math.PI) * trailing * (1 - .35 * Math.abs(Math.sin(u * veins * Math.PI)))];
-      return [side * (lead[0] + (back[0] - lead[0]) * v), lead[1] + (back[1] - lead[1]) * v - v * (1 - v) * .06, lead[2] + (back[2] - lead[2]) * v];
-    };
-    const color = (u: number, v: number) => {
-      const c = base.clone().lerp(edge, Math.pow(u, 1.6));
-      const veinMask = Math.pow(Math.abs(Math.cos((u * .4 + v) * veins * Math.PI * .5)), 24);
-      return c.lerp(vein, veinMask * .55 + v * .12);
-    };
-    for (let i = 0; i < rows; i++) for (let j = 0; j < cols; j++) {
-      const u0 = i / rows, u1 = (i + 1) / rows, v0 = j / cols, v1 = (j + 1) / cols;
-      const a = point(u0, v0), b = point(u1, v0), c = point(u1, v1), d = point(u0, v1);
-      this.tri(a, b, c, [color(u0, v0), color(u1, v0), color(u1, v1)], [u0, u1, u1]);
-      this.tri(a, c, d, [color(u0, v0), color(u1, v1), color(u0, v1)], [u0, u1, u0]);
-    }
-  }
-  /** Tapered tail made of segments that sway. */
-  tailCone(from: T.Vector3Tuple, length: number, radius: number, c: T.Color, segments = 5) {
-    for (let s = 0; s < segments; s++) {
-      const t0 = s / segments, t1 = (s + 1) / segments;
-      const r0 = radius * (1 - t0), r1 = radius * (1 - t1);
-      const z0 = from[2] - length * t0, z1 = from[2] - length * t1;
-      for (let k = 0; k < 4; k++) {
-        const a0 = k / 4 * Math.PI * 2, a1 = (k + 1) / 4 * Math.PI * 2;
-        const p = (r: number, a: number, z: number): T.Vector3Tuple => [from[0] + Math.cos(a) * r, from[1] + Math.sin(a) * r * .7, z];
-        this.tri(p(r0, a0, z0), p(r1, a0, z1), p(r1, a1, z1), c, [0, 0, 0], [t0, t1, t1]);
-        this.tri(p(r0, a0, z0), p(r1, a1, z1), p(r0, a1, z0), c, [0, 0, 0], [t0, t1, t0]);
-      }
-    }
-  }
-  geometry(name: string): T.BufferGeometry {
-    const geometry = new T.BufferGeometry();
-    geometry.setAttribute('position', new T.Float32BufferAttribute(this.positions, 3));
-    geometry.setAttribute('color', new T.Float32BufferAttribute(this.colors, 3));
-    geometry.setAttribute('span', new T.Float32BufferAttribute(this.spans, 1));
-    geometry.setAttribute('tail', new T.Float32BufferAttribute(this.tails, 1));
-    geometry.computeVertexNormals();
-    geometry.name = name;
-    return geometry;
-  }
-}
-
-/** Body and glowing markings of one species, nose along local +Z, wingspan about 2.6–4 units. */
-function creature(kind: FlierKind, bodyHex: number, wingHex: number, tipHex: number): { body: T.BufferGeometry; glow: T.BufferGeometry } {
-  const body = new CreatureBuilder(), glow = new CreatureBuilder();
-  const b = colorOf(bodyHex), w = colorOf(wingHex), t = colorOf(tipHex);
-  const belly = b.clone().lerp(new T.Color(0xffffff), .35), dark = b.clone().multiplyScalar(.55);
-  const white = new T.Color(1, 1, 1);
-  if (kind === 'manta') {
-    // Segelrochen / Frostrochen: broad diamond with cephalic fins, scalloped trailing edge and a long whip tail.
-    body.ellipsoid([0, 0, .05], [.34, .16, .85], b, belly);
-    body.ellipsoid([0, .02, .8], [.2, .1, .22], b, belly, 0);
-    for (const s of [-1, 1]) {
-      body.membrane(s, [[.22, .03, .55], [.26, 0, -.55]], [1.45, -.04, -.35], .35, w, t.clone().lerp(w, .4), dark, 6, 3, 3);
-      // Cephalic fins curling forward from the head.
-      body.tri([s * .14, .02, .95], [s * .26, .04, 1.25], [s * .3, -.02, .95], [b, w, b], [0, .05, 0]);
-      // Glowing leading-edge stripe and three spots along the wing.
-      for (let i = 0; i < 6; i++) {
-        const u0 = i / 6, u1 = (i + 1) / 6;
-        const lead = (u: number): T.Vector3Tuple => [s * (.22 + 1.23 * u), .045 + Math.sin(u * Math.PI) * .08, .55 - .9 * u];
-        const back = (u: number): T.Vector3Tuple => [s * (.22 + 1.2 * u), .04 + Math.sin(u * Math.PI) * .08, .48 - .9 * u];
-        glow.tri(lead(u0), lead(u1), back(u1), white, [u0, u1, u1]);
-        glow.tri(lead(u0), back(u1), back(u0), white, [u0, u1, u0]);
-      }
-      for (const [u, z] of [[.3, .05], [.5, -.1], [.68, -.22]]) {
-        const x = s * (.22 + 1.2 * u), y = .06 + Math.sin(u * Math.PI) * .07, r = .05;
-        glow.tri([x - r, y, z], [x + r, y, z], [x, y, z + r * 1.6], white, [u, u, u]);
-      }
-    }
-    body.tailCone([0, 0, -.75], 1.6, .07, dark);
-    glow.tri([-.03, .17, .4], [.03, .17, .4], [0, .17, -.5], white, [0, 0, 0]);
-  } else if (kind === 'glider') {
-    // Hitzesegler: long fingered wings, slender neck with a head crest, forked tail.
-    body.ellipsoid([0, 0, 0], [.16, .14, .55], b, belly);
-    body.ellipsoid([0, .06, .72], [.07, .06, .2], b, belly, 0);
-    body.ellipsoid([0, .07, .98], [.08, .07, .16], b, belly, 0);
-    body.tri([0, .12, .95], [0, .32, .7], [0, .1, .8], [b, t, b], [0, 0, 0]);
-    for (const s of [-1, 1]) {
-      body.membrane(s, [[.12, .03, .25], [.14, 0, -.3]], [2.1, .1, -.45], .45, w, w.clone().lerp(dark, .3), dark, 7, 2, 5);
-      // Finger spars along the membrane.
-      for (const f of [.35, .6, .85]) body.tri([s * .14, .05, .2], [s * 2.1 * f, .09 * f + .05, -.45 * f + .05], [s * 2.1 * f, .06 * f + .04, -.45 * f + .02], dark, [0, f, f]);
-      body.tri([s * .03, 0, -.5], [s * .32, -.02, -1.2], [s * .12, 0, -.95], dark, [0, 0, 0], [0, 1, .7]);
-      glow.tri([s * .07, .11, .97], [s * .09, .12, 1.0], [s * .08, .1, 1.02], white, [0, 0, 0]);
-    }
-  } else {
-    // Vierflügler: segmented body, two pairs of veined wings, long antennae, glowing abdomen tip.
-    body.ellipsoid([0, 0, .32], [.09, .08, .12], b, belly, 0);
-    body.ellipsoid([0, 0, .08], [.11, .1, .16], b, belly, 0);
-    body.ellipsoid([0, 0, -.35], [.08, .07, .38], b, belly, 1);
-    for (const s of [-1, 1]) {
-      body.tri([s * .03, .05, .4], [s * .35, .25, 1.0], [s * .33, .26, .98], dark, [0, .3, .3]);
-      for (const [z, len, rake] of [[.14, 1.15, .12], [-.02, .95, -.18]] as const) {
-        body.membrane(s, [[.06, .06, z + .05], [.06, .05, z - .07]], [len, .08, z + rake], .14, w, t.clone().lerp(w, .5), dark, 4, 2, 6);
-      }
-    }
-    for (let k = 0; k < 4; k++) {
-      const a0 = k / 4 * Math.PI * 2, a1 = (k + 1) / 4 * Math.PI * 2, r = .05;
-      glow.tri([Math.cos(a0) * r, Math.sin(a0) * r, -.68], [Math.cos(a1) * r, Math.sin(a1) * r, -.68], [0, 0, -.8], white, [0, 0, 0]);
-    }
-  }
-  return { body: body.geometry('life/' + kind), glow: glow.geometry('life/' + kind + '/glow') };
-}
-
 interface Flock { cx: number; cz: number; radius: number; altitude: number; speed: number; phase: number }
 
 export class AmbientLife {
@@ -215,7 +73,7 @@ export class AmbientLife {
   private readonly time = { value: 0 };
   private readonly random: () => number;
   private readonly wind?: VegetationWind;
-  private readonly flierSets: { mesh: T.InstancedMesh; markings: T.InstancedMesh; spec: Fliers; flocks: Flock[]; sizes: number[] }[] = [];
+  private readonly flierSets: { mesh: T.InstancedMesh; markings: T.InstancedMesh; wings?: T.InstancedMesh; spec: Fliers; flocks: Flock[]; sizes: number[] }[] = [];
   /** Bioluminescent materials: dim by day, bright at dawn and dusk. */
   private readonly glowMaterials: { material: T.MeshBasicMaterial; base: T.Color }[] = [];
   private twilight = 0;
@@ -248,39 +106,15 @@ export class AmbientLife {
     return groundHeight(this.world, Math.max(-h, Math.min(h, x)), Math.max(-h, Math.min(h, z)));
   }
 
-  /** Shared wing beat: gliding phases with bursts of flapping, wing tips lagging, tail swaying. */
-  private flap(material: T.Material, key: string, flap: number): void {
-    const time = this.time;
-    material.customProgramCacheKey = () => 'ambient-flier-v2/' + key;
-    material.onBeforeCompile = (shader) => {
-      shader.uniforms.lifeTime = time;
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', `
-        #include <common>
-        attribute float span;
-        attribute float tail;
-        uniform float lifeTime;
-      `).replace('#include <begin_vertex>', `
-        #include <begin_vertex>
-        float lifePhase = instanceMatrix[3].x * .37 + instanceMatrix[3].z * .23;
-        // Constant beat frequency; only the amplitude follows the glide/flap envelope. (Modulating the frequency itself
-        // multiplies the envelope's rate of change by the running time and produced sudden frantic flapping.)
-        // All rates complete whole cycles in the 3600 s time wrap, so nothing jumps when it wraps.
-        float bursts = smoothstep(.3, .75, sin(lifeTime * 6.2832 / 20. + lifePhase) * .5 + .5);
-        float beat = sin(lifeTime * ${(Math.round(flap * 3600) / 3600).toFixed(6)} * 6.2832 + lifePhase - span * .9);
-        transformed.y += beat * span * span * (.06 + .5 * bursts) + span * .07;
-        transformed.y += sin(lifeTime * 6.2832 / 2.5 + lifePhase + span * 3.) * span * .03;
-        transformed.x += sin(lifeTime * 6.2832 / 3. + lifePhase - tail * 2.6) * tail * tail * .35;
-      `);
-    };
-  }
-
   private addFliers(spec: Fliers): void {
     const count = spec.flocks * spec.perFlock;
-    const { body, glow } = creature(spec.kind, spec.body, spec.wing, spec.tip);
-    const material = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .62, metalness: 0 });
-    this.flap(material, spec.kind, spec.flap);
+    const { body, glow, wings } = creature(spec.kind, spec.body, spec.wing, spec.tip);
+    // Rays ripple their fins front to back; the others beat the whole wing.
+    const wave = spec.kind === 'manta' ? 2.2 : 0;
+    const material = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .55, metalness: 0 });
+    applyFlight(material, spec.kind, spec.flap, this.time, wave, .45);
     const shine = new T.MeshBasicMaterial({ color: spec.tip, side: T.DoubleSide, transparent: true, blending: T.AdditiveBlending, depthWrite: false });
-    this.flap(shine, spec.kind + '/glow', spec.flap);
+    applyFlight(shine, spec.kind + '/glow', spec.flap, this.time, wave);
     this.glowMaterials.push({ material: shine, base: colorOf(spec.tip) });
     const mesh = new T.InstancedMesh(body, material, count);
     const markings = new T.InstancedMesh(glow, shine, count);
@@ -288,6 +122,17 @@ export class AmbientLife {
     markings.name = 'Ambient flier markings ' + spec.kind;
     mesh.frustumCulled = markings.frustumCulled = false;
     mesh.castShadow = spec.kind !== 'quad';
+    let wingMesh: T.InstancedMesh | undefined;
+    if (wings) {
+      // Insect wings: thin, glossy and see-through, with an iridescent sheen at grazing angles.
+      const film = new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: .2, metalness: .1, transparent: true,
+        opacity: .5, depthWrite: false });
+      applyFlight(film, spec.kind + '/wings', spec.flap, this.time, 0, 1.1);
+      wingMesh = new T.InstancedMesh(wings, film, count);
+      wingMesh.name = 'Ambient flier wings ' + spec.kind;
+      wingMesh.frustumCulled = false;
+      wingMesh.renderOrder = 2;
+    }
     const flocks = Array.from({ length: spec.flocks }, () => ({
       cx: (this.random() * 2 - 1) * 120, cz: (this.random() * 2 - 1) * 120,
       radius: spec.circle[0] + this.random() * (spec.circle[1] - spec.circle[0]),
@@ -295,27 +140,53 @@ export class AmbientLife {
       speed: spec.speed * (.8 + this.random() * .4) * (this.random() < .5 ? -1 : 1), phase: this.random() * 6.3,
     }));
     const sizes = Array.from({ length: count }, () => spec.size[0] + this.random() * (spec.size[1] - spec.size[0]));
-    this.flierSets.push({ mesh, markings, spec, flocks, sizes });
+    this.flierSets.push({ mesh, markings, wings: wingMesh, spec, flocks, sizes });
     this.root.add(mesh, markings);
+    if (wingMesh) this.root.add(wingMesh);
   }
 
   private addFloaters(spec: Floaters): void {
-    const skin = new T.MeshStandardMaterial({ color: spec.skin, emissive: spec.glow, emissiveIntensity: .45, transparent: true,
-      opacity: .62, roughness: .3, depthWrite: false });
-    const bladder = new T.IcosahedronGeometry(1, 2);
+    const skin = new T.MeshStandardMaterial({ color: spec.skin, emissive: spec.glow, emissiveIntensity: .35, transparent: true,
+      opacity: .55, roughness: .22, metalness: .05, depthWrite: false, side: T.DoubleSide });
+    // Thin membrane: bright at grazing angles, clear where it faces the viewer.
+    skin.customProgramCacheKey = () => 'ambient-bladder-v1';
+    skin.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        #include <emissivemap_fragment>
+        float bladderRim = pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 2.0);
+        totalEmissiveRadiance += diffuseColor.rgb * bladderRim * .8;
+        diffuseColor.a *= .45 + .55 * bladderRim;
+      `);
+    };
+    // Bladder: a smooth, ribbed gas sac that narrows into a skirt below.
+    const bladder = new T.SphereGeometry(1, 40, 28);
     const p = bladder.getAttribute('position');
     for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i);
-      p.setXYZ(i, p.getX(i) * (1 - Math.max(0, -y) * .35), y * .8 + Math.sin(p.getX(i) * 5) * .04, p.getZ(i) * (1 - Math.max(0, -y) * .35));
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const rib = 1 + .06 * Math.cos(Math.atan2(z, x) * 10) * (1 - Math.abs(y));
+      const pinch = 1 - Math.max(0, -y) * .38;
+      p.setXYZ(i, x * rib * pinch, y * .82 + Math.max(0, -y) ** 3 * -.12, z * rib * pinch);
     }
     bladder.computeVertexNormals();
-    // Tendrils: a few hanging strips that sway in the vertex shader.
+    // Tendrils: tapering ribbons in two rings (long outer, short inner), plus a glowing core inside the sac.
     const positions: number[] = [];
-    for (let k = 0; k < 7; k++) {
-      const a = k / 7 * Math.PI * 2, r = .45, w = .035, len = 2.2 + (k % 3) * .7;
-      const x = Math.cos(a) * r, z = Math.sin(a) * r;
-      positions.push(x - w, -.5, z, x + w, -.5, z, x, -.5 - len, z);
-    }
+    const ribbon = (a: number, r: number, len: number, width: number) => {
+      const segments = 14;
+      const x = Math.cos(a) * r, z = Math.sin(a) * r, tx = -Math.sin(a), tz = Math.cos(a);
+      for (let i = 0; i < segments; i++) {
+        const y0 = -.5 - len * i / segments, y1 = -.5 - len * (i + 1) / segments;
+        const w0 = width * (1 - i / segments) + .004, w1 = width * (1 - (i + 1) / segments) + .004;
+        const curl0 = Math.sin(i * .7 + a) * .05, curl1 = Math.sin((i + 1) * .7 + a) * .05;
+        positions.push(x - tx * w0 + curl0, y0, z - tz * w0, x + tx * w0 + curl0, y0, z + tz * w0, x + tx * w1 + curl1, y1, z + tz * w1);
+        positions.push(x - tx * w0 + curl0, y0, z - tz * w0, x + tx * w1 + curl1, y1, z + tz * w1, x - tx * w1 + curl1, y1, z - tz * w1);
+      }
+    };
+    for (let k = 0; k < 9; k++) ribbon(k / 9 * Math.PI * 2, .5, 2.4 + (k % 3) * .8, .05);
+    for (let k = 0; k < 6; k++) ribbon(k / 6 * Math.PI * 2 + .3, .22, 1.1 + (k % 2) * .5, .07);
+    const core = new T.IcosahedronGeometry(.32, 2);
+    const corePositions = core.getAttribute('position');
+    for (let i = 0; i < corePositions.count; i++) positions.push(corePositions.getX(i), corePositions.getY(i) * 1.3 - .05, corePositions.getZ(i));
+    core.dispose();
     const tendril = new T.BufferGeometry();
     tendril.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
     tendril.computeVertexNormals();
@@ -523,7 +394,7 @@ export class AmbientLife {
     for (const { material, base } of this.glowMaterials) material.color.copy(base).multiplyScalar(glow);
     if (this.motes) (this.motes.points.material as T.ShaderMaterial).uniforms.lifeGlow.value = .7 + .8 * this.twilight;
 
-    for (const { mesh, markings, spec, flocks, sizes } of this.flierSets) {
+    for (const { mesh, markings, wings, spec, flocks, sizes } of this.flierSets) {
       for (const [f, flock] of flocks.entries()) {
         // Flocks drift with the camera so they stay in view, re-centring when far behind.
         if (Math.hypot(flock.cx - x, flock.cz - z) > 140) { flock.cx = x + (this.random() * 2 - 1) * 80; flock.cz = z + (this.random() * 2 - 1) * 80; }
@@ -545,9 +416,11 @@ export class AmbientLife {
           transform.updateMatrix();
           mesh.setMatrixAt(i, transform.matrix);
           markings.setMatrixAt(i, transform.matrix);
+          wings?.setMatrixAt(i, transform.matrix);
         }
       }
       mesh.instanceMatrix.needsUpdate = markings.instanceMatrix.needsUpdate = true;
+      if (wings) wings.instanceMatrix.needsUpdate = true;
     }
 
     if (this.floaters) {

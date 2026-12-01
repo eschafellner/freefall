@@ -7,8 +7,8 @@ type Point = readonly [number, number, number];
 export function coniferCrown(detailed: boolean): T.BufferGeometry {
   const random = randomSource(78191);
   const vertices: number[] = [], colors: number[] = [];
-  const layers = detailed ? 11 : 6;
-  const branches = detailed ? 6 : 4;
+  const layers = detailed ? 14 : 6;
+  const branches = detailed ? 7 : 4;
   const triangle = (a: Point, b: Point, c: Point, shade: number) => {
     vertices.push(...a, ...b, ...c);
     for (const light of [shade * .76, shade * .90, shade]) colors.push(light * .90, light, light * .94);
@@ -59,6 +59,25 @@ export function coniferCrown(detailed: boolean): T.BufferGeometry {
   geometry.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
   geometry.computeVertexNormals();
+  // Soft needle light: blend the facet normals with the direction out of the trunk and a little sky, so the sprays
+  // read as one shaded cone with fine breakup instead of hard facets. Inner needles also darken (self-shadowing).
+  const normals = geometry.getAttribute('normal');
+  for (let i = 0; i < normals.count; i++) {
+    const x = vertices[i * 3], y = vertices[i * 3 + 1], z = vertices[i * 3 + 2];
+    const radial = Math.hypot(x, z) || 1;
+    const facet = detailed ? .4 : .3;
+    const nx = x / radial * (1 - facet) + normals.getX(i) * facet;
+    const ny = .35 * (1 - facet) + Math.abs(normals.getY(i)) * facet;
+    const nz = z / radial * (1 - facet) + normals.getZ(i) * facet;
+    const n = Math.hypot(nx, ny, nz) || 1;
+    normals.setXYZ(i, nx / n, ny / n, nz / n);
+    const reach = .96 * Math.max(.05, 1 - (y - .26) / .76) ** .85;
+    const inner = .72 + .28 * Math.min(1, radial / reach);
+    colors[i * 3] *= inner;
+    colors[i * 3 + 1] *= inner;
+    colors[i * 3 + 2] *= inner;
+  }
+  geometry.getAttribute('color').array.set(colors);
   return geometry;
 }
 

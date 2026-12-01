@@ -96,12 +96,13 @@ export class MissionEnvironment {
   private readonly lamps = new Map<string, T.MeshStandardMaterial>();
   private objectives?: readonly ObjectiveSnapshot[];
 
-  constructor(definition: MissionDefinition, materials: SurfaceMaterials, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind) {
+  constructor(definition: MissionDefinition, materials: SurfaceMaterials, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind,
+    textureSize?: number) {
     const { world, objectives } = definition;
     if (world.terrain) {
       // Relaisstationen (8.4B) halten ihre Fläche ebenso frei von Bewuchs und Bodendetails wie die alten Terminals.
       const interactionZones = objectives.filter((objective) => objective.kind === 'activate' || objective.kind === 'staged');
-      this.generated = new GeneratedTerrain(world, [...reservations, ...interactionZones], anisotropy, wind);
+      this.generated = new GeneratedTerrain(world, [...reservations, ...interactionZones], anisotropy, wind, textureSize);
       this.root.add(this.generated.root, this.debug);
       // No plate at the landing zone: the lander's cabin floor sits at ground level and the plate showed through it.
       const mast = new T.CylinderGeometry(.065, .12, 2.7, 8);

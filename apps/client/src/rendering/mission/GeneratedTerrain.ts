@@ -198,14 +198,14 @@ export class GeneratedTerrain {
   private cloudCover = 0;
   private readonly wind?: VegetationWind;
 
-  constructor(world: WorldDefinition, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind) {
+  constructor(world: WorldDefinition, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind, textureSize?: number) {
     const field = world.terrain!;
     const { half, step, cells } = field;
     const profile = WORLD_PROFILES.get(world.biome!)!;
     const { id, surface, chunkCells: tile } = profile;
     const forest = id === FOREST_ID;
     const seed = detailSeed(world);
-    const materials = createPlanetMaterials(id, seed, anisotropy);
+    const materials = createPlanetMaterials(id, seed, anisotropy, textureSize);
     const { ground } = materials;
     this.wind = wind;
     this.cloud = createCloudShadows();
@@ -439,7 +439,7 @@ export class GeneratedTerrain {
 
   update(camera: T.Camera): void {
     const low = this.quality === GRAPHICS_QUALITY.low;
-    const terrainDistance = camera.position.y > 27 ? 190 : low ? 105 : 140;
+    const terrainDistance = Math.max(this.quality.terrainNearDistance, camera.position.y > 27 ? 190 : 0);
     for (const { near, far, x, z } of this.chunks) {
       near.visible = Math.abs(camera.position.x - x) < terrainDistance && Math.abs(camera.position.z - z) < terrainDistance;
       far.visible = !near.visible;
@@ -451,7 +451,7 @@ export class GeneratedTerrain {
       const limit = this.quality.environmentLodDistance * (rockBounds ? .64 : 1);
       // Hysteresis prevents adjacent frames from switching representations at the same boundary.
       near.visible = range < limit + (near.visible ? 7 : -7);
-      near.castShadow = near.visible && !low && range < 69;
+      near.castShadow = near.visible && !low && range < this.quality.environmentLodDistance * .75;
       far.visible = !near.visible;
     }
     // Shadows of the sky's cloud deck (shape, drift and light direction come from the sky); heavy overcast flattens them.

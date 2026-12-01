@@ -6,7 +6,7 @@ import { generateWorld, groundHeight, openGround, restoreWorld, worldChunkId } f
 import { DETAIL_ASSETS, detailClearances, detailSeed, placeChunkDetails } from '../src/rendering/environment/EnvironmentDetailPlacement.ts';
 import type { DetailAssetId } from '../src/rendering/environment/EnvironmentDetailPlacement.ts';
 import { detailGeometry } from '../src/rendering/environment/EnvironmentDetailAssets.ts';
-import { createPlanetMaterials } from '../src/rendering/environment/PlanetMaterials.ts';
+import { TERRAIN_TILE, createPlanetMaterials } from '../src/rendering/environment/PlanetMaterials.ts';
 import { PLANET_SURFACES, surfaceSample } from '../src/rendering/environment/PlanetSurfaces.ts';
 import { disposeMissionMeshes } from '../src/rendering/mission/disposeMissionMeshes.ts';
 import { GeneratedTerrain } from '../src/rendering/mission/GeneratedTerrain.ts';
@@ -32,7 +32,7 @@ test('four planet material sets use valid packed mipmapped data and dielectric P
     assert.ok(atlas.generateMipmaps && atlas.version > 0);
     const { width, height, depth, data } = atlas.image;
     assert.ok(data instanceof Uint8Array);
-    assert.deepEqual([width, height, depth, data.length], [256, 256, 4, 256 * 256 * 16]);
+    assert.deepEqual([width, height, depth, data.length], [TERRAIN_TILE, TERRAIN_TILE, 4, TERRAIN_TILE * TERRAIN_TILE * 16]);
     for (const [i, [finish, color, roughness, scale]] of PLANET_SURFACES[planet].entries()) {
       assert.ok(roughness >= .22 && roughness <= 1 && scale > 1);
       const tile = data.subarray(i * width * height * 4, (i + 1) * width * height * 4);

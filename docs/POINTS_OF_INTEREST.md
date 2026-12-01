@@ -4,7 +4,7 @@ Jede Karte hat acht Points of Interest (PoI). Dort liegen Vorräte, Proben, gele
 
 ## Typen
 
-Ein PoI besteht aus Bauteilen, die in jedes Biom passen (Wracks, Leichen, Kisten, Sandsäcke). Dazu kommen Felsen, die das Biom selbst rendert (`kind: 'rock'`, also Sandstein in der Wüste, Eis auf der Eiswelt, Moosfels im Wald). Metallische Teile sind unsichtbare Kollider (`kind: 'debris'`). Ihr Modell baut `PointsOfInterestView` im Client aus Grundkörpern.
+Ein PoI besteht aus Bauteilen, die in jedes Biom passen (Wracks, Leichen, Kisten, Sandsäcke). Dazu kommen Felsen, die das Biom selbst rendert (`kind: 'rock'`, also Sandstein in der Wüste, Eis auf der Eiswelt, Moosfels im Wald). Metallische Teile sind unsichtbare Kollider (`kind: 'debris'`). Ihr Modell baut `PointsOfInterestView` im Client aus abgerundeten, gebevelten Teilen (`ModelParts`), je Materialkanal zu einem Mesh zusammengeführt (`PropSculpt.ts`). Gefallene tragen die echten Operator- und Convict-Rüstungen, einmal in Pose gebacken (`OperatorCorpse.ts`). Details in [PLANETENGRAFIK](PLANETENGRAFIK.md).
 
 | Typ | Name | Radius | Besonderheit |
 | --- | --- | ---: | --- |
