@@ -29,5 +29,5 @@ Die Belichtung am Tag ist um etwa 7–8 % höher. Die Testgrenze für die Belich
 - Leuchtzeichnungen (Flügelkante, Rückenpunkte, Augen, Leibende) als additive Ebene. Sie und die Leuchtsporen glimmen am Tag schwach und in Morgen- und Abendrot hell (`setTwilight` aus dem Wetterglühen).
 
 ## Wolkenschatten
-- `CloudShadows.ts`: Windgetriebenes Wolkenrauschen (Maßstab 115 m) dunkelt nur das direkte Sonnenlicht ab. Das gilt einheitlich für Gelände und Horizont, Felsen und Eis, Bäume, Bodendetails und mittelgroße Objekte.
+- `CloudShadows.ts`: Seit den Shader-Wolken fällt der Schatten aus derselben Wolkendecke, die am Himmel zu sehen ist, entlang der Richtung des Schattenlichts ([Tag-Nacht-Wechsel](TIME_OF_DAY_PRESETS.md#himmel-lightingts)). Er dunkelt nur das direkte Licht ab. Das gilt einheitlich für Gelände und Horizont, Felsen und Eis, Bäume, Bodendetails und mittelgroße Objekte.
 - Die Bedeckung richtet sich nach dem Himmel des Planeten. Die Stärke beträgt 0,75 (Low 0,55) und sinkt bei dichter Bewölkung.

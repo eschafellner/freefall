@@ -195,9 +195,7 @@ export class GeneratedTerrain {
   private readonly rockControls: RockSurfaceControls = { dusting: { value: 1 } };
   private belt?: { mesh: T.InstancedMesh; total: number };
   private readonly cloud: CloudShadowUniform;
-  private readonly cloudDrift = new T.Vector2(1, .4).normalize();
   private cloudCover = 0;
-  private cloudClock = 0;
   private readonly wind?: VegetationWind;
 
   constructor(world: WorldDefinition, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind) {
@@ -210,7 +208,7 @@ export class GeneratedTerrain {
     const materials = createPlanetMaterials(id, seed, anisotropy);
     const { ground } = materials;
     this.wind = wind;
-    this.cloud = createCloudShadows(profile.atmosphere.sky.cloudThreshold);
+    this.cloud = createCloudShadows();
     applyCloudShadows(ground, this.cloud);
     this.nestGround = materials.surface('Swarm nest ground');
     applyCloudShadows(this.nestGround, this.cloud);
@@ -456,16 +454,8 @@ export class GeneratedTerrain {
       near.castShadow = near.visible && !low && range < 69;
       far.visible = !near.visible;
     }
-    // Cloud shadows drift with the wind; heavy overcast flattens them, clear sky keeps a few.
-    const now = performance.now() / 1000;
-    const dt = this.cloudClock ? Math.min(.2, now - this.cloudClock) : 0;
-    this.cloudClock = now;
-    const flow = this.wind?.flow.value;
-    if (flow && Math.hypot(flow.x, flow.y) > .01) this.cloudDrift.set(flow.x, flow.y).normalize();
-    const cloud = this.cloud.value;
-    cloud.x = (cloud.x - this.cloudDrift.x * dt * 4.5) % 100000;
-    cloud.y = (cloud.y - this.cloudDrift.y * dt * 4.5) % 100000;
-    cloud.z = (low ? .55 : .75) * (1 - this.cloudCover * .5);
+    // Shadows of the sky's cloud deck (shape, drift and light direction come from the sky); heavy overcast flattens them.
+    this.cloud.value.z = (low ? .55 : .75) * (1 - this.cloudCover * .5);
     this.details.update(camera);
     this.midProps.update(camera);
     this.life.update(camera);

@@ -1,6 +1,6 @@
 // Tag-Nacht-Wechsel: landet auf jedem Planeten und fotografiert Boden- und Himmelsansichten zu mehreren Ortszeiten.
 // PLAYWRIGHT_MODULE=… FREEFALL_BROWSER_ANGLE=gl node --conditions=development scripts/playtest-daycycle.mjs [outDir] [planets] [hours]
-// DAYCYCLE_VIEWS=ground,sky,back,around · DAYCYCLE_PERF=1 (GPU-Zeit aus F2) · DAYCYCLE_QUALITY=medium · DAYCYCLE_PRESET=overcast-day
+// DAYCYCLE_WEATHER=clear (Wetterlage, 2 s Übergang) · DAYCYCLE_VIEWS=ground,sky,back,sun,around · DAYCYCLE_PERF=1 (GPU-Zeit aus F2) · DAYCYCLE_QUALITY=medium · DAYCYCLE_PRESET=overcast-day
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -8,7 +8,8 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { matchMaker } from '@colyseus/core';
 import { build, preview } from 'vite';
-import { BODENBRUCH_ROOM, PROCEDURAL_CONTRACT_ID, LEGACY_PLANET_ALIASES } from '@freefall/shared';
+import { BODENBRUCH_ROOM, PROCEDURAL_CONTRACT_ID, LEGACY_PLANET_ALIASES, WORLD_PROFILES } from '@freefall/shared';
+import { SkyClock } from '../apps/client/src/rendering/environment/DayCycle.ts';
 import { clearMoves } from '../apps/server/src/simulation/Player.ts';
 import { startServer } from '../apps/server/src/server.ts';
 import { AccountService } from '../apps/server/src/accounts/AccountService.ts';
@@ -107,13 +108,14 @@ try {
     };
     for (const time of hours) {
       if (!mission.debug(operator.id, 'time:' + time)) throw new Error('time ' + time);
+      if (process.env.DAYCYCLE_WEATHER && !mission.debug(operator.id, 'weather:' + process.env.DAYCYCLE_WEATHER)) throw new Error('weather');
       while (horde.count) horde.despawn(horde.active[horde.count - 1]);
       const f = { x: -Math.sin(operator.yaw), z: -Math.cos(operator.yaw) };
       for (const [side, ahead, type] of [[1.6, 7, 0], [-2.4, 11, 1]]) {
         const slot = horde.spawn(operator.x + f.x * ahead - f.z * side, operator.z + f.z * ahead + f.x * side, type);
         horde.yaw[slot] = Math.atan2(-f.x, f.z);
       }
-      await delay(1500);
+      await delay(process.env.DAYCYCLE_WEATHER ? 3000 : 1500);
       const tag = time.replace(':', '');
       if (views.includes('ground')) { await page.screenshot({ path: join(output, planetId + '-' + tag + '-boden.png') }); await gpu(time + ' boden'); }
       if (views.includes('sky')) {
@@ -128,6 +130,19 @@ try {
         await delay(700);
         await page.screenshot({ path: join(output, planetId + '-' + tag + '-gegen.png') });
         await look(-1337, 0);
+      }
+      if (views.includes('sun')) {
+        // Blick in die Sonne (Lichtstrahlen, Sonnenhof): Richtung aus derselben Himmelsmechanik wie im Client.
+        const [h, m = '0'] = time.split(':');
+        const atmosphere = WORLD_PROFILES.get(planetId).atmosphere;
+        const sun = new SkyClock().set(atmosphere, Number(h) + Number(m) / 60, atmosphere.night).sun;
+        const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+        const yaw = wrap(Math.atan2(sun.x, -sun.z) - operator.yaw), pitch = Math.asin(sun.y) + .1 - (operator.pitch ?? -.12);
+        await look(yaw / .00235, -pitch / .00235);
+        await delay(800);
+        await page.screenshot({ path: join(output, planetId + '-' + tag + '-sonne.png') });
+        await look(-yaw / .00235, pitch / .00235);
+        await delay(300);
       }
       if (views.includes('around')) {
         // Rundblick leicht nach oben: vier Himmelsrichtungen.

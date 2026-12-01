@@ -46,6 +46,7 @@ import { createBase } from './environment/Base.ts';
 import { GroundDetails } from './environment/GroundDetails.ts';
 import { AtmosphereController } from './environment/AtmosphereController.ts';
 import { createLighting } from './environment/Lighting.ts';
+import { createGodRays, updateGodRays } from './environment/GodRays.ts';
 import { createSurfaceMaterials } from './environment/SurfaceMaterials.ts';
 import { HORIZON_REACH } from './mission/PlanetHorizon.ts';
 import { TONE_MAPPING } from './ToneMapping.ts';
@@ -152,7 +153,7 @@ export class ArenaView {
   private readonly deckOperators: PositionXZ[] = [];
   private quality: GraphicsQuality = GRAPHICS_QUALITY.medium;
   private debugMarkers?: { server: T.Mesh; predicted: T.Mesh; collider: T.LineSegments; zones: T.Group };
-  private post?: { composer: EffectComposer; render: RenderPass; sanitize: ShaderPass; bloom: UnrealBloomPass; output: OutputPass; fxaa: ShaderPass };
+  private post?: { composer: EffectComposer; render: RenderPass; sanitize: ShaderPass; rays: ShaderPass; bloom: UnrealBloomPass; output: OutputPass; fxaa: ShaderPass };
 
   private readonly container: HTMLElement;
 
@@ -341,12 +342,14 @@ export class ArenaView {
       });
       const output = new OutputPass();
       const fxaaPass = new ShaderPass(FXAAShader);
+      const rays = createGodRays();
       composer.addPass(render);
       composer.addPass(sanitize);
+      composer.addPass(rays);
       composer.addPass(bloom);
       composer.addPass(output);
       composer.addPass(fxaaPass);
-      this.post = { composer, render, sanitize, bloom, output, fxaa: fxaaPass };
+      this.post = { composer, render, sanitize, rays, bloom, output, fxaa: fxaaPass };
     } else if (!wantPost) {
       this.disposePost();
     }
@@ -658,6 +661,13 @@ export class ArenaView {
       this.refreshShadows();
     }
     this.renderer.toneMappingExposure = this.light.exposure;
+    // Lichtstrahlen durch Wolkenlücken (nur wo der Composer läuft, also High).
+    if (this.post) {
+      const rays = mode === 'surface' && post && weather && !flying && !state?.result;
+      updateGodRays(this.post.rays, this.camera, rays ? weather.sky.sun : undefined, this.light.sun.color, weather?.cloud ?? 0, weather?.night ?? 0);
+      // The shafts read the scene before bloom; the sanitize pass must run for them.
+      if (this.post.rays.enabled) this.post.sanitize.enabled = true;
+    }
     this.players.night = mode === 'surface' && !state?.result ? this.light.night : 0;
     operation?.descent.update(flying && state ? state : undefined, missionTick, low, this.scene, groundBelow,
       operation.ship.root.position.y);

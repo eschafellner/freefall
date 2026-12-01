@@ -45,6 +45,9 @@ export class AtmosphereLighting {
   aurora = 0;
   /** Sichtbarkeit der Mondscheibe (Wolken, Bedeckung). */
   moonDisc = 1;
+  /** Bewölkung 0 … 1 und Zug der Wolkendecke (Deckkoordinaten, mit dem Wind). */
+  cloud = 0;
+  readonly cloudDrift = new T.Vector2();
 }
 
 /** Schattenlicht nie flacher als ~7°: sonst zerfällt die Schattenkarte; Himmel und Scheibe nutzen die echte Höhe. */
@@ -175,6 +178,10 @@ export class AtmosphereController {
     light.zenith.setHex(day.zenithColor).lerp(this.target.setHex(night.zenith), dark);
     light.zenithAmount = day.zenith * (1 - cloud * .5 * (1 - dark));
 
+    light.cloud = cloud;
+    // Wolken ziehen mit dem Wind (Reduced Motion: stehen).
+    light.cloudDrift.x = (light.cloudDrift.x - wind.x * dt * .012 * motion) % 1000;
+    light.cloudDrift.y = (light.cloudDrift.y - wind.z * dt * .012 * motion) % 1000;
     // Nacht: Mondlicht, sobald die Sonne weg ist, Sterne und Polarlicht hinter Wolken.
     const clear = 1 - Math.min(1, cloud * 1.15);
     light.night = dark;
