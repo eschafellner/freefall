@@ -8,7 +8,15 @@ const HIGH = GRAPHICS_QUALITY.high;
 /** Lifetime of a blast slot. The smoke column is the last layer to fade. */
 export const BLAST_SECONDS = 4.2;
 const FLASH_LIFE = .3;
-const LIGHT_LIFE = .2;
+/** The light spikes with the flash and is then carried, flickering, by the fireball. */
+export const LIGHT_SECONDS = .6;
+/** Fireball lobes burn for at most this long; afterburn flames on the ground linger longer. */
+export const FIRE_SECONDS = 1.1;
+const AFTERBURN_SECONDS = 2.6;
+/** Glowing splinters on ballistic arcs: air drag per second and the share that trails smoke. */
+const SPARK_DRAG = 1.35;
+const SPARK_SMOKE = 3;
+const SPARK_SMOKE_EVERY = 3;
 /** The shock front reaches the blast radius after WAVE_SECONDS and then fades over WAVE_FADE. */
 const WAVE_SECONDS = .3;
 const WAVE_FADE = .9;
@@ -35,6 +43,11 @@ const FIRE = new T.Color(0xffb566);
 const EMBER = new T.Color(0xff7a2e);
 const CORE = new T.Color(0xffecd0);
 const SHARD = new T.Color(0xffc47a);
+/** Cooling flame: white-hot, yellow, orange, then a dull red as it turns to smoke. */
+const FLAME = [new T.Color(0xfff1d6), new T.Color(0xffc25a), new T.Color(0xff6a1c), new T.Color(0x8a2c0a)];
+const HALO = new T.Color(0xff9a4a);
+const LIGHT_HOT = new T.Color(0xffd6a0);
+const LIGHT_FIRE = new T.Color(0xff8436);
 const FUSE_SMOKE = new T.Color(0xb9b5ae);
 const SCORCH = new T.Color(0x1d1916);
 
@@ -63,6 +76,13 @@ const SURFACES: Record<ImpactSurface, ReturnType<typeof surface>> = {
 export function explosionSurface(surface?: ImpactSurface) {
   return surface && Object.hasOwn(SURFACES, surface) ? SURFACES[surface] : SURFACES.neutral;
 }
+
+/** Flame tongues and afterburn flames per blast, derived from the fireball lobe budget of the quality profile. */
+const jetCount = (lobes: number) => Math.ceil(lobes * .45);
+const afterburnCount = (lobes: number) => Math.ceil(lobes * .4);
+
+/** Distance a glowing splinter thrown at `speed` has covered after t seconds of air drag. */
+const sparkTravel = (speed: number, t: number) => speed * (1 - Math.exp(-SPARK_DRAG * t)) / SPARK_DRAG;
 
 /** Deterministic noise in [0, 1) per blast and layer index. */
 const rnd = (seed: number, i: number) => {
@@ -95,6 +115,52 @@ function mask(plume: boolean): T.DataTexture {
 
 const smoothEdge = (t: number) => t * t * (3 - 2 * t);
 
+/** Colour of cooling fire at life 0…1 along FLAME, scaled into HDR so the hot start tone-maps towards white. */
+function flame(target: T.Color, life: number, intensity: number): T.Color {
+  const t = Math.min(.999, Math.max(0, life)) * (FLAME.length - 1);
+  const i = Math.floor(t);
+  return target.copy(FLAME[i]).lerp(FLAME[i + 1], t - i).multiplyScalar(intensity);
+}
+
+/** Turbulent flame mask: value-noise fBm displaces a soft edge and carves licks and holes into the body. */
+function fireMask(): T.DataTexture {
+  const size = 128, pixels = new Uint8Array(size * size * 4);
+  const hash = (x: number, y: number) => {
+    const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  const noise = (x: number, y: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    const xf = smoothEdge(x - xi), yf = smoothEdge(y - yi);
+    const top = hash(xi, yi) + (hash(xi + 1, yi) - hash(xi, yi)) * xf;
+    const bottom = hash(xi, yi + 1) + (hash(xi + 1, yi + 1) - hash(xi, yi + 1)) * xf;
+    return top + (bottom - top) * yf;
+  };
+  const fbm = (x: number, y: number) => (noise(x, y) * .5 + noise(x * 2.03 + 5.2, y * 2.03 - 1.3) * .25 +
+    noise(x * 4.01 - 3.1, y * 4.01 + 7.7) * .125 + noise(x * 8.07 + 1.9, y * 8.07 + 2.6) * .0625) / .9375;
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const u = (x + .5) / size * 2 - 1, v = (y + .5) / size * 2 - 1;
+      const n = fbm(u * 2.1 + 4, v * 2.1 - 2);
+      // Tongues reach further upwards (+v); the base stays rounder.
+      const radius = Math.hypot(u, v * (v > 0 ? .82 : 1.05));
+      const edge = .6 + (n - .5) * .75 + Math.max(0, v) * .14;
+      const body = 1 - smoothEdge(Math.min(1, Math.max(0, (radius - edge + .32) / .32)));
+      const inner = Math.max(0, 1 - radius / Math.max(.05, edge));
+      const holes = .74 + .26 * smoothEdge(Math.min(1, Math.max(0, n * 1.6 - .25)));
+      const pixel = (y * size + x) * 4;
+      pixels[pixel] = pixels[pixel + 1] = pixels[pixel + 2] = Math.round(255 * Math.min(1, .45 + .55 * inner + .2 * (n - .5)));
+      pixels[pixel + 3] = Math.round(255 * Math.max(0, Math.min(1, body * holes * (.62 + .38 * inner))));
+    }
+  }
+  const texture = new T.DataTexture(pixels, size, size);
+  texture.magFilter = T.LinearFilter;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
 /** Scorch mark: dark burnt core, soot rays thrown outwards and a ragged rim. */
 function scorchMask(): T.DataTexture {
   const size = 128, pixels = new Uint8Array(size * size * 4);
@@ -121,12 +187,12 @@ function scorchMask(): T.DataTexture {
   return texture;
 }
 
-function billboards(capacity: number, plume: boolean) {
+function billboards(capacity: number, plume: boolean, map = mask(plume)) {
   const opacity = new T.InstancedBufferAttribute(new Float32Array(capacity), 1).setUsage(T.DynamicDrawUsage);
   const geometry = new T.PlaneGeometry();
   geometry.setAttribute('effectOpacity', opacity);
   const material = new T.MeshBasicMaterial({
-    map: mask(plume), transparent: true, depthWrite: false,
+    map, transparent: true, depthWrite: false,
     blending: plume ? T.NormalBlending : T.AdditiveBlending,
   });
   material.onBeforeCompile = (shader) => {
@@ -226,11 +292,16 @@ export class GrenadeView {
   private readonly canisters = new T.InstancedMesh(canisterGeometry(),
     new T.MeshStandardMaterial({ vertexColors: true, roughness: .62, metalness: .18 }), CANISTERS);
   private readonly flashes = billboards(HIGH.explosionSlots * 4 + CANISTERS, false);
-  private readonly plumes = billboards(HIGH.explosionSlots * (HIGH.explosionSmoke + HIGH.explosionDust * 2 + 1) + CANISTERS * TRAIL, true);
+  /** Fireball lobes, flame tongues and afterburn: additive, turbulent flame mask. */
+  private readonly fire = billboards(HIGH.explosionSlots * (HIGH.explosionFire + jetCount(HIGH.explosionFire) +
+    afterburnCount(HIGH.explosionFire)), false, fireMask());
+  private readonly plumes = billboards(HIGH.explosionSlots * (HIGH.explosionSmoke + HIGH.explosionDust * 2 + 1 +
+    Math.ceil(HIGH.explosionSparks / SPARK_SMOKE_EVERY) * SPARK_SMOKE) + CANISTERS * TRAIL, true);
   private readonly debris = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0),
     new T.MeshBasicMaterial(), HIGH.explosionSlots * HIGH.explosionDebris);
   private readonly shards = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1),
-    new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending }), HIGH.explosionSlots * HIGH.explosionShards);
+    new T.MeshBasicMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending }),
+    HIGH.explosionSlots * (HIGH.explosionShards + HIGH.explosionSparks));
   private readonly waves = strips(HIGH.explosionSlots * WAVE_SEGMENTS * WAVE_ROWS,
     gridIndices(WAVE_SEGMENTS, WAVE_ROWS, HIGH.explosionSlots, true),
     new T.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, side: T.DoubleSide,
@@ -249,13 +320,15 @@ export class GrenadeView {
     })());
   private readonly scorchState: Scorch[] = Array.from({ length: SCORCHES }, () => ({ started: -Infinity, alpha: 0 }));
   private scorchNext = 0;
-  private readonly light = new T.PointLight(0xffbe84, 0, 12, 2);
+  private readonly light = new T.PointLight(0xffbe84, 0, 14, 2);
   private readonly slots: BlastSlot[] = Array.from({ length: HIGH.explosionSlots }, () => ({
     started: 0, normal: new T.Vector3(), tangent: new T.Vector3(), bitangent: new T.Vector3(),
   }));
-  private readonly instanced = [this.canisters, this.flashes.mesh, this.plumes.mesh, this.debris, this.shards];
+  private readonly instanced = [this.canisters, this.flashes.mesh, this.fire.mesh, this.plumes.mesh, this.debris, this.shards];
   private readonly transform = new T.Object3D();
   private readonly direction = new T.Vector3();
+  private readonly velocity = new T.Vector3();
+  private readonly hold = new T.Vector3();
   private readonly offset = new T.Vector3();
   private readonly spinStep = new T.Quaternion();
   private readonly tint = new T.Color();
@@ -269,6 +342,8 @@ export class GrenadeView {
   private smokeCount = 0;
   private dustCount = 0;
   private waveCount = 0;
+  private shrapnelCount = 0;
+  private sparkCount = 0;
   private updateMs = 0;
   private active = 0;
   private detonationTick = -1;
@@ -296,6 +371,7 @@ export class GrenadeView {
     this.plumes.mesh.renderOrder = 1;
     this.shards.renderOrder = 2;
     this.flashes.mesh.renderOrder = 2;
+    this.fire.mesh.renderOrder = 2;
     scene.add(this.light);
   }
 
@@ -350,6 +426,7 @@ export class GrenadeView {
     this.tracked.clear();
     this.impacts.length = 0;
     this.light.intensity = this.active = this.smokeCount = this.dustCount = this.waveCount = this.updateMs = 0;
+    this.shrapnelCount = this.sparkCount = 0;
     this.last = undefined;
     if (resetMatch) this.detonationTick = this.snapshotFloor = -1;
   }
@@ -361,8 +438,8 @@ export class GrenadeView {
 
   metrics() {
     return { grenades: this.canisters.count, blasts: this.active, cap: this.quality.explosionSlots,
-      flashes: this.flashes.mesh.count, smoke: this.smokeCount, dust: this.dustCount, debris: this.debris.count,
-      shards: this.shards.count, waves: this.waveCount, scorches: this.scorchState.filter((s) => s.alpha > 0).length,
+      flashes: this.flashes.mesh.count, fire: this.fire.mesh.count, smoke: this.smokeCount, dust: this.dustCount,
+      debris: this.debris.count, shards: this.shrapnelCount, sparks: this.sparkCount, waves: this.waveCount, scorches: this.scorchState.filter((s) => s.alpha > 0).length,
       lights: Number(this.light.intensity > 0), accepted: this.accepted, dropped: this.dropped, recycled: this.recycled,
       updateMs: this.updateMs, last: this.last };
   }
@@ -500,7 +577,7 @@ export class GrenadeView {
     const started = performance.now();
     this.frame++;
     for (const mesh of this.instanced) mesh.count = 0;
-    this.active = this.smokeCount = this.dustCount = this.waveCount = 0;
+    this.active = this.smokeCount = this.dustCount = this.waveCount = this.shrapnelCount = this.sparkCount = 0;
     this.light.intensity = 0;
     let tick = Infinity;
     if (!b || b.tick < this.snapshotFloor) this.impacts.length = 0;
@@ -557,6 +634,7 @@ export class GrenadeView {
       if (mesh.instanceColor) this.upload(mesh.instanceColor, mesh.count);
     }
     this.upload(this.flashes.opacity, this.flashes.mesh.count);
+    this.upload(this.fire.opacity, this.fire.mesh.count);
     this.upload(this.plumes.opacity, this.plumes.mesh.count);
     this.updateMs = performance.now() - started;
   }
@@ -631,25 +709,101 @@ export class GrenadeView {
     const driftZ = T.MathUtils.clamp(windZ, -4, 4);
     const detail = distant || reduced ? .5 : 1;
 
-    // ---- Fireball: a white-hot core, an expanding fire ball and a lick of flame that rises off it.
+    // ---- Flash: a white-hot core, the first fire burst and a wide halo that lights the air for a moment.
+    const fireStrength = (reduced ? .55 : 1) * (.45 + .55 * Math.min(1, flash)) * T.MathUtils.clamp((distance - .55) / 3, .2, 1);
     if (age < FLASH_LIFE && flashStrength > 0) {
       const t = age / FLASH_LIFE;
       const grow = 1 - (1 - Math.min(1, age / .07)) ** 2;
       position.set(x, centerY, z).addScaledVector(slot.normal, .35 + size * .05 * grow);
-      this.sprite(this.flashes, camera, size * (.16 + grow * .22), (1 - t) ** 2.2 * flashStrength, CORE, seed, 1.12);
-      this.sprite(this.flashes, camera, size * (.26 + grow * .36 + t * .1), (1 - t) ** 1.3 * .75 * flashStrength, FIRE, -seed, .94);
-      position.addScaledVector(slot.normal, size * .07 * t);
-      this.sprite(this.flashes, camera, size * (.2 + grow * .26), (1 - t) ** 1.7 * .6 * flashStrength, EMBER, seed * 2, 1.25);
-      if (age < LIGHT_LIFE) {
-        const decay = (1 - age / LIGHT_LIFE) ** 1.3 * flashStrength;
-        const score = decay / (1 + distance * .14);
-        if (score > bestLight && !reduced && distance < 34) {
-          bestLight = score;
-          this.light.position.set(x, centerY, z).addScaledVector(slot.normal, .6);
-          this.light.distance = Math.min(22, radius * 1.7);
-          this.light.intensity = this.quality.explosionLight * decay;
-        }
+      if (age < .12) {
+        this.sprite(this.flashes, camera, size * (.7 + age * 4), (1 - age / .12) ** 2 * .32 * flashStrength, HALO, seed * 3);
       }
+      this.sprite(this.flashes, camera, size * (.18 + grow * .24), (1 - t) ** 2.2 * flashStrength,
+        this.tint.copy(CORE).multiplyScalar(1.8), seed, 1.12);
+      this.sprite(this.flashes, camera, size * (.28 + grow * .38 + t * .1), (1 - t) ** 1.3 * .8 * flashStrength,
+        this.tint.copy(FIRE).multiplyScalar(1.5), -seed, .94);
+      position.addScaledVector(slot.normal, size * .07 * t);
+      this.sprite(this.flashes, camera, size * (.22 + grow * .28), (1 - t) ** 1.7 * .65 * flashStrength,
+        this.tint.copy(EMBER).multiplyScalar(1.4), seed * 2, 1.25);
+    }
+    if (age < LIGHT_SECONDS && flashStrength > 0) {
+      // A sharp spike with the flash, then the fireball keeps the surroundings flickering orange.
+      const spike = Math.max(0, 1 - age / .1) ** 2;
+      const flicker = .82 + .18 * Math.sin(age * 71 + seed) * Math.sin(age * 43 - seed);
+      const decay = (spike * .65 + .5 * (1 - age / LIGHT_SECONDS) ** 1.4 * flicker) * flashStrength;
+      const score = decay / (1 + distance * .14);
+      if (score > bestLight && !reduced && distance < 40) {
+        bestLight = score;
+        this.light.position.set(x, centerY, z).addScaledVector(slot.normal, .8 + Math.min(1, age * 3));
+        this.light.distance = Math.min(26, radius * 2);
+        this.light.color.copy(LIGHT_HOT).lerp(LIGHT_FIRE, Math.min(1, age / .25));
+        this.light.intensity = this.quality.explosionLight * decay;
+      }
+    }
+
+    // ---- Fireball: billowing lobes burst out of the core, rise and cool from white through orange to a dull red.
+    const fireSize = Math.min(radius, 12);
+    const lobes = age < FIRE_SECONDS && fireStrength > 0 ? Math.ceil(this.quality.explosionFire * detail) : 0;
+    for (let i = 0; i < lobes; i++) {
+      const delay = i ? rnd(seed, i + 400) * .07 : 0;
+      const span = .5 + rnd(seed, i + 410) * (FIRE_SECONDS - .55);
+      const local = age - delay, life = local / span;
+      if (local < 0 || life >= 1) continue;
+      const angle = seed * .7 + i * 2.39996;
+      const tilt = .3 + rnd(seed, i + 420) * .7;
+      this.direction.copy(slot.tangent).multiplyScalar(Math.cos(angle) * tilt).addScaledVector(slot.bitangent, Math.sin(angle) * tilt)
+        .addScaledVector(slot.normal, 1 - tilt * .55).normalize();
+      const burst = 1 - (1 - Math.min(1, life * 2.8)) ** 3;
+      const reach = fireSize * (.09 + .19 * rnd(seed, i + 430));
+      position.set(x, centerY, z).addScaledVector(slot.normal, .25).addScaledVector(this.direction, reach * burst);
+      // Hot gas is buoyant: the lobes lift ever faster as they burn out.
+      position.y += life * life * (1.4 + fireSize * .17);
+      position.y = Math.max(position.y, groundHeight(this.world, position.x, position.z) + .2);
+      const scale = fireSize * (.23 + .16 * rnd(seed, i + 440)) * (.45 + .75 * Math.sqrt(life));
+      const heat = (1 - life) ** .8;
+      this.sprite(this.fire, camera, scale, Math.min(1, local * 30) * (1 - life) ** 1.5 * .85 * fireStrength,
+        flame(this.tint, .14 + life * 1.1, .3 + 1.3 * heat), angle + life * (i % 2 ? 1.3 : -1.3), 1.05 + .25 * rnd(seed, i + 450));
+    }
+
+    // ---- Flame tongues: short jets that lick outwards along the ground and upwards in the first moments.
+    const jets = age < .36 && fireStrength > 0 ? jetCount(Math.ceil(this.quality.explosionFire * detail)) : 0;
+    for (let i = 0; i < jets; i++) {
+      const span = .2 + rnd(seed, i + 460) * .16;
+      const life = age / span;
+      if (life >= 1) continue;
+      const angle = seed * 1.3 + (i + rnd(seed, i + 470) * .6) / jets * Math.PI * 2;
+      const tilt = .65 + rnd(seed, i + 480) * .35;
+      this.direction.copy(slot.tangent).multiplyScalar(Math.cos(angle) * tilt).addScaledVector(slot.bitangent, Math.sin(angle) * tilt)
+        .addScaledVector(slot.normal, .3 + .55 * rnd(seed, i + 490)).normalize();
+      const length = fireSize * (.2 + .16 * rnd(seed, i + 500)) * (.35 + .65 * Math.min(1, life * 4));
+      const width = fireSize * (.06 + .03 * rnd(seed, i + 510)) * (1 - life * .4);
+      position.set(x, centerY, z).addScaledVector(slot.normal, .2).addScaledVector(this.direction, length * .5 + fireSize * .03);
+      // Align the long axis with the jet as it appears on screen; a jet aimed at the camera looks short.
+      this.offset.copy(this.direction).transformDirection(camera.matrixWorldInverse);
+      const projected = Math.hypot(this.offset.x, this.offset.y);
+      this.sprite(this.fire, camera, width, (1 - life) ** 1.5 * .95 * fireStrength,
+        flame(this.tint, .1 + life * .6, 2.1 - life), Math.atan2(-this.offset.x, this.offset.y),
+        Math.max(1, length * Math.max(.3, projected) / width));
+    }
+
+    // ---- Afterburn: small flickering flames in the crater that outlive the fireball.
+    const groundBlast = contact && centerY - groundHeight(this.world, x, z) < .6 && slot.normal.y > .5;
+    const embers = groundBlast && age < AFTERBURN_SECONDS && fireStrength > 0 && distance < 75
+      ? afterburnCount(Math.ceil(this.quality.explosionFire * detail)) : 0;
+    for (let i = 0; i < embers; i++) {
+      const start = .12 + rnd(seed, i + 520) * .18;
+      const span = 1.1 + rnd(seed, i + 530) * (AFTERBURN_SECONDS - 1.45);
+      const life = (age - start) / span;
+      if (life < 0 || life >= 1) continue;
+      const angle = seed * 2.7 + i * 2.39996;
+      const spread = fireSize * (.025 + .09 * rnd(seed, i + 540));
+      const px = x + (slot.tangent.x * Math.cos(angle) + slot.bitangent.x * Math.sin(angle)) * spread;
+      const pz = z + (slot.tangent.z * Math.cos(angle) + slot.bitangent.z * Math.sin(angle)) * spread;
+      const flicker = .62 + .38 * Math.sin(age * 23 + i * 5.1) * Math.sin(age * 37 + i * 1.7);
+      const height = fireSize * (.075 + .05 * rnd(seed, i + 550)) * (1 - life * .55) * (.8 + .2 * flicker);
+      position.set(px, groundHeight(this.world, px, pz) + height * .42, pz);
+      this.sprite(this.fire, camera, height * .62, Math.min(1, (age - start) * 7) * (1 - life) ** 1.1 * .8 * flicker * fireStrength,
+        flame(this.tint, .2 + life * .6, 1.5 * flicker), Math.sin(age * 3 + i) * .18, 1.65);
     }
 
     // ---- Shrapnel: hot fragments streak out to the edge of the blast radius.
@@ -662,16 +816,67 @@ export class GrenadeView {
       const life = travel / reach;
       if (life >= 1 || this.shards.count >= this.shards.instanceMatrix.count) continue;
       const angle = rnd(seed, i + 80) * Math.PI * 2;
-      const lift = rnd(seed, i + 100) * .28 - .04;
+      const lift = rnd(seed, i + 100) * .32 - .04;
       this.direction.copy(slot.tangent).multiplyScalar(Math.cos(angle)).addScaledVector(slot.bitangent, Math.sin(angle))
         .addScaledVector(slot.normal, lift).normalize();
-      const length = Math.min(1.5, .35 + speed * .014) * (1 - life * .5);
+      const length = Math.min(1.9, .45 + speed * .02) * (1 - life * .45);
       position.set(x, centerY + .25, z).addScaledVector(this.direction, travel - length * .5);
       this.transform.quaternion.setFromUnitVectors(FORWARD, this.direction);
-      this.transform.scale.set(.028, .028, length);
+      const thick = .03 + .012 * (i % 3);
+      this.transform.scale.set(thick, thick, length);
       this.transform.updateMatrix();
       this.shards.setMatrixAt(this.shards.count, this.transform.matrix);
-      this.shards.setColorAt(this.shards.count++, this.tint.copy(SHARD).multiplyScalar((1 - life) ** .7 * glow));
+      this.shards.setColorAt(this.shards.count++, this.tint.copy(SHARD).multiplyScalar(2 * (1 - life) ** .7 * glow));
+      this.shrapnelCount++;
+    }
+
+    // ---- Glowing splinters: slower hot fragments on ballistic arcs with drag. They cool from white to red,
+    //      every third one trails a thin smoke line, and they go out where they reach the ground.
+    const sparks = Math.floor(this.quality.explosionSparks * detail);
+    for (let i = 0; i < sparks; i++) {
+      const span = .75 + rnd(seed, i + 600) * 1.05;
+      if (age >= span) continue;
+      const speed = 8 + rnd(seed, i + 610) * 16;
+      const angle = seed * 2.1 + i * 2.39996;
+      const elevation = .15 + rnd(seed, i + 620) * 1.2;
+      this.velocity.copy(slot.tangent).multiplyScalar(Math.cos(angle) * Math.cos(elevation))
+        .addScaledVector(slot.bitangent, Math.sin(angle) * Math.cos(elevation)).addScaledVector(slot.normal, Math.sin(elevation));
+      const origin = this.offset.set(x, centerY, z).addScaledVector(slot.normal, .22);
+      position.copy(origin).addScaledVector(this.velocity, sparkTravel(speed, age));
+      position.y -= 4.9 * age * age;
+      if (position.y < groundHeight(this.world, position.x, position.z) + .02) continue;
+      const life = age / span;
+      if (i % SPARK_SMOKE_EVERY === 0 && !distant) {
+        for (let k = 1; k <= SPARK_SMOKE; k++) {
+          const back = age - k * .065;
+          if (back <= 0) break;
+          const trailAge = age - back;
+          const travel = sparkTravel(speed, back);
+          this.hold.copy(position);
+          position.set(origin.x + this.velocity.x * travel + driftX * trailAge * .1,
+            origin.y + this.velocity.y * travel - 4.9 * back * back + trailAge * .35, origin.z + this.velocity.z * travel + driftZ * trailAge * .1);
+          this.sprite(this.plumes, camera, .12 + trailAge * .55, (1 - life) * (1 - k / (SPARK_SMOKE + 1)) * .42,
+            this.tint.copy(SOOT).lerp(ASH, trailAge * 2), i + k * 1.7);
+          position.copy(this.hold);
+        }
+      }
+      if (this.shards.count >= this.shards.instanceMatrix.count) continue;
+      // Current velocity: drag slows the throw, gravity bends it down. The streak trails behind like motion blur.
+      const fade = Math.exp(-SPARK_DRAG * age);
+      this.direction.copy(this.velocity).multiplyScalar(speed * fade);
+      this.direction.y -= 9.8 * age;
+      const moving = Math.max(.001, this.direction.length());
+      this.direction.divideScalar(moving);
+      const length = T.MathUtils.clamp(moving * .05, .12, 1.1);
+      position.addScaledVector(this.direction, -length * .5);
+      this.transform.quaternion.setFromUnitVectors(FORWARD, this.direction);
+      const thick = .032 + .014 * (i % 3);
+      this.transform.scale.set(thick, thick, length);
+      this.transform.updateMatrix();
+      const twinkle = i % 4 === 0 ? .7 + .3 * Math.sin(age * 40 + i) : 1;
+      this.shards.setMatrixAt(this.shards.count, this.transform.matrix);
+      this.shards.setColorAt(this.shards.count++, flame(this.tint, life * .95, (.35 + 2.1 * (1 - life) ** 1.5) * twinkle * Math.max(.6, glow)));
+      this.sparkCount++;
     }
 
     // ---- Dust dome: the pressure wave lifts a hemisphere of soil right above the detonation.

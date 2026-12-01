@@ -7,7 +7,7 @@ import { CombatPresentation } from '../src/networking/CombatPresentation.ts';
 import { cameraPreferences } from '../src/rendering/CameraPreferences.ts';
 import { GRAPHICS_QUALITY } from '../src/rendering/GraphicsQuality.ts';
 import { ThirdPersonCamera, cameraAnchorWeight } from '../src/rendering/ThirdPersonCamera.ts';
-import { BLAST_SECONDS, GrenadeView, explosionSurface } from '../src/rendering/weapons/GrenadeView.ts';
+import { BLAST_SECONDS, FIRE_SECONDS, GrenadeView, LIGHT_SECONDS, explosionSurface } from '../src/rendering/weapons/GrenadeView.ts';
 import { VisualEffectsManager } from '../src/rendering/VisualEffectsManager.ts';
 
 const blast: ExplosionEvent = { type: 'blast', id: 1, tick: 100, x: 0, y: .09, z: -9, radius: 10.5,
@@ -130,11 +130,19 @@ test('pooled core, soil, smoke and lights obey quality, accessibility and cleanu
     assert.equal(sample.smoke, sample.blasts * quality.explosionSmoke);
     assert.equal(sample.shards, sample.blasts * quality.explosionShards);
     assert.equal(sample.lights, Number(quality.explosionLight > 0));
+    assert.ok(sample.fire >= sample.blasts, 'every blast starts with a fireball');
+    draw(250);
+    const burning = view.metrics();
+    assert.ok(burning.fire > sample.fire, 'flame tongues and further lobes join the fireball');
+    assert.equal(burning.sparks, burning.blasts * quality.explosionSparks, 'glowing splinters are all in the air');
+    assert.ok(burning.smoke >= burning.blasts * quality.explosionSmoke);
     draw(120, 0, true);
     assert.equal(view.metrics().lights, 0);
     assert.ok(view.metrics().debris <= sample.debris);
-    draw(330);
+    draw(100 + LIGHT_SECONDS * 1000 + 10);
     assert.equal(view.metrics().lights, 0);
+    draw(100 + FIRE_SECONDS * 1000 + 10);
+    assert.ok(view.metrics().fire > 0, 'afterburn flames outlive the fireball');
     // Once the shock front has passed every puff, crater and ring dust are all up; the ring marks the blast radius.
     draw(500);
     assert.equal(view.metrics().dust, sample.blasts * (quality.explosionDust + Math.ceil(quality.explosionDust / 3)));
@@ -146,8 +154,10 @@ test('pooled core, soil, smoke and lights obey quality, accessibility and cleanu
     assert.equal(view.metrics().smoke, 0);
     assert.equal(view.metrics().debris, 0);
     assert.equal(view.metrics().waves, 0);
+    assert.equal(view.metrics().fire, 0);
+    assert.equal(view.metrics().sparks, 0);
   }
-  assert.equal(scene.children.length, 8, 'world object count stays constant when pools are reused');
+  assert.equal(scene.children.length, 9, 'world object count stays constant when pools are reused');
   view.clear();
   assert.equal(view.metrics().last, undefined);
 });
