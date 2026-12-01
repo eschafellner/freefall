@@ -2,7 +2,7 @@ import {
   ALBATROSS, BALANCE, BASE_LOADOUT, BODENBRUCH, BODENBRUCH_ROOM, CARRIER_CONSOLE, CARRIER_ROOMS, CARRIER_SHIP, CARRIER_WORLD,
   MISSION_PING, NET, PLAYER, PLAYER_MOTION, WEAPONS, allowsPostureAction, applyShotRecoil, canSecureExtraction, canSprint, createRecoilState, distanceSquared, impactSurface, inAlbatross, isCarrierScene,
   isOperatorGrounded, missionGround, missionObjectives, postureCollider, postureProgress,
-  nextShotAt, recoverRecoil, resetRecoil, restoreWorld, creepZones,
+  nextShotAt, recoverRecoil, resetRecoil, restoreWorld, creepZones, MULE, muleInReach, muleObstacle, muleSupplyId,
 } from '@freefall/shared';
 import { stagedPrompt } from '../ui/objectiveStages.ts';
 import type {
@@ -283,6 +283,8 @@ export class Game {
   private surface = missionGround(BODENBRUCH.world);
   /** Mission surface without the Albatross, used once it has left empty. */
   private openSurface = missionGround(BODENBRUCH.world, false);
+  /** Gelandete MULE-Container, die in `surface` und `openSurface` stecken (IDs). */
+  private muleKey = '';
   private scenePlanId?: string;
   private readonly pose = { x: 0, z: 0, yaw: 0 };
   private incompatibleWorld = false;
@@ -396,6 +398,8 @@ export class Game {
             this.input.yaw = own.yaw;
             this.lastLife = own.life;
           }
+          // Verstärkung im freien Fall: der Server führt, die Kamera fällt mit (`Prediction.drop`).
+          this.prediction.drop = own.hp > 0 ? own.drop : undefined;
           this.prediction.confirm(own, packet.tick);
           if (!this.status.ready && !this.awaitingMissionBaseline && !this.incompatibleWorld) {
             this.combatPresentation.snapshot(packet.tick);
@@ -430,6 +434,7 @@ export class Game {
               : BODENBRUCH;
             this.surface = missionGround(definition.world);
             this.openSurface = missionGround(definition.world, false);
+            this.muleKey = '';
             this.status.missionWorld = definition.world;
             this.view.setMission(definition, generated && plan
               ? [...generated.relays, ...generated.balloonSites, plan.extraction.albatross, plan.extraction.balloon,
@@ -459,6 +464,16 @@ export class Game {
           this.missionPresentation.snapshot(packet, performance.now());
           if (this.status.ready || rebasing) this.missionAudio.snapshot(packet);
           const carrier = isCarrierScene(packet.state, packet.phase);
+          // Gelandete MULE-Container sind Deckung wie am Server: Bewegung, Kamera und Schüsse stoßen an sie.
+          const mules = carrier ? undefined : packet.support?.mules;
+          const muleKey = mules?.map(({ id }) => id).join(',') ?? '';
+          if (muleKey !== this.muleKey && this.status.missionWorld) {
+            this.muleKey = muleKey;
+            const extra = mules?.map(muleObstacle) ?? [];
+            this.surface = missionGround(this.status.missionWorld, true, extra);
+            this.openSurface = missionGround(this.status.missionWorld, false, extra);
+            this.view.setMissionObstacles(extra);
+          }
           // The departed Albatross leaves open ground behind, exactly as on the server.
           this.prediction.world = carrier ? CARRIER_WORLD : packet.albatross?.lifecycleState === 'DEPARTED' ? this.openSurface : this.surface;
           const extraction = packet.extraction;
@@ -584,6 +599,7 @@ export class Game {
         this.incompatibleWorld = false;
         this.surface = missionGround(BODENBRUCH.world);
         this.openSurface = missionGround(BODENBRUCH.world, false);
+        this.muleKey = '';
         this.status.missionWorld = undefined;
         this.view.setMission(BODENBRUCH);
       }
@@ -709,11 +725,12 @@ export class Game {
             event.phase === 'MAGAZINE_INSERTION' && event.discarded > 0)
           this.notices.offer(`Magazin gewechselt · ${event.discarded} Schuss verworfen`, 'information', now, 1700);
       } else if (event.type === 'resupply') {
-        const container = this.status.mission?.albatross?.supply?.find(({ id }) => id === event.container);
+        const mule = this.status.mission?.support?.mules?.find(({ id }) => muleSupplyId(id) === event.container);
+        const container = mule ?? this.status.mission?.albatross?.supply?.find(({ id }) => id === event.container);
         if (container) this.weaponAudio.resupply(event.operator, container, this.listener, event.operator === ownId);
         if (event.operator === ownId) {
           const { primaryMagazines: p, secondaryMagazines: s, grenades: g, stims } = event.granted;
-          this.notices.offer(['Nachschub aufgenommen', p && `+${p} PRIM-MAG`, s && `+${s} SEK-MAG`,
+          this.notices.offer([mule ? 'MULE · voll aufgefüllt' : 'Nachschub aufgenommen', p && `+${p} PRIM-MAG`, s && `+${s} SEK-MAG`,
             g && `+${g} GR`, stims && `+${stims} STIM`].filter(Boolean).join(' · '), 'resupply', now);
         }
       }
@@ -867,8 +884,12 @@ export class Game {
     const own = this.timeline.players.latest?.players.find((player) => player.id === this.status.ownId);
     const mission = this.status.mission;
     const tick = Math.max(mission?.tick ?? 0, this.tick + Math.min(3, Math.max(0, (now - this.tickAt) / STEP)));
-    return this.status.missionRoom && mission && !isCarrierScene(mission.state, mission.phase)
-      ? this.tactical.hud(own, mission, tick, now) : undefined;
+    if (!this.status.missionRoom || !mission || isCarrierScene(mission.state, mission.phase)) return undefined;
+    // Truppstand für die Verstärkung: gefallene und lebende Operator im Einsatz.
+    const squad = this.timeline.players.latest?.players.filter(({ id }) =>
+      mission.operators.some((entry) => entry.id === id && entry.participating && entry.connected)) ?? [];
+    const fallen = squad.filter(({ hp }) => hp <= 0).length;
+    return this.tactical.hud(own, mission, tick, now, fallen, squad.length - fallen);
   }
 
   private interact(): void {
@@ -1054,6 +1075,16 @@ export class Game {
     const ship = mission.albatross;
     const combat = mission.state === 'ACTIVE_MISSION' || mission.state === 'OBJECTIVES_COMPLETED' ||
       mission.state === 'EXTRACTION_AVAILABLE' || mission.state === 'EXTRACTION_IN_PROGRESS';
+    const mule = combat ? mission.support?.mules?.find((entry) => muleInReach(position, entry)) : undefined;
+    if (mule) {
+      const own = this.status.players.find((player) => player.id === this.status.ownId);
+      if (own?.equipment?.action === 'resupply' && own.equipment.supplyId === muleSupplyId(mule.id)) return 'MULE · Nachschub wird aufgenommen …';
+      if (mission.tick < mule.opensAt) return 'MULE öffnet sich …';
+      const mine = mule.uses[this.status.ownId] ?? 0;
+      if (mule.used >= MULE.maxUses) return 'MULE leer';
+      if (mine >= MULE.usesPerOperator) return 'MULE · deine Auffüllungen sind aufgebraucht';
+      return `MULE · voll auffüllen · ${MULE.usesPerOperator - mine}/${MULE.usesPerOperator}`;
+    }
     const container = combat && ship ? ship.supply?.find((entry) => supplyInReach(position, ship, entry)) : undefined;
     if (container) {
       const own = this.status.players.find((player) => player.id === this.status.ownId);

@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { PLAYER_MOTION, TEAM_COLORS, isGroundPosture } from '@freefall/shared';
+import { PLAYER_MOTION, TEAM_COLORS, dropAltitudeAt, isGroundPosture } from '@freefall/shared';
 import type { OperatorPosition, PlayerState, PlayersSnapshot, PostureState, WorldDefinition } from '@freefall/shared';
 import { remotePose } from '../game/RemoteInterpolation.ts';
 import type { RemotePose } from '../game/RemoteInterpolation.ts';
@@ -94,6 +94,8 @@ export class PlayerView {
       model.setLook(me.look);
       model.setStamina(me.stamina);
       model.tactical = me.hp > 0 ? this.localTactical : undefined;
+      // Die eigene Fallhöhe steckt schon in `local.y` (Prediction).
+      model.drop = me.hp > 0 ? me.drop : undefined;
       const actionTick = a && b ? T.MathUtils.lerp(a.tick, b.tick, Math.min(1, alpha)) : localTick;
       const earlier = a?.players.find((p) => p.id === own && p.life === me.life)?.equipment;
       const later = b?.players.find((p) => p.id === own && p.life === me.life)?.equipment;
@@ -105,7 +107,7 @@ export class PlayerView {
       this.localSprint = model.animation.sprint;
       this.localModel = model;
       const ground = localPosture && isGroundPosture(localPosture.current);
-      shadows.add(local.x, local.z, -(ground ? localPosture.yaw : yaw), .95, ground || !me.hp ? 1.65 : 1.19);
+      if (!me.drop || localTick >= me.drop.land) shadows.add(local.x, local.z, -(ground ? localPosture.yaw : yaw), .95, ground || !me.hp ? 1.65 : 1.19);
     }
     if (!a || !b) return;
     for (const player of a.players) {
@@ -125,10 +127,13 @@ export class PlayerView {
       this.models[player.slot].setLook(frame.look);
       this.models[player.slot].setStamina(frame.stamina);
       this.models[player.slot].tactical = frame.hp > 0 ? frame.tactical?.mode : undefined;
+      const drop = frame.hp > 0 ? frame.drop : undefined;
+      this.models[player.slot].drop = drop;
+      const altitude = drop ? dropAltitudeAt(drop, tick) : 0;
       this.models[player.slot].draw(frame.id, frame.life, frame.hp, x, z, heading, playerPitch,
         Boolean(motion & PLAYER_MOTION.aim), Boolean(motion & PLAYER_MOTION.sprint), reload.reloadUntil ?? 0, tick, now, dt,
-        false, gear, posture, y, bodyYaw, reload.reload, tick, world);
-      shadows.add(x, z, -(bodyYaw ?? heading), .95, !frame.hp || posture && isGroundPosture(posture.current) ? 1.65 : 1.19);
+        false, gear, posture, altitude ? (y ?? 0) + altitude : y, bodyYaw, reload.reload, tick, world);
+      if (altitude < 2) shadows.add(x, z, -(bodyYaw ?? heading), .95, !frame.hp || posture && isGroundPosture(posture.current) ? 1.65 : 1.19);
     }
   }
 

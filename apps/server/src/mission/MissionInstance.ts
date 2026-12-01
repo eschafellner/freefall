@@ -2,10 +2,10 @@ import { randomInt, randomUUID } from 'node:crypto';
 import {
   ALBATROSS, BALANCE, BOARDING_TICKS, allowsPostureAction, CARRIER_CONSOLE, CARRIER_SHIP, CARRIER_SPAWN, CARRIER_WORLD, DEPLOYMENT_PHASES,
   WEATHER_VERSION, isTimeOfDay, planetWeather, MISSION_REWARDS, NET, SAMPLE_IDS, missionResourceReward, sampleLimits, spawnPoiLoot, groundHeight, isWorldSeed, PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RESULT_TICKS,
-  MISSION_PING, NEST_ANATOMY, SUPPORT, TACTICAL, canSecureExtraction, creepZones, onCreep, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
+  MISSION_PING, MULE, NEST_ANATOMY, NEST_RADIUS, NEST_STAGES, REINFORCEMENT, SUPPORT, TACTICAL, ENEMY_ARCHETYPES, insideMule, muleSupplyId, canSecureExtraction, creepZones, onCreep, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
 } from '@freefall/shared';
 import type {
-  BalanceRegistry, DeploymentPhase, EffectiveGrenade, GrenadeState, MissionBalance, MissionDefinition, MissionEvent, MissionResult,
+  BalanceRegistry, DeploymentPhase, Obstacle, EffectiveGrenade, GrenadeState, MissionBalance, MissionDefinition, MissionEvent, MissionResult,
   DartState, HazardSnapshot, MissionFallback, MissionGenerationSelection, MissionPing, PlayerInput, SupportCallSnapshot, MissionSelection, TacticalState, MissionSnapshot, MissionState, PositionXZ, SampleAmounts, SampleId, ShotEvent, WorldDefinition,
 } from '@freefall/shared';
 import { Battlefield, seededRandom } from '../simulation/Battlefield.ts';
@@ -28,6 +28,7 @@ import { MissionStructures } from './MissionStructures.ts';
 import { CarrySystem } from './CarryItems.ts';
 import { MissionTargets, SwarmGrowths } from './SwarmGrowths.ts';
 import { SupportSystem } from './Support.ts';
+import { ResupplyRouter } from './Mule.ts';
 import { TacticalSystem } from './Tactical.ts';
 import { isMissionSeed, missionGenerator } from './MissionGenerator.ts';
 import type { GenerationResult } from './MissionGenerator.ts';
@@ -107,8 +108,21 @@ export class MissionInstance extends Battlefield {
   private generatedSurface?: WorldDefinition;
   /** Once the Albatross has left, its hull and pods no longer collide (the enemy route planner keeps its baked grid). */
   private get surface(): WorldDefinition {
-    return this.albatross?.departed ? missionGround(this.definition.world, false) : this.generatedSurface ?? this.staticSurface;
+    const base = this.albatross?.departed ? this.definition.world : this.generatedSurface ?? this.staticSurface;
+    // Gelandete MULE-Container sind Deckung wie jedes Hindernis (die Routenplanung der Gegner behält ihr Raster).
+    const extra = this.support?.depot.obstacles;
+    if (!extra?.length) return base;
+    const cache = this.surfaceCache;
+    if (cache?.base === base && cache.extra === extra) return cache.surface;
+    const surface = { ...base, obstacles: [...base.obstacles, ...extra] };
+    this.surfaceCache = { base, extra, surface };
+    return surface;
   }
+  private surfaceCache?: { base: WorldDefinition; extra: readonly Obstacle[]; surface: WorldDefinition };
+  /** Zugewiesener Landepunkt jedes fallenden Operators (Verstärkung); gelenkt wird höchstens `steerRadius` davon weg. */
+  private readonly dropAnchors = new Map<string, PositionXZ>();
+  private readonly resupplyRouter = new ResupplyRouter(() => this.supply, () => this.support.depot, () => this.tick, this.combatEvents,
+    () => this.balance.resupply.interactionTicks);
   private readonly waveRandom: () => number;
   private readonly objectiveSeed: number;
   private objectives: ObjectiveManager;
@@ -180,7 +194,9 @@ export class MissionInstance extends Battlefield {
       world: () => this.surface, targets: () => this.combatTargets, support: () => this.support,
       movement: () => this.movementBalance, feedback: (id, code) => { this.feedback.push({ id, code }); },
       events: () => this.combatEvents, interruptReload: (player) => interruptReload(player, this.tick, this.combat),
+      fallen: () => this.fallen(), begin: (call, tick) => { if (call.kind === 'reinforcement') this.reinforce(call, tick); },
     });
+    this.dropAnchors.clear();
     this.objectiveNests = new Map();
     this.supportRevision = 0;
     return new ObjectiveManager(objectives, this.emit, {
@@ -376,7 +392,8 @@ export class MissionInstance extends Battlefield {
 
   override receiveInput(id: string, payload: unknown): boolean {
     const player = this.player(id);
-    return !!player && this.canMove(player) && super.receiveInput(id, payload);
+    // Im freien Fall zählt der Input nur für Blick und Lenken (`updateDrops`), Bewegung und Waffe ruhen.
+    return !!player && (this.canMove(player) || this.dropping(player)) && super.receiveInput(id, payload);
   }
 
   select(id: string, payload: unknown, allowSeed = false): boolean {
@@ -600,17 +617,19 @@ export class MissionInstance extends Battlefield {
     if (!player || player.hp <= 0 || (this.lastInteraction.get(player) ?? 0) > this.tick) return false;
     this.lastInteraction.set(player, this.tick + 6);
     if (this.state === 'BOARDING') return this.action(id, 'ready');
-    const container = this.simulatesCombat && this.canMove(player) ? this.supply?.reachable(player) : undefined;
-    const pickup = !container && this.simulatesCombat && this.pickups && this.canMove(player) ? this.pickups.take(player) : undefined;
+    const mule = this.simulatesCombat && this.canMove(player) ? this.support.depot.reachable(player) : undefined;
+    const container = !mule && this.simulatesCombat && this.canMove(player) ? this.supply?.reachable(player) : undefined;
+    const pickup = !mule && !container && this.simulatesCombat && this.pickups && this.canMove(player) ? this.pickups.take(player) : undefined;
     if (pickup) {
       this.feedback.push({ id, code: pickup });
       if (this.pickups!.revision !== this.pickupRevision) { this.pickupRevision = this.pickups!.revision; this.flowRevision++; }
       return pickup !== 'pickup-full' && pickup !== 'pickup-limit';
     }
-    if (container) {
+    if (mule || container) {
+      const supplyId = mule ? muleSupplyId(mule.id) : container!.id;
       // Validated again on the tick the action starts and on the tick it completes. Every reason the action
       // would not start is reported here, so the operator never presses E without an answer.
-      const blocked = this.supply!.blocker(player, container.id) ??
+      const blocked = this.resupplyRouter.blocker(player, supplyId) ??
         (player.equipment.action || player.input.fire ? 'resupply-busy' :
           reloading(player) || player.reloadRequested ? 'resupply-reloading' :
             !allowsPostureAction(player.posture, 'resupply', this.movementBalance) ? 'resupply-posture' : undefined);
@@ -620,7 +639,7 @@ export class MissionInstance extends Battlefield {
         return false;
       }
       if (this.telemetry) this.telemetry.interactions.resupplyAccepted++;
-      player.pendingResupply = container.id;
+      player.pendingResupply = supplyId;
       return true;
     }
     const carried = this.simulatesCombat && this.canMove(player) ? this.carryInteraction(player) : undefined;
@@ -660,17 +679,9 @@ export class MissionInstance extends Battlefield {
   }
 
   private readonly supportHooks = {
-    supply: (call: SupportCallSnapshot, tick: number) => {
-      const { crushRadius, crushDamage, contents } = SUPPORT.supply;
-      const horde = this.horde;
-      for (let i = horde.count - 1; i >= 0; i--) {
-        const slot = horde.active[i];
-        if ((horde.x[slot] - call.x) ** 2 + (horde.z[slot] - call.z) ** 2 <= crushRadius ** 2) damageEnemy(horde, slot, crushDamage);
-      }
-      contents.forEach((kind, k) => this.pickups?.add(kind, { x: call.x + [1.6, -1.6, 0, 0][k], z: call.z + [0, 0, 1.6, -1.6][k] }));
-      if (this.pickups && this.pickups.revision !== this.pickupRevision) { this.pickupRevision = this.pickups.revision; this.flowRevision++; }
-      void tick;
-    },
+    container: (call: SupportCallSnapshot, tick: number) => this.landMule(call, tick),
+    // Die Verstärkung fällt seit dem Abruf; gelandet wird je Operator in `updateDrops`.
+    reinforcement: () => {},
     shell: (call: SupportCallSnapshot, x: number, z: number, detonates: number, tick: number) => {
       const owner = this.players.find((player) => player?.id === call.operatorId);
       const grenade = (owner?.loadout ?? this.loadout).grenade;
@@ -689,6 +700,156 @@ export class MissionInstance extends Battlefield {
       }, call.y);
     },
   };
+
+  /**
+   * MULE schlägt auf: Alles in der Grundfläche plus `MULE.crushMargin` stirbt (Gegner jeder Größe, Operator, Nester und
+   * Wucherungen), ohne Explosion. Ein geschützter Operator wird an die nächste Längsseite geschoben. Danach liegt der
+   * Container als Hindernis im Depot und klappt nach `MULE.openSeconds` auf.
+   */
+  private landMule(call: SupportCallSnapshot, tick: number): void {
+    const axis = call.axis ?? 'z';
+    const footprint = { x: call.x, z: call.z, axis };
+    const horde = this.horde;
+    for (let i = horde.count - 1; i >= 0; i--) {
+      const slot = horde.active[i];
+      if (insideMule({ x: horde.x[slot], z: horde.z[slot] }, footprint, MULE.crushMargin)) damageEnemy(horde, slot, horde.hp[slot]);
+    }
+    for (const nest of [...this.director.nests.active.values()]) {
+      if (insideMule(nest, footprint, MULE.crushMargin + NEST_RADIUS * NEST_STAGES[nest.stage].scale * .5)) this.director.nests.destroy(nest, tick, call.operatorId);
+    }
+    for (const growth of [...this.growths.active.values()]) {
+      if (insideMule(growth, footprint, MULE.crushMargin + growth.radius * .5)) this.growths.hit(growth.id, growth.hp, tick, call.operatorId);
+    }
+    for (const player of this.players) {
+      if (!player || player.hp <= 0 || !insideMule(player, footprint, MULE.crushMargin)) continue;
+      damagePlayer(player, player.hp, tick, false, this.combat);
+      if (player.hp > 0) {
+        // Geschützt (gerade gelandet): neben den Container statt in ihn hinein.
+        const side = axis === 'x' ? Math.sign(player.z - call.z) || 1 : Math.sign(player.x - call.x) || 1;
+        const offset = MULE.width / 2 + MULE.crushMargin + .4;
+        if (axis === 'x') player.z = call.z + side * offset; else player.x = call.x + side * offset;
+        player.y = groundHeight(this.surface, player.x, player.z);
+        clearMoves(player);
+      }
+    }
+    this.support.depot.land(call.id, { x: call.x, z: call.z, y: call.y ?? groundHeight(this.surface, call.x, call.z) }, axis, tick);
+  }
+
+  /** Gefallene Operator des Einsatzes, die eine Verstärkung zurückbrächte (verbunden, im Einsatz). */
+  private fallen(): SimPlayer[] {
+    return this.players.filter((player): player is SimPlayer => !!player && player.hp <= 0 && this.roster.has(player.id) &&
+      !this.disconnected.has(player.id));
+  }
+
+  private dropping(player: SimPlayer): boolean { return !!player.drop && this.tick < player.drop.land; }
+
+  /**
+   * Verstärkung: Die Gefallenen springen sofort hoch über der Marke ab, voll aufgefüllt wie zu Missionsbeginn. Bis zur
+   * Landung sind sie unverwundbar und kein Ziel; danach gilt der übliche Respawn-Schutz.
+   */
+  private reinforce(call: SupportCallSnapshot, tick: number): void {
+    const jumpers = (call.operators ?? []).map((id) => this.player(id))
+      .filter((player): player is SimPlayer => !!player && player.hp <= 0 && this.roster.has(player.id) && !this.disconnected.has(player.id));
+    const spots = this.dropSpots(call, jumpers.length);
+    jumpers.forEach((player, k) => {
+      respawnPlayer(player, tick);
+      const spot = spots[k];
+      player.x = spot.x;
+      player.z = spot.z;
+      player.y = groundHeight(this.surface, spot.x, spot.z);
+      player.posture = newPosture(player.yaw);
+      player.carry = undefined;
+      player.drop = { start: tick, land: call.arrivesAt };
+      player.protectedUntil = call.arrivesAt + player.loadout.respawnProtectionTicks;
+      this.tactical.reset(player);
+      this.dropAnchors.set(player.id, spot);
+    });
+  }
+
+  /** Landepunkte um die Marke: im Gelände, nicht in Hindernissen; bei Bedarf weiter außen. */
+  private dropSpots(center: PositionXZ, count: number): PositionXZ[] {
+    const world = this.surface;
+    const free = (x: number, z: number) => Math.abs(x) < world.half - 2 && Math.abs(z) < world.half - 2 &&
+      !world.obstacles.some((o) => Math.abs(o.x - x) < o.halfX + .8 && Math.abs(o.z - z) < o.halfZ + .8);
+    const spots: PositionXZ[] = [];
+    for (let k = 0; k < count; k++) {
+      const angle = k / Math.max(1, count) * Math.PI * 2 + .4;
+      let spot: PositionXZ | undefined;
+      for (let ring = 0; ring < 10 && !spot; ring++) {
+        const radius = (count > 1 ? REINFORCEMENT.spread : 0) + ring * 1.5;
+        for (let step = 0; step < (ring ? 12 : 1) && !spot; step++) {
+          const a = angle + step / 12 * Math.PI * 2;
+          const x = center.x + Math.sin(a) * radius, z = center.z + Math.cos(a) * radius;
+          if (free(x, z) && !spots.some((other) => distanceSquared(other, { x, z }) < 1.2 ** 2)) spot = { x, z };
+        }
+      }
+      spots.push(spot ?? { x: center.x, z: center.z });
+    }
+    return spots;
+  }
+
+  /**
+   * Je Tick: fallende Operator lenken leicht (WASD relativ zum Blick, `steerSpeed`, höchstens `steerRadius` vom
+   * Landepunkt), landen zum Abruf-Tick und töten dabei kleinere Gegner im Umkreis. Das abgeworfene Jetpack bleibt
+   * `jetpackSeconds` im Snapshot.
+   */
+  private updateDrops(): void {
+    const tick = this.tick;
+    for (const player of this.players) {
+      const drop = player?.drop;
+      if (!player || !drop) continue;
+      if (tick < drop.land) {
+        const anchor = this.dropAnchors.get(player.id) ?? player;
+        const input = player.input;
+        const fresh = tick - player.inputTick <= NET.inputTimeoutTicks;
+        const length = Math.hypot(input.forward, input.strafe);
+        if (fresh && length > .01) {
+          const step = REINFORCEMENT.steerSpeed / NET.tickHz / Math.max(1, length);
+          const sin = Math.sin(input.yaw), cos = Math.cos(input.yaw);
+          let x = player.x + (input.strafe * cos + input.forward * sin) * step;
+          let z = player.z + (input.strafe * sin - input.forward * cos) * step;
+          const dx = x - anchor.x, dz = z - anchor.z, distance = Math.hypot(dx, dz);
+          if (distance > REINFORCEMENT.steerRadius) {
+            x = anchor.x + dx / distance * REINFORCEMENT.steerRadius;
+            z = anchor.z + dz / distance * REINFORCEMENT.steerRadius;
+          }
+          const half = this.surface.half - 2;
+          player.x = Math.max(-half, Math.min(half, x));
+          player.z = Math.max(-half, Math.min(half, z));
+          player.y = groundHeight(this.surface, player.x, player.z);
+        }
+        continue;
+      }
+      if (!drop.at) this.land(player, drop);
+      else if (tick >= drop.land + Math.ceil(REINFORCEMENT.jetpackSeconds * NET.tickHz)) {
+        player.drop = undefined;
+        this.dropAnchors.delete(player.id);
+      }
+    }
+  }
+
+  private land(player: SimPlayer, drop: NonNullable<SimPlayer['drop']>): void {
+    // Gelenkt in ein Hindernis: am nächsten freien Punkt um die Landestelle aufsetzen.
+    const world = this.surface;
+    const blocked = (x: number, z: number) => world.obstacles.some((o) => Math.abs(o.x - x) < o.halfX + .5 && Math.abs(o.z - z) < o.halfZ + .5 &&
+      o.height > groundHeight(world, x, z) + .3 && (o.bottom ?? -Infinity) < groundHeight(world, x, z) + 1.8);
+    if (blocked(player.x, player.z)) {
+      const [spot] = this.dropSpots(player, 1);
+      player.x = spot.x;
+      player.z = spot.z;
+    }
+    player.y = groundHeight(world, player.x, player.z);
+    player.posture = newPosture(player.yaw);
+    clearMoves(player);
+    drop.at = { x: Math.round(player.x * 100) / 100, z: Math.round(player.z * 100) / 100 };
+    const horde = this.horde;
+    const small = new Set(REINFORCEMENT.landingKillArchetypes.map((id) => ENEMY_ARCHETYPES[id]?.wireType));
+    for (let i = horde.count - 1; i >= 0; i--) {
+      const slot = horde.active[i];
+      if (small.has(horde.type[slot]) && (horde.x[slot] - player.x) ** 2 + (horde.z[slot] - player.z) ** 2 <= REINFORCEMENT.landingKillRadius ** 2 &&
+          damageEnemy(horde, slot, horde.hp[slot])) player.kills++;
+    }
+  }
 
   /** Muster aus dem Eingabefeld der Taktikausrüstung (`tactical-pattern`). Liefert true, wenn die OBD-7 gezogen wird. */
   tacticalPattern(id: string, payload: unknown): boolean {
@@ -727,13 +888,14 @@ export class MissionInstance extends Battlefield {
   }
 
   protected canMove(player: SimPlayer): boolean {
+    if (this.dropping(player)) return false;
     const extraction = this.extraction.current;
     return extraction?.phase !== 'LIFT' || !extraction.securedIds.includes(player.id);
   }
 
   protected movementBoundary(player: SimPlayer) { return this.extraction.tether(player); }
   protected override allies(): readonly AllyTarget[] { return this.convicts?.deployed ? this.convicts.members : []; }
-  protected override get resupply(): ResupplyHooks | undefined { return this.supply; }
+  protected override get resupply(): ResupplyHooks | undefined { return this.simulatesCombat ? this.resupplyRouter : this.supply; }
 
   drainFeedback(): { id: string; code: string }[] {
     const feedback = this.feedback;
@@ -1035,7 +1197,9 @@ export class MissionInstance extends Battlefield {
     }
     this.tactical.updateDarts(this.tick);
     this.support.update(this.tick, this.supportHooks);
-    if (this.support.revision !== this.supportRevision) { this.supportRevision = this.support.revision; this.flowRevision++; }
+    this.updateDrops();
+    const supportRevision = this.support.revision + this.support.depot.revision;
+    if (supportRevision !== this.supportRevision) { this.supportRevision = supportRevision; this.flowRevision++; }
     if (this.state === 'ACTIVE_MISSION' && this.objectives.allPrimaryComplete) {
       this.primaryCompleted = true;
       this.transition('OBJECTIVES_COMPLETED');
@@ -1198,7 +1362,7 @@ export class MissionInstance extends Battlefield {
       ...(this.structures.size && !aboardCarrier && { structures: this.structures.snapshot() }),
       ...(this.carry.size && !aboardCarrier && { carryItems: this.carry.snapshot() }),
       ...(this.growths.size && !aboardCarrier && { growths: this.growths.snapshot() }),
-      ...(!this.support.empty && !aboardCarrier && { support: this.support.snapshot() }),
+      ...(!this.support.empty && !aboardCarrier && { support: this.support.snapshot(this.tick) }),
       operators: this.players.flatMap((player) => player ? [{
         id: player.id, connected: !this.disconnected.has(player.id),
         participating: this.roster.has(player.id) || (this.acceptsNewOperators && !this.disconnected.has(player.id)),

@@ -9,7 +9,7 @@ import { MissionInstance } from '../src/mission/MissionInstance.ts';
 import { GROWTH_ID_BASE } from '../src/mission/SwarmGrowths.ts';
 import type { SimPlayer } from '../src/simulation/Player.ts';
 import { relaySite, relayTask } from './support/relays.ts';
-import { Pilot } from './support/tactical.ts';
+import { Pilot, muleTarget } from './support/tactical.ts';
 
 const alpha = BODENBRUCH.objectives[0];
 const bravo = BODENBRUCH.objectives[1];
@@ -114,7 +114,7 @@ test('infestation growths are shot, spawn larvae and count toward the repair sta
   assert.ok(relayTask(mission, objective.id, 'uplink'));
 });
 
-test('a completed relay grants its radio window; supply lands at the dart and the barrage drops shells', () => {
+test('a completed relay grants its radio window; the MULE lands at the dart and the barrage drops shells', () => {
   const { mission, host } = deployed('normal');
   const site = relaySite(alpha);
   at(mission, host, site.console);
@@ -124,7 +124,9 @@ test('a completed relay grants its radio window; supply lands at the dart and th
   const granted = mission.drainEvents().filter((event) => event.type === 'SupportGranted');
   assert.equal(granted.length, 1);
   let support = mission.snapshot().support!;
-  assert.deepEqual(support.charges, { supply: 1 });
+  // Der MULE ist ein Teamgerät: Alphas Nachschub setzt seinen Countdown zurück statt eine Ladung zu geben.
+  assert.deepEqual(support.charges, {});
+  assert.equal(support.cooldowns, undefined);
   assert.equal(support.intel.length, 1);
   assert.equal(support.intel[0].radius, SUPPORT.reconRadius);
 
@@ -134,16 +136,17 @@ test('a completed relay grants its radio window; supply lands at the dart and th
   assert.equal(pilot.feedback.at(-1), 'tactical-no-charge');
   assert.ok(pilot.pattern(TACTICAL.supply.pattern), 'the supply pattern draws the OBD-7');
   pilot.step(Math.ceil(.4 * NET.tickHz));
-  pilot.aimAt({ x: host.x + 12, z: host.z + 9 });
-  const pickups = mission.snapshot().pickups!.length;
+  pilot.aimAt(muleTarget(mission, host));
   const call = pilot.fire(false);
   assert.ok(call, 'the dart marks the drop point: ' + pilot.feedback.join(', '));
   assert.equal(call.kind, 'supply');
-  assert.equal(mission.snapshot().support!.charges.supply, 0, 'the shot spends the charge');
-  for (let i = 0; i < SUPPORT.supply.delaySeconds * NET.tickHz + 2; i++) mission.step();
+  assert.ok(mission.snapshot().support!.cooldowns?.supply, 'the shot starts the team countdown');
+  for (let i = 0; i < TACTICAL.supply.delaySeconds * NET.tickHz + 2; i++) mission.step();
   support = mission.snapshot().support!;
-  assert.equal(support.charges.supply, 0);
-  assert.equal(mission.snapshot().pickups!.length, pickups + SUPPORT.supply.contents.length);
+  assert.equal(support.mules?.length, 1, 'the container lies at the dart');
+  // Ein weiteres Relais mit Nachschub setzt den Countdown zurück.
+  Reflect.get(mission, 'support').grant(['supply'], host, 'test', mission.tick);
+  assert.equal(mission.snapshot().support!.cooldowns?.supply, undefined);
 
   // Bravo opens the barrage.
   at(mission, host, relaySite(bravo).console);

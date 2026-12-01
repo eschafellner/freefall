@@ -7,12 +7,13 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import type { EffectiveWeapon } from '@freefall/shared';
 import { shotRays } from '@freefall/shared';
-import type { AtmosphereState, Circle, DartFiredEvent, ExplosionEvent, HordeFrame, MeleeEvent, MissionDefinition, MissionSnapshot, OperatorPosition, PlanetAtmosphereProfile, PlayerState, PlayersSnapshot, PositionXZ, PostureState, ShotEvent, WeaponSlot, WorldDefinition } from '@freefall/shared';
+import type { AtmosphereState, Circle, DartFiredEvent, Obstacle, ExplosionEvent, HordeFrame, MeleeEvent, MissionDefinition, MissionSnapshot, OperatorPosition, PlanetAtmosphereProfile, PlayerState, PlayersSnapshot, PositionXZ, PostureState, ShotEvent, WeaponSlot, WorldDefinition } from '@freefall/shared';
 import { MissionEnvironment } from './mission/MissionEnvironment.ts';
 import { disposeMissionMeshes } from './mission/disposeMissionMeshes.ts';
 import { CARRY_BACK_OFFSET, CarryItemsView } from './mission/CarryItemsView.ts';
 import { RelayStationView } from './mission/RelayStationView.ts';
 import { SupportView } from './mission/SupportView.ts';
+import { DropView } from './mission/DropView.ts';
 import { TacticalView } from './mission/TacticalView.ts';
 import { MissionMarkers } from './mission/MissionMarkers.ts';
 import { SwarmBreachController } from './mission/SwarmBreachController.ts';
@@ -94,6 +95,11 @@ export class ArenaView {
   private readonly grenades = new GrenadeView(this.scene);
   /** Pfeile der OBD-7, Leuchtmarken und Einschlag des Orbitalschlags. */
   private readonly tacticalView = new TacticalView();
+  /** Verstärkung: abgeworfene Jetpacks und Staubringe an den Landestellen. */
+  private readonly dropView = new DropView();
+  /** Eigene Position im letzten Bild (Erschütterung durch einen MULE-Aufschlag). */
+  private readonly lastOwn = new T.Vector3();
+  private lastAlive = false;
   /** Lokaler Zustand der Taktikausrüstung (Feld offen, OBD-7 gezogen) für das eigene Modell, ohne auf den Snapshot zu warten. */
   localTactical?: 'pad' | 'armed';
   private recoilPitch = 0;
@@ -166,7 +172,7 @@ export class ArenaView {
     const materials = this.materials = createSurfaceMaterials(this.renderer);
     container.appendChild(this.markers.root);
     this.markers.root.hidden = true;
-    this.scene.add(this.arenaRoot, this.tacticalView.root);
+    this.scene.add(this.arenaRoot, this.tacticalView.root, this.dropView.root);
     this.light = createLighting(this.scene, this.renderer.extensions.has('EXT_color_buffer_float'));
     this.terrain = createTerrain(this.arenaRoot, materials);
     createBase(this.arenaRoot, materials);
@@ -201,6 +207,11 @@ export class ArenaView {
       const relays = new RelayStationView(definition);
       environment.root.add(relays.root);
       const support = new SupportView(definition.world);
+      // Der MULE schlägt ohne Explosion auf, aber der Boden bebt.
+      support.onImpact = (x, z) => {
+        const distance = Math.hypot(x - this.lastOwn.x, z - this.lastOwn.z);
+        if (this.lastAlive && distance < 60) this.cameraRig.blast(Math.min(1, .9 * (1 - distance / 60) ** 1.5));
+      };
       environment.root.add(support.root);
       this.scene.add(environment.root);
       const atmosphere = surface.terrain && surface.biome ? WORLD_PROFILES.get(surface.biome)?.atmosphere : undefined;
@@ -395,6 +406,14 @@ export class ArenaView {
     if (alive && distance < 26) this.cameraRig.blast((1 - distance / 26) ** 2);
   }
 
+  /** Hindernisse, die während des Einsatzes gelandet sind (MULE-Container): Kamera, Fadenkreuz und Effekte stoßen an sie. */
+  setMissionObstacles(extra: readonly Obstacle[]): void {
+    const mission = this.mission;
+    if (!mission) return;
+    mission.surface = missionGround(mission.definition.world, true, extra);
+    mission.openSurface = missionGround(mission.definition.world, false, extra);
+  }
+
   /** Abschuss eines Pfeils der OBD-7. */
   dartFired(event: DartFiredEvent, now: number): void { this.tacticalView.dartFired(event, now); }
 
@@ -472,6 +491,7 @@ export class ArenaView {
     this.clearWeaponPresentation();
     this.grenades.clear(true);
     this.tacticalView.clear();
+    this.dropView.clear();
     this.staggered.clear();
     this.setMission();
   }
@@ -502,6 +522,9 @@ export class ArenaView {
     const world = carrier ? CARRIER_WORLD : state?.albatross?.lifecycleState === 'DEPARTED' ? mission?.openSurface : mission?.surface;
     this.contact.world = this.effects.world = this.grenades.world = world;
     this.tacticalView.setWorld(world);
+    this.dropView.setWorld(world);
+    this.lastOwn.set(position.x, position.y, position.z);
+    this.lastAlive = alive;
     this.players.localTactical = this.localTactical;
     const aiming = aim && (!posture || allowsPostureAction(posture, 'aim'));
     const sprinting = sprint && (!posture || allowsPostureAction(posture, 'sprint'));
@@ -641,6 +664,7 @@ export class ArenaView {
     this.grenades.draw(combatScene ? p1 : undefined, combatScene ? p2 : undefined, Math.min(1, pAlpha), latest?.tick ?? -1, this.camera, now,
       cameraPreferences.muzzleFlash, cameraPreferences.reducedMotion, wind.x, wind.y);
     this.tacticalView.update(combatScene ? latest?.darts : undefined, missionTick, now, dt, cameraPreferences.reducedMotion);
+    this.dropView.update(combatScene ? latest : undefined, missionTick, cameraPreferences.reducedMotion);
     this.effects.draw(now, this.camera, cameraPreferences.muzzleFlash, cameraPreferences.reducedMotion, wind.x, wind.y);
     // Once a mission is planned (not the placeholder world of the empty carrier), prepare its shaders.
     if (mission && state?.planId !== undefined && this.prepared !== mission.environment) this.prepareMission();

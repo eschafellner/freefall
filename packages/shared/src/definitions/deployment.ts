@@ -99,7 +99,11 @@ export function albatrossCollision(ship: PositionXZ): Obstacle[] {
   ].map((obstacle) => ({ ...obstacle, surface: 'metal' }));
 }
 
-/** The mission surface with the landed Albatross; once it has left (`ship` false) the landing site is open ground again. */
-export function missionGround(world: WorldDefinition, ship = true): WorldDefinition {
-  return ship ? { ...world, obstacles: [...world.obstacles, ...albatrossCollision(landingShip(world.deployment))] } : world;
+/**
+ * The mission surface with the landed Albatross; once it has left (`ship` false) the landing site is open ground again.
+ * `extra`: colliders that arrived during the mission (MULE containers of the tactical equipment).
+ */
+export function missionGround(world: WorldDefinition, ship = true, extra: readonly Obstacle[] = []): WorldDefinition {
+  if (!ship && !extra.length) return world;
+  return { ...world, obstacles: [...world.obstacles, ...(ship ? albatrossCollision(landingShip(world.deployment)) : []), ...extra] };
 }

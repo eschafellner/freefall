@@ -1,5 +1,5 @@
 import { DEFAULT_TACTICAL, DESIGNATOR, NET, SQUAD_TACTICAL, TACTICAL, TACTICAL_FEEDBACK, matchPattern } from '@freefall/shared';
-import type { MissionSnapshot, PlayerState, SupportKind, TacticalCommand, TacticalId, TacticalState } from '@freefall/shared';
+import type { MissionSnapshot, PlayerState, SupportKind, SupportSnapshot, TacticalCommand, TacticalId, TacticalState } from '@freefall/shared';
 import type { PointerCapture } from '../input/DesktopInput.ts';
 import { TacticalPad } from '../ui/TacticalPad.ts';
 import type { PadEntry } from '../ui/TacticalPad.ts';
@@ -22,23 +22,36 @@ export interface TacticalHud {
   readonly entries: readonly TacticalEntry[];
   /** Gezogene OBD-7: Gerät, Sekunden bis zum Wegstecken, schussbereit. */
   readonly armed?: { readonly name: string; readonly seconds: number; readonly ready: boolean };
+  /** Eigene Verstärkung im freien Fall: Sekunden bis zur Landung. */
+  readonly drop?: { readonly seconds: number };
+  /** Selbst gefallen, Kameraden leben: sie können die Verstärkung rufen. */
+  readonly fallen?: { readonly pattern: readonly number[] };
 }
 
 const clock = (seconds: number): string => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
 
-/** Eigene Geräte (Cooldown) und die des Trupps (Ladungen aus Relaiszielen), wie sie das Feld und das HUD zeigen. */
-export function tacticalEntries(state: TacticalState | undefined, charges: Partial<Record<SupportKind, number>> | undefined,
-  tick: number): TacticalEntry[] {
+/**
+ * Eigene Geräte (Cooldown), Teamgeräte (gemeinsamer Countdown) und der Truppvorrat (Ladungen aus Relaiszielen), wie sie
+ * das Feld und das HUD zeigen. `fallen`: gefallene Operator des Trupps (Verstärkung).
+ */
+export function tacticalEntries(state: TacticalState | undefined, support: Pick<SupportSnapshot, 'charges' | 'cooldowns'> | undefined,
+  tick: number, fallen = 0): TacticalEntry[] {
   const entries: TacticalEntry[] = [];
-  for (const id of DEFAULT_TACTICAL) {
-    const until = state?.cooldowns?.[id] ?? 0;
+  const timed = (id: TacticalId, until: number, idle = 'bereit', usable = true) => {
     const seconds = Math.max(0, Math.ceil((until - tick) / NET.tickHz));
-    entries.push({ id, name: TACTICAL[id].displayName, pattern: TACTICAL[id].pattern, ready: !seconds,
-      status: seconds ? clock(seconds) : 'bereit', ...(seconds && { seconds }) });
-  }
+    entries.push({ id, name: TACTICAL[id].displayName, pattern: TACTICAL[id].pattern, ready: !seconds && usable,
+      status: seconds ? clock(seconds) : idle, ...(seconds && { seconds }) });
+  };
+  for (const id of DEFAULT_TACTICAL) timed(id, state?.cooldowns?.[id] ?? 0);
   for (const id of SQUAD_TACTICAL) {
-    const count = charges?.[id as SupportKind] ?? 0;
-    entries.push({ id, name: TACTICAL[id].displayName, pattern: TACTICAL[id].pattern, ready: count > 0,
+    const definition = TACTICAL[id];
+    if (definition.pool === 'team') {
+      const reinforcement = definition.effect.kind === 'reinforcement';
+      timed(id, support?.cooldowns?.[id] ?? 0, reinforcement ? fallen ? `${fallen} gefallen` : 'kein Bedarf' : 'bereit', !reinforcement || fallen > 0);
+      continue;
+    }
+    const count = support?.charges?.[id as SupportKind] ?? 0;
+    entries.push({ id, name: definition.displayName, pattern: definition.pattern, ready: count > 0,
       status: count ? `×${count}` : 'keine Ladung', charges: count });
   }
   return entries;
@@ -50,6 +63,8 @@ const PAD_ERRORS: Readonly<Record<string, string>> = {
   [TACTICAL_FEEDBACK.cooldown]: 'Gerät lädt noch',
   [TACTICAL_FEEDBACK.noCharge]: 'Keine Ladung verfügbar',
   [TACTICAL_FEEDBACK.radioBusy]: 'Funk belegt · gleich erneut',
+  [TACTICAL_FEEDBACK.teamCooldown]: 'Teamcountdown läuft',
+  [TACTICAL_FEEDBACK.noFallen]: 'Keine Verstärkung nötig',
 };
 const NOTICES: Readonly<Record<string, string>> = {
   [TACTICAL_FEEDBACK.busy]: 'Taktikausrüstung: erst die laufende Aktion beenden',
@@ -59,6 +74,9 @@ const NOTICES: Readonly<Record<string, string>> = {
   [TACTICAL_FEEDBACK.noSky]: 'Kein freier Himmel über dem Ziel · Ausrüstung bleibt bereit',
   [TACTICAL_FEEDBACK.noCharge]: 'Keine Ladung mehr · der Trupp hat sie verbraucht',
   [TACTICAL_FEEDBACK.radioBusy]: 'Funk belegt · gleich erneut',
+  [TACTICAL_FEEDBACK.noGround]: 'Kein ebener, freier Platz am Ziel · Ausrüstung bleibt bereit',
+  [TACTICAL_FEEDBACK.noFallen]: 'Keine Verstärkung nötig · Ausrüstung bleibt bereit',
+  [TACTICAL_FEEDBACK.teamCooldown]: 'Teamcountdown läuft',
 };
 
 export interface TacticalHooks {
@@ -141,7 +159,8 @@ export class TacticalController {
     }
     if (this.mode === 'pad' && PAD_ERRORS[code]) {
       const entry = this.entries.find(({ id }) => id === this.submitted);
-      this.pad.reject(code === TACTICAL_FEEDBACK.cooldown && entry?.seconds ? `${entry.name} lädt noch · ${entry.status}` : PAD_ERRORS[code], now);
+      const waiting = (code === TACTICAL_FEEDBACK.cooldown || code === TACTICAL_FEEDBACK.teamCooldown) && entry?.seconds;
+      this.pad.reject(waiting ? `${entry.name} ${code === TACTICAL_FEEDBACK.teamCooldown ? 'Teamcountdown' : 'lädt noch'} · ${entry.status}` : PAD_ERRORS[code], now);
       return true;
     }
     if (code === TACTICAL_FEEDBACK.busy || code === TACTICAL_FEEDBACK.unavailable) this.set('idle', now);
@@ -179,14 +198,16 @@ export class TacticalController {
   }
 
   /** HUD und Geräteliste. */
-  hud(own: PlayerState | undefined, mission: MissionSnapshot | undefined, tick: number, now: number): TacticalHud {
-    const entries = tacticalEntries(own?.tactical, mission?.support?.charges, tick);
+  hud(own: PlayerState | undefined, mission: MissionSnapshot | undefined, tick: number, now: number, fallen = 0, alive = 0): TacticalHud {
+    const entries = tacticalEntries(own?.tactical, mission?.support, tick, fallen);
     this.entries = entries;
     if (this.mode === 'pad') this.pad.setEntries(entries);
     const until = own?.tactical?.mode === 'armed' ? own.tactical.until : undefined;
     const id = this.equipment ?? own?.tactical?.equipment;
+    const drop = own?.drop && own.hp > 0 && tick < own.drop.land ? { seconds: Math.max(0, Math.ceil((own.drop.land - tick) / NET.tickHz)) } : undefined;
     return {
-      mode: this.mode, entries,
+      mode: this.mode, entries, ...(drop && { drop }),
+      ...(own && own.hp <= 0 && alive > 0 && !mission?.result && { fallen: { pattern: TACTICAL.reinforcement.pattern } }),
       ...(this.mode === 'armed' && id && { armed: {
         name: TACTICAL[id].displayName,
         seconds: until ? Math.max(0, Math.ceil((until - tick) / NET.tickHz)) : DESIGNATOR.armedSeconds,

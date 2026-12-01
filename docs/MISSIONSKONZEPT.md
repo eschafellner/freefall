@@ -76,7 +76,7 @@ Nachschubabwurf und Sperrfeuer sind seit 8.4B umgesetzt; seit 01.12.2026 werden 
 | Funkfenster | Wirkung |
 | --- | --- |
 | Aufklärung | Die taktische Karte zeigt Nester, PoI und Nebenziele im Umkreis von 150 m. |
-| Nachschubabwurf | Einmal eine Versorgungskapsel mit Munition, Stims und Granaten an eine Markierung anfordern. |
+| Nachschub | Setzt den Countdown des MULE zurück (seit 01.12.2026 ein 40-Fuß-Container mit Vorräten, [Taktikausrüstung](TAKTIKAUSRUESTUNG.md)). |
 | Sperrfeuer | Einmal Artillerie auf eine Markierung. Nach 6 s Vorwarnung schlägt sie in 12 m Radius ein und verletzt auch Operator. |
 
 ### 3.5 Relais-Vorlagen

@@ -1,7 +1,9 @@
 import { EventHistory } from '../../networking/EventHistory.ts';
 import { BASE_LOADOUT, CAMERA_BACK, FRAG, NET, WEAPONS, aimRay, allowsPostureAction, postureCollider, postureYaw,
-  tacticalAimPitch, tacticalAimYaw, tacticalMuzzle, terrainIntersection, wrapAngle } from '@freefall/shared';
+  tacticalAimPitch, tacticalAimYaw, tacticalMuzzle, terrainIntersection, wrapAngle, dropPhase } from '@freefall/shared';
+import type { DropState } from '@freefall/shared';
 import * as T from 'three';
+import { createJetpack } from '../mission/DropView.ts';
 import { EQUIPMENT_SLOTS } from '../AssetRegistry.ts';
 import type { EquipmentSlot, SoldierAsset } from '../AssetRegistry.ts';
 import type { createKestrel } from '../weapons/Kestrel.ts';
@@ -70,6 +72,13 @@ export class PlayerVisualController {
    * (Haltung der Pistole, glühende Leuchtmarke am Lauf).
    */
   tactical?: 'pad' | 'armed';
+  /**
+   * Verstärkung im freien Fall: bäuchlings mit dem Bremsjetpack am Rücken, in der Bremsphase aufrecht mit Schubflamme.
+   * Nach der Landung fällt das Jetpack ab (`DropView` legt es auf den Boden).
+   */
+  drop?: DropState;
+  private dropTilt = 0;
+  private readonly jetpack = createJetpack();
   private readonly designator = new T.Mesh(new T.SphereGeometry(.03, 8, 6), new T.MeshBasicMaterial({ color: 0xff5a1e, toneMapped: false }));
   private id = '';
   private life = 0;
@@ -105,6 +114,10 @@ export class PlayerVisualController {
     if (operator) this.rig.torso.add(this.sidearm.root);
     this.importedStage.visible = false;
     this.root.add(this.rig.root, this.importedStage);
+    this.jetpack.position.set(0, 1.2, .2);
+    this.jetpack.visible = false;
+    this.root.add(this.jetpack);
+    this.root.rotation.order = 'YXZ';
     this.root.visible = false;
     for (const name of EQUIPMENT_SLOTS) {
       const slot = new T.Group();
@@ -197,6 +210,19 @@ export class PlayerVisualController {
     const rotation = hp > 0 ? wrapAngle(heading - this.heading) * (1 - Math.exp(-dt * (local ? 18 : 15))) : 0;
     this.heading += rotation;
     this.root.rotation.y = -this.heading;
+    const dropping = this.drop && hp > 0 ? dropPhase(this.drop, tick) : 'landed';
+    const falling = dropping !== 'landed';
+    // Bäuchlings im freien Fall, aufgerichtet, sobald das Jetpack zündet.
+    const tilt = dropping === 'fall' ? -1.2 : 0;
+    this.dropTilt = fresh ? tilt : this.dropTilt + (tilt - this.dropTilt) * (1 - Math.exp(-dt * 5));
+    this.root.rotation.x = this.dropTilt;
+    if (Math.abs(this.dropTilt) > 1e-3) this.root.position.y += .9 * Math.sin(-this.dropTilt);
+    this.jetpack.visible = falling;
+    const flame = this.jetpack.getObjectByName('flame');
+    if (flame) {
+      flame.visible = dropping === 'brake';
+      if (flame.visible) flame.scale.set(1, .8 + .35 * Math.sin(now / 23) + .15 * Math.sin(now / 7), 1);
+    }
 
     const dx = fresh || Math.abs(x - this.lastX) > 1.5 ? 0 : (x - this.lastX) / Math.max(1e-4, dt);
     const dz = fresh || Math.abs(z - this.lastZ) > 1.5 ? 0 : (z - this.lastZ) / Math.max(1e-4, dt);
@@ -248,11 +274,12 @@ export class PlayerVisualController {
     this.animation.lower = switching ? handling : .7 * Math.max(this.animation.inject, this.animation.throwing);
     const drawing = this.tactical === 'pad' && hp > 0;
     if (drawing) this.animation.lower = Math.max(this.animation.lower, .85);
+    if (falling) this.animation.lower = 1;
     this.animation.gearAction = action;
     this.animation.actionProgress = progress;
     this.animation.weaponSlot = slot;
     const reloadEnd = (!reload || tick >= reload.started) && (!posture || allowsPostureAction(posture, 'reload')) ? reloadUntil : 0;
-    this.animation.update(dt, dx * sin - dz * cos, dx * cos + dz * sin, sprint, aim && !action && !drawing, hp > 0,
+    this.animation.update(dt, falling ? 0 : dx * sin - dz * cos, falling ? 0 : dx * cos + dz * sin, sprint && !falling, aim && !action && !drawing && !falling, hp > 0,
       reloadEnd, tick, rotation / Math.max(.001, dt), this.weaponIn(slot).reloadSeconds, reload?.started);
     this.animation.tactical.update(hp > 0 ? posture : undefined, tick, dt, this.animation, fresh);
     const tactical = hp > 0 && posture && (posture.current === 'PRONE' || posture.current === 'SUPINE' ||

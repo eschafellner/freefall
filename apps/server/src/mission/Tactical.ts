@@ -12,21 +12,23 @@
  *     in Gelände, Hindernissen, Nestern und Gegnern; Operator und Convicts durchfliegt er. In einem Gegner gilt der Ort,
  *     an dem der Gegner beim Treffer stand.
  *   - Kein Treffer in `maxFlightSeconds` oder kein freier Himmel über dem Ziel: kein Abruf, Cooldown und Ladung zurück.
+ *   - Teamgeräte (MULE, Verstärkung) starten beim Schuss den gemeinsamen Countdown des Trupps. Der MULE braucht am Ziel
+ *     eine ebene, freie Grundfläche (Achse entlang der Schussrichtung); die Verstärkung braucht gefallene Operator.
  */
 import {
-  CAMERA_BACK, DEFAULT_TACTICAL, DESIGNATOR, ENEMY_TYPES, NET, SQUAD_TACTICAL, TACTICAL, TACTICAL_FEEDBACK, aimRay,
-  allowsPostureAction, groundHeight, impactNormal, isPatternShape, matchPattern, obstacleIntersection, postureCollider,
-  shotWorldLimit, terrainIntersection,
+  CAMERA_BACK, DEFAULT_TACTICAL, DESIGNATOR, ENEMY_TYPES, MULE, NET, SQUAD_TACTICAL, TACTICAL, TACTICAL_FEEDBACK, aimRay,
+  allowsPostureAction, groundHeight, impactNormal, isPatternShape, matchPattern, muleAxis, muleHalf, muleSamples,
+  obstacleIntersection, postureCollider, shotWorldLimit, terrainIntersection,
 } from '@freefall/shared';
 import type {
-  AimRay, CombatEvent, DartState, MovementDefinition, Obstacle, PlayerInput, PositionXZ, SupportKind, TacticalCommand,
-  TacticalId, TacticalState, WorldDefinition,
+  AimRay, CombatEvent, DartState, MovementDefinition, MuleAxis, Obstacle, PlayerInput, PositionXZ, SupportCallSnapshot,
+  TacticalCommand, TacticalId, TacticalState, WorldDefinition,
 } from '@freefall/shared';
 import type { HordeManager } from '../ecs/HordeManager.ts';
 import type { SimPlayer } from '../simulation/Player.ts';
 import { enemyRayDistance } from '../systems/combat.ts';
 import type { CombatContext, CombatTargets } from '../systems/combat.ts';
-import type { SupportSystem } from './Support.ts';
+import type { SupportSystem, SupportToken } from './Support.ts';
 
 const DT = 1 / NET.tickHz;
 const ticks = (seconds: number) => Math.ceil(seconds * NET.tickHz);
@@ -55,6 +57,8 @@ interface Dart extends DartState {
   launchedAt: number;
   /** Cooldown vor dem Schuss (Rückgabe bei Fehlschuss). */
   previousCooldown?: number;
+  /** Ladung oder Teamcountdown des Trupps, den der Schuss verbraucht hat. */
+  token?: SupportToken;
   /** Horden-Slot des Gegners, in dem der Pfeil steckt. */
   slot?: number;
   removeAt?: number;
@@ -72,6 +76,10 @@ export interface TacticalServices {
   events(): CombatEvent[];
   /** Die OBD-7 wird gezogen: ein laufendes Nachladen bricht ab. */
   interruptReload(player: SimPlayer): void;
+  /** Gefallene Operator, die eine Verstärkung jetzt zurückbrächte. */
+  fallen(): readonly SimPlayer[];
+  /** Ein Abruf beginnt (Verstärkung: die Gefallenen springen sofort ab). */
+  begin(call: SupportCallSnapshot, tick: number): void;
 }
 
 export class TacticalSystem {
@@ -160,7 +168,8 @@ export class TacticalSystem {
 
   private blocker(state: OperatorTactical, id: TacticalId, tick: number): string | undefined {
     const definition = TACTICAL[id];
-    if (definition.pool === 'squad') return this.services.support().blocker(id as SupportKind, tick);
+    if (definition.effect.kind === 'reinforcement' && !this.services.fallen().length) return TACTICAL_FEEDBACK.noFallen;
+    if (definition.pool !== 'operator') return this.services.support().blocker(id, tick);
     if (tick < (state.cooldowns.get(id) ?? 0)) return TACTICAL_FEEDBACK.cooldown;
   }
 
@@ -213,8 +222,8 @@ export class TacticalSystem {
 
   private launch(player: SimPlayer, state: OperatorTactical, id: TacticalId, tick: number): void {
     const definition = TACTICAL[id];
-    let previousCooldown: number | undefined;
-    if (definition.pool === 'squad') this.services.support().consume(id as SupportKind, tick);
+    let previousCooldown: number | undefined, token: SupportToken | undefined;
+    if (definition.pool !== 'operator') token = this.services.support().consume(id, tick);
     else {
       previousCooldown = state.cooldowns.get(id);
       state.cooldowns.set(id, tick + ticks(definition.cooldownSeconds));
@@ -244,7 +253,7 @@ export class TacticalSystem {
     const speed = DESIGNATOR.speed / length;
     const dart: Dart = {
       id: ++this.serial, owner: player.id, equipment: id, ...muzzle, vx: dx * speed, vy: dy * speed, vz: dz * speed,
-      launchedAt: tick, ...(previousCooldown !== undefined && { previousCooldown }),
+      launchedAt: tick, ...(previousCooldown !== undefined && { previousCooldown }), ...(token && { token }),
     };
     dart.launch = { tick, ...muzzle, vx: dart.vx, vy: dart.vy, vz: dart.vz };
     this.darts.push(dart);
@@ -335,9 +344,53 @@ export class TacticalSystem {
       this.fail(dart, tick, TACTICAL_FEEDBACK.noSky);
       return;
     }
-    const call = this.services.support().call(dart.owner, dart.equipment, target, tick);
+    const effect = TACTICAL[dart.equipment].effect;
+    let extra: { axis?: MuleAxis; operators?: readonly string[] } = {};
+    if (effect.kind === 'container') {
+      const placed = this.placeContainer(world, target, muleAxis(dart.vx, dart.vz));
+      if (!placed) {
+        this.fail(dart, tick, TACTICAL_FEEDBACK.noGround);
+        return;
+      }
+      target = { x: placed.x, z: placed.z, y: placed.y };
+      extra = { axis: placed.axis };
+    } else if (effect.kind === 'reinforcement') {
+      const fallen = this.services.fallen();
+      if (!fallen.length) {
+        this.fail(dart, tick, TACTICAL_FEEDBACK.noFallen);
+        return;
+      }
+      // Gelandet wird am Boden um die Marke, auch wenn der Pfeil in einem Felsen steckt.
+      target = { x: target.x, z: target.z };
+      extra = { operators: fallen.map(({ id }) => id) };
+    }
+    const call = this.services.support().call(dart.owner, dart.equipment, target, tick, extra);
     dart.removeAt = call.arrivesAt + NET.tickHz;
+    this.services.begin(call, tick);
     this.services.feedback(dart.owner, TACTICAL_FEEDBACK.called);
+  }
+
+  /**
+   * Grundfläche des MULE am Ziel: im Gelände, eben genug (`MULE.maxSlope`), frei von Hindernissen und unter freiem Himmel.
+   * Der Container steht auf halber Höhe zwischen tiefster und höchster Ecke. Nester darunter sind erlaubt (sie werden zerstört).
+   */
+  private placeContainer(world: WorldDefinition | undefined, target: PositionXZ, axis: MuleAxis): (PositionXZ & { y: number; axis: MuleAxis }) | undefined {
+    const { x, z } = target;
+    const { halfX, halfZ } = muleHalf(axis, MULE.clearance);
+    const half = world?.half ?? Infinity;
+    if (Math.abs(x) + halfX > half - 1 || Math.abs(z) + halfZ > half - 1) return;
+    let low = Infinity, high = -Infinity;
+    const samples = muleSamples(x, z, axis);
+    for (const point of samples) {
+      const ground = groundHeight(world, point.x, point.z);
+      low = Math.min(low, ground);
+      high = Math.max(high, ground);
+    }
+    if (high - low > MULE.maxSlope) return;
+    if ((world?.obstacles ?? []).some((obstacle) => Math.abs(obstacle.x - x) < obstacle.halfX + halfX &&
+        Math.abs(obstacle.z - z) < obstacle.halfZ + halfZ && obstacle.height > low - .2)) return;
+    if (!samples.every((point) => this.openSky(world, { x: point.x, y: groundHeight(world, point.x, point.z) + .2, z: point.z }))) return;
+    return { x, z, y: (low + high) / 2, axis };
   }
 
   /** Kein Hindernis über dem Punkt (Gelände ist ein Höhenfeld und hat keine Überhänge). */
@@ -352,8 +405,7 @@ export class TacticalSystem {
     if (dart.stuckAt === undefined) dart.stuckAt = tick;
     delete dart.launch;
     dart.removeAt = tick + ticks(DESIGNATOR.lingerSeconds);
-    const definition = TACTICAL[dart.equipment];
-    if (definition.pool === 'squad') this.services.support().refund(dart.equipment as SupportKind);
+    if (dart.token) this.services.support().refund(dart.token);
     else {
       const state = this.operators.get(dart.owner);
       if (state) {

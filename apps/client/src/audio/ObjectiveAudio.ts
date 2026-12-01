@@ -1,4 +1,4 @@
-import { NET, SUPPORT, groundHeight, relayCompound } from '@freefall/shared';
+import { NET, REINFORCEMENT, SUPPORT, groundHeight, relayCompound } from '@freefall/shared';
 import type { MissionSnapshot, NestSnapshot, ObjectiveDefinition, PositionXZ, WorldDefinition } from '@freefall/shared';
 import type { AudioEngine, AudioPosition, SampleVoice } from './AudioEngine.ts';
 import { PRIORITY } from './VoiceBudget.ts';
@@ -11,18 +11,25 @@ import { signalAt } from '../ui/objectiveStages.ts';
  * Busse, Stimmenbudgets und die Raumposition wie die Samples.
  */
 type Staged = Extract<ObjectiveDefinition, { kind: 'staged' }>;
-type Sound = 'hum' | 'uplink' | 'klaxon' | 'whistle' | 'whoosh' | 'breath' | 'ping';
+type Sound = 'hum' | 'uplink' | 'klaxon' | 'whistle' | 'whoosh' | 'breath' | 'ping' | 'descent' | 'slam' | 'clank' | 'freefall';
 
-const SECONDS: Record<Sound, number> = { hum: 2, uplink: 1, klaxon: 1.6, whistle: 1.15, whoosh: 2.4, breath: 1, ping: .14 };
+const SECONDS: Record<Sound, number> = { hum: 2, uplink: 1, klaxon: 1.6, whistle: 1.15, whoosh: 2.4, breath: 1, ping: .14, descent: 2.8,
+  slam: 1.8, clank: 1.3, freefall: 6 };
 /** Hörweiten (Meter): Referenz und Grenze. */
 const HUM_RANGE = [3, 30] as const;
 const UPLINK_RANGE = [5, 60] as const;
 const WHISTLE_RANGE = [12, 130] as const;
 const WHOOSH_RANGE = [10, 150] as const;
-/** Orbitalschlag: Heulen des anfliegenden Geschosses (tiefer und weiter hörbar als das Sperrfeuer). */
-const ORBITAL_RANGE = [20, 260] as const;
-const ORBITAL_PITCH = .7;
+/** Orbitalschlag: Brausen des anfliegenden Geschosses (tief, weiter hörbar als das Sperrfeuer) und Abschuss im Orbit. */
+const ORBITAL_RANGE = [25, 320] as const;
+const ORBITAL_LAUNCH_PITCH = .3;
 const BREATH_RANGE = [3, 26] as const;
+/** MULE: Aufschlag des Containers und Aufklappen der Wände; Verstärkung: Zünden der Bremsjetpacks. */
+const SLAM_RANGE = [12, 200] as const;
+const CLANK_RANGE = [4, 70] as const;
+const BURN_RANGE = [8, 140] as const;
+/** Ab dieser Höhe über dem Boden hört der eigene Operator den Fahrtwind (er fällt selbst). */
+const FREEFALL_HEIGHT = 25;
 /** Uplink-Ton: Tonhöhe am Anfang und am Ende des Uplinks. */
 const UPLINK_PITCH = [.82, 1.55] as const;
 /** Peilton des Signalpeilers: Abstand der Töne (s) bei schwachem und bei vollem Signal. */
@@ -55,6 +62,9 @@ export function synthesize(sound: Sound, rate: number): Float32Array<ArrayBuffer
     return band;
   };
   let phase = 0;
+  // Einpoliger Tiefpass (~150 Hz) für das Grollen.
+  let rumble = 0, dark = 0;
+  const rumbleRate = 1 - Math.exp(-tau * 150 / rate), darkRate = 1 - Math.exp(-tau * 700 / rate);
   for (let i = 0; i < length; i++) {
     const t = i / rate, u = t / SECONDS[sound];
     let value = 0;
@@ -90,6 +100,51 @@ export function synthesize(sound: Sound, rate: number): Float32Array<ArrayBuffer
       case 'whoosh': {
         // Kapsel im Anflug: Rauschen mit fallendem Band, das anschwillt.
         value = bandpass(random(), 3200 - 2700 * u, .5) * (.1 + .9 * u ** 2) * 1.6 * Math.min(1, (1 - u) * 30);
+        break;
+      }
+      case 'descent': {
+        // Orbitalgeschoss im Anflug: kein Pfeifen, sondern ein tiefes, anschwellendes Brausen. Ein fallendes Rauschband
+        // flattert in der Luft, darunter dröhnt ein gesättigter Grundton (120 → 55 Hz) mit Grollen.
+        const frequency = 120 - 65 * u;
+        phase += tau * frequency / rate;
+        const drone = Math.tanh((Math.sin(phase) + .5 * Math.sin(phase * 2) + .25 * Math.sin(phase * 3)) * 1.8);
+        const flutter = 1 + .3 * Math.sin(tau * 9 * t + 2 * Math.sin(tau * 2.3 * t));
+        const roar = bandpass(random(), 560 - 360 * u, .8) * flutter;
+        rumble += (random() - rumble) * rumbleRate;
+        // Zum Schluss abgedunkelt (Tiefpass ~700 Hz): dumpf, nicht hell.
+        dark += ((roar * 2.6 + drone * (.25 + .35 * u) + rumble * 3) - dark) * darkRate;
+        value = dark * (.04 + .96 * u ** 2.2) * Math.min(1, (1 - u) * 60);
+        break;
+      }
+      case 'slam': {
+        // MULE schlägt auf: dumpfer Stoß, darüber unharmonisch nachklingendes Blech und kurzes Krachen.
+        const thump = Math.sin(tau * (58 - 20 * Math.min(1, t * 3)) * t) * Math.exp(-t * 3.2) * 1.3;
+        const metal = (Math.sin(tau * 173 * t) * .5 + Math.sin(tau * 411 * t) * .35 + Math.sin(tau * 737 * t) * .25 +
+          Math.sin(tau * 1129 * t) * .16) * Math.exp(-t * 2.4);
+        const crash = bandpass(random(), 900 - 500 * Math.min(1, t * 2), .7) * Math.exp(-t * 6) * 2.2;
+        value = Math.tanh((thump + metal * .7 + crash) * 1.4) * Math.min(1, t / .002);
+        break;
+      }
+      case 'clank': {
+        // Wände klappen auf: Knarren der Scharniere, dann schwerer Blechschlag auf dem Boden.
+        const hit = .78;
+        if (t < hit) {
+          phase += tau * (70 + 25 * Math.sin(tau * 3 * t)) / rate;
+          const saw = ((phase / tau) % 1) * 2 - 1;
+          value = saw * .25 * Math.sin(Math.PI * t / hit) + bandpass(random(), 1400, .5) * .08;
+        } else {
+          const s = t - hit;
+          value = (Math.sin(tau * 96 * s) * .8 * Math.exp(-s * 7) + (Math.sin(tau * 263 * s) * .4 + Math.sin(tau * 611 * s) * .25) *
+            Math.exp(-s * 5) + bandpass(random(), 700, .8) * Math.exp(-s * 14) * 1.5) * Math.min(1, s / .002);
+        }
+        break;
+      }
+      case 'freefall': {
+        // Fahrtwind im freien Fall: anschwellendes, flatterndes Rauschen, das beim Zünden des Jetpacks abreißt.
+        const flutter = 1 + .25 * Math.sin(tau * 7 * t + Math.sin(tau * 1.3 * t) * 3);
+        const swell = Math.min(1, t / 1.2) * (u < .8 ? 1 : Math.max(0, 1 - (u - .8) / .2));
+        rumble += (random() - rumble) * rumbleRate;
+        value = (bandpass(random(), 520 + 260 * Math.sin(tau * .4 * t), .9) * 1.6 + rumble * 2.5) * flutter * swell;
         break;
       }
       case 'ping': {
@@ -147,6 +202,8 @@ export class ObjectiveAudio {
   /** Zeit des letzten Peiltons (Context-Zeit, s). */
   private lastPing = -Infinity;
   private readonly audition: number[] = [];
+  /** Laufende Bremsjetpacks der Verstärkung (blenden nach der Landung aus). */
+  private readonly burns = new Map<number, SampleVoice>();
 
   constructor(engine: AudioEngine) { this.engine = engine; }
 
@@ -257,7 +314,22 @@ export class ObjectiveAudio {
       at(time, () => this.play('ping', { bus: 'ui', level: .26, pitch, priority: PRIORITY.alert, owner: 'audition' }));
       time += pingInterval(strength);
     }
-    at(time + .6, () => step(undefined));
+    at(time + .6, () => step('Orbitalschlag · Abschuss und Anflug'));
+    at(time + .6, () => this.play('whoosh', { bus: 'environment', level: .5, pitch: ORBITAL_LAUNCH_PITCH, priority: PRIORITY.alert, owner: 'audition' }));
+    at(time + 1.4, () => this.play('descent', { bus: 'weapons', level: .95, priority: PRIORITY.alert, owner: 'audition' }));
+    const mule = time + 1.4 + SECONDS.descent + 1;
+    at(mule, () => step('MULE · Aufschlag und Wände'));
+    at(mule, () => this.play('slam', { bus: 'environment', level: 1, priority: PRIORITY.alert, owner: 'audition' }));
+    at(mule, () => this.engine.play('hull-impact', { bus: 'environment', level: .9, pitch: .45, priority: PRIORITY.alert }));
+    at(mule + 2, () => this.play('clank', { bus: 'environment', level: .8, priority: PRIORITY.alert, owner: 'audition' }));
+    const fall = mule + 4;
+    at(fall, () => step('Verstärkung · Fahrtwind und Bremsjetpack'));
+    at(fall, () => this.play('freefall', { bus: 'environment', level: .7, priority: PRIORITY.alert, owner: 'audition' }));
+    at(fall + SECONDS.freefall - REINFORCEMENT.brakeSeconds, () => {
+      const voice = this.engine.play('landing-burn', { bus: 'environment', level: .75, pitch: 1.45, priority: PRIORITY.alert });
+      at(REINFORCEMENT.brakeSeconds + .3, () => voice?.fadeOut(.25));
+    });
+    at(fall + SECONDS.freefall + 1, () => step(undefined));
     return true;
   }
 
@@ -271,6 +343,17 @@ export class ObjectiveAudio {
    * Granate des Sperrfeuers vor ihrem Einschlag. Wer später beitritt, hört nur, was noch bevorsteht.
    */
   private support(tick: number, state: MissionSnapshot, world: WorldDefinition, listener: AudioPosition): void {
+    // MULE: Die Scharniere knarren, die Wände schlagen beim Öffnen flach auf den Boden.
+    for (const mule of state.support?.mules ?? []) {
+      const start = mule.opensAt - Math.round(.78 * NET.tickHz);
+      const key = 'mule-open:' + mule.id;
+      if (tick < start || this.played.has(key)) continue;
+      this.played.add(key);
+      if (tick - start < NET.tickHz / 2 && Math.hypot(mule.x - listener.x, mule.z - listener.z) < CLANK_RANGE[1]) {
+        this.play('clank', { bus: 'environment', level: .8, position: { x: mule.x, y: mule.y + 1, z: mule.z }, range: CLANK_RANGE,
+          priority: PRIORITY.combat, owner: 'mule-walls' });
+      }
+    }
     for (const call of state.support?.calls ?? []) {
       const distance = Math.hypot(call.x - listener.x, call.z - listener.z);
       const position = { x: call.x, y: groundHeight(world, call.x, call.z) + 6, z: call.z };
@@ -283,34 +366,60 @@ export class ObjectiveAudio {
         const launch = 'launch:' + call.id;
         if (!this.played.has(launch) && tick - call.calledAt < NET.tickHz) {
           this.played.add(launch);
-          this.play('whoosh', { bus: 'environment', level: .45, pitch: .42, priority: PRIORITY.combat, owner: 'orbital-launch' });
+          this.play('whoosh', { bus: 'environment', level: .5, pitch: ORBITAL_LAUNCH_PITCH, priority: PRIORITY.combat, owner: 'orbital-launch' });
         }
-        // Anflug: das Geschoss heult in der letzten Sekunde herab.
-        const seconds = SECONDS.whistle / ORBITAL_PITCH;
+        // Anflug: das Geschoss braust in den letzten Sekunden herab und endet mit dem Einschlag.
+        const seconds = SECONDS.descent;
         const start = call.arrivesAt - Math.round(seconds * NET.tickHz);
         const key = 'orbital:' + call.id;
         if (tick >= start && tick < call.arrivesAt && !this.played.has(key) && distance < ORBITAL_RANGE[1]) {
           this.played.add(key);
-          this.play('whistle', { bus: 'weapons', level: .85, position: { ...position, y: position.y + 20 }, range: ORBITAL_RANGE,
-            priority: PRIORITY.combat + 6, pitch: ORBITAL_PITCH, offset: (tick - start) / NET.tickHz, owner: 'orbital-whistle' });
+          this.play('descent', { bus: 'weapons', level: .95, position: { ...position, y: position.y + 30 }, range: ORBITAL_RANGE,
+            priority: PRIORITY.combat + 6, offset: (tick - start) / NET.tickHz, owner: 'orbital-descent' });
         }
         continue;
       }
       if (call.kind === 'supply') {
+        // MULE: tiefes Rauschen des stürzenden Containers, dann der Aufschlag (Blech und Boden, keine Explosion).
         const landed = 'impact:' + call.id;
         if (tick >= call.arrivesAt && !this.played.has(landed)) {
           this.played.add(landed);
-          if (tick - call.arrivesAt < NET.tickHz && distance < 120) {
-            this.engine.play('hull-impact', { bus: 'environment', level: .9, pitch: .7, priority: PRIORITY.combat,
-              position: { ...position, y: position.y - 5 }, range: [10, 120] });
+          if (tick - call.arrivesAt < NET.tickHz && distance < SLAM_RANGE[1]) {
+            const ground = { ...position, y: position.y - 5 };
+            this.play('slam', { bus: 'environment', level: 1, position: ground, range: SLAM_RANGE, priority: PRIORITY.combat + 4, owner: 'mule-slam' });
+            this.engine.play('hull-impact', { bus: 'environment', level: .9, pitch: .45, priority: PRIORITY.combat, position: ground, range: [10, 160] });
           }
         }
-        const start = call.arrivesAt - Math.round(SECONDS.whoosh * NET.tickHz);
+        const start = call.arrivesAt - Math.round(SECONDS.whoosh / .7 * NET.tickHz);
         const key = 'whoosh:' + call.id;
         if (tick >= start && tick < call.arrivesAt && !this.played.has(key) && distance < WHOOSH_RANGE[1]) {
           this.played.add(key);
-          this.play('whoosh', { bus: 'environment', level: .8, position, range: WHOOSH_RANGE, priority: PRIORITY.combat,
-            offset: (tick - start) / NET.tickHz, owner: 'supply-whoosh' });
+          this.play('whoosh', { bus: 'environment', level: .85, pitch: .7, position, range: WHOOSH_RANGE, priority: PRIORITY.combat,
+            offset: (tick - start) / NET.tickHz * .7, owner: 'supply-whoosh' });
+        }
+        continue;
+      }
+      if (call.kind === 'reinforcement') {
+        // Wer selbst fällt (hoch über dem Boden), hört den Fahrtwind; alle hören die Bremsjetpacks zünden.
+        const wind = 'freefall:' + call.id;
+        const altitude = listener.y - groundHeight(world, listener.x, listener.z);
+        if (tick < call.arrivesAt && altitude > FREEFALL_HEIGHT && !this.played.has(wind)) {
+          this.played.add(wind);
+          this.play('freefall', { bus: 'environment', level: .7, priority: PRIORITY.alert, offset: Math.max(0, (tick - call.calledAt) / NET.tickHz),
+            owner: 'freefall-wind' });
+        }
+        const ignition = call.arrivesAt - Math.round(REINFORCEMENT.brakeSeconds * NET.tickHz);
+        const burn = 'burn:' + call.id;
+        if (tick >= ignition && tick < call.arrivesAt && !this.played.has(burn) && distance < BURN_RANGE[1]) {
+          this.played.add(burn);
+          const voice = this.engine.play('landing-burn', { bus: 'environment', level: .75, pitch: 1.45, priority: PRIORITY.combat,
+            position: { ...position, y: position.y - 3 }, range: BURN_RANGE });
+          if (voice) this.burns.set(call.id, voice);
+        }
+        const voice = this.burns.get(call.id);
+        if (voice && tick >= call.arrivesAt + 4) {
+          voice.fadeOut(.25);
+          this.burns.delete(call.id);
         }
         continue;
       }

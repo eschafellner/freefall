@@ -963,6 +963,8 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .designator-notice { position: absolute; left: 50%; top: calc(50% + 58px); transform: translateX(-50%); display: grid; justify-items: center; gap: 4px;
   padding: 6px 12px; border: 1px solid #ff5a3a88; background: #1a1210d9; color: #ffd9c8; font: 11px var(--mono); pointer-events: none; }
 .designator-notice strong { color: #ff8a66; letter-spacing: .08em; text-transform: uppercase; font-size: 11px; }
+.drop-notice { border-color: #6ab8ff88; background: #0e1520d9; color: #cfe6ff; }
+.drop-notice strong { color: #8cc8ff; }
 .tactical-kit { border-top: 1px solid var(--hud-line); margin-top: 8px; padding-top: 2px; }
 .kit-row.tactical-head, .kit-row.tactical { grid-template-columns: 1fr auto; }
 .kit-row.tactical { padding-top: 3px; font-size: 11px; }

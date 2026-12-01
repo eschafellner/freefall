@@ -727,6 +727,14 @@ export function App() {
       <strong>OBD-7 · {status.tactical.armed.name}</strong>
       <span>{status.tactical.armed.ready ? <><kbd>{bindings.label('FIRE')}</kbd> Ziel markieren</> : 'Pistole ziehen …'} · <kbd>{bindings.label('TACTICAL_PAD')}</kbd> wegstecken · {status.tactical.armed.seconds} s</span>
     </div>}
+    {status.locked && !result && !cinematic && status.tactical?.drop && <div className="designator-notice drop-notice" role="status">
+      <strong>Verstärkung · freier Fall</strong>
+      <span>Landung in {status.tactical.drop.seconds} s · <kbd>{(['MOVE_FORWARD', 'MOVE_LEFT', 'MOVE_BACKWARD', 'MOVE_RIGHT'] as const).map((action) => bindings.label(action)).join(' ')}</kbd> lenkt leicht</span>
+    </div>}
+    {!result && !cinematic && status.tactical?.fallen && <div className="designator-notice drop-notice" role="status">
+      <strong>Gefallen</strong>
+      <span>Ein Kamerad holt dich mit Verstärkung zurück · <kbd>{bindings.label('TACTICAL_PAD')}</kbd> {status.tactical.fallen.pattern.join('-')}</span>
+    </div>}
     {active && status.respawn > 0 && <div className="respawn" role="status"><strong>Außer Gefecht</strong><span>Respawn in {status.respawn.toFixed(1)} s</span></div>}
 
     {!result && <footer className="bottom">

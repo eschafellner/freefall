@@ -1,8 +1,8 @@
 import {
   BALANCE, BASE_LOADOUT, advancePosture, applyPostureInput, carryHinders, carryInput, carryMobility, constrainTether, creepMobility, onCreep, copyPosture, diveEnvelope, freshStamina,
-  groundHeight, isGroundPosture, lerpAngle, newPosture, postureCollider, postureSweep, sampleDive, staminaFromSnapshot,
+  groundHeight, isGroundPosture, lerpAngle, newPosture, postureCollider, postureSweep, sampleDive, staminaFromSnapshot, dropAltitudeAt,
 } from '@freefall/shared';
-import type { CreepZone, EffectiveLoadout, EffectiveMobility, PlayerInput, PlayerState, PositionXZ, PostureState, StaminaState, WorldDefinition } from '@freefall/shared';
+import type { DropState, CreepZone, EffectiveLoadout, EffectiveMobility, PlayerInput, PlayerState, PositionXZ, PostureState, StaminaState, WorldDefinition } from '@freefall/shared';
 
 /** Corrections above this distance are shown at once instead of being blended (teleport-sized). */
 const SNAP_DISTANCE = 2;
@@ -26,6 +26,11 @@ export class Prediction {
   world?: WorldDefinition;
   tether?: PositionXZ & { radius: number };
   frozen = false;
+  /**
+   * Verstärkung im freien Fall (aus dem Snapshot): bis zur Landung bewegt der Server den Operator, die Prediction ruht
+   * und hebt die sichtbare Position um die Fallhöhe an.
+   */
+  drop?: DropState;
   balance = BALANCE.movement;
   /** Speeds, dive, slide and stamina of the own armor; set from the confirmed loadout. */
   mobility: EffectiveMobility = BASE_LOADOUT.mobility;
@@ -55,7 +60,11 @@ export class Prediction {
   private errorZ = 0;
 
   private move(input: PlayerInput): void {
-    if (this.frozen) return;
+    // Eingefroren läuft nur die Zeit weiter (Fallhöhe der Verstärkung zwischen zwei Snapshots).
+    if (this.frozen || (this.drop && this.tick + 1 < this.drop.land)) {
+      this.tick++;
+      return;
+    }
     this.tick++;
     advancePosture(this.position, this.posture, this.tick, this.balance, this.world, this.tether);
     // Like the server: an input of an earlier life is acknowledged but does not move the operator.
@@ -184,5 +193,6 @@ export class Prediction {
     this.rendered.z = z + this.errorZ * fraction;
     if (this.tether) constrainTether(this.rendered, this.tether, this.tether.radius);
     this.rendered.y = this.world?.terrain ? groundHeight(this.world, this.rendered.x, this.rendered.z) + (dive ? y : 0) : y;
+    if (this.drop) this.rendered.y += dropAltitudeAt(this.drop, this.visualTick);
   }
 }

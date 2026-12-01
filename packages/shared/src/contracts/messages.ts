@@ -131,6 +131,8 @@ export interface PlayerState {
   carry?: import('../definitions/objectiveStages.ts').CarryKind;
   /** Taktikausrüstung (Eingabefeld, gezogene OBD-7, eigene Cooldowns). Absent: bereit. */
   tactical?: import('../definitions/tactical.ts').TacticalState;
+  /** Verstärkung im freien Fall (Taktikausrüstung); bleibt nach der Landung, solange das Jetpack am Boden liegt. */
+  drop?: import('../definitions/tacticalDrops.ts').DropState;
 }
 
 /**

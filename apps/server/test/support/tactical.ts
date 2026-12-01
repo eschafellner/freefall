@@ -105,7 +105,8 @@ export class Pilot {
     for (let i = 0; i < 2 * NET.tickHz; i++) {
       const call = this.mission.snapshot().support?.calls.find(({ id }) => !before.has(id));
       if (call) return call;
-      if (this.feedback.slice(heard).some((code) => code === 'tactical-miss' || code === 'tactical-no-sky')) return undefined;
+      if (this.feedback.slice(heard).some((code) => code === 'tactical-miss' || code === 'tactical-no-sky' || code === 'tactical-no-ground' ||
+        code === 'tactical-no-fallen')) return undefined;
       this.step(1, {}, quiet);
     }
   }
@@ -114,4 +115,27 @@ export class Pilot {
 /** Operator an einen Ort stellen (am Boden). */
 export function place(mission: MissionInstance, player: SimPlayer, at: PositionXZ): void {
   Object.assign(player, { x: at.x, z: at.z, y: groundHeight(surfaceOf(mission), at.x, at.z) });
+}
+
+/**
+ * Ziel für einen MULE in Wurfweite: rundum frei für einen 40-Fuß-Container in beiden Achsen, eben genug, mit freier
+ * Flugbahn vom Operator dorthin.
+ */
+export function muleTarget(mission: MissionInstance, player: PositionXZ, from = 14): PositionXZ {
+  const world = surfaceOf(mission);
+  const clear = (x: number, z: number, margin: number) =>
+    world.obstacles.every((o) => Math.abs(o.x - x) > o.halfX + margin || Math.abs(o.z - z) > o.halfZ + margin);
+  for (let r = from; r < 70; r += 2) {
+    for (let k = 0; k < 24; k++) {
+      const a = k / 24 * Math.PI * 2;
+      const x = player.x + Math.sin(a) * r, z = player.z + Math.cos(a) * r;
+      if (Math.abs(x) > world.half - 10 || Math.abs(z) > world.half - 10 || !clear(x, z, 7.5)) continue;
+      const heights = [[-6.5, -6.5], [6.5, -6.5], [-6.5, 6.5], [6.5, 6.5], [0, 0]].map(([dx, dz]) => groundHeight(world, x + dx, z + dz));
+      if (Math.max(...heights) - Math.min(...heights) > 1.2) continue;
+      let path = true;
+      for (let s = .1; s < 1 && path; s += .05) path = clear(player.x + (x - player.x) * s, player.z + (z - player.z) * s, .6);
+      if (path) return { x, z };
+    }
+  }
+  throw new Error('Kein Platz für den MULE');
 }

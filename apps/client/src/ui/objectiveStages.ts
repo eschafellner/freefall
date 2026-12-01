@@ -171,8 +171,9 @@ function supportAlerts(mission: MissionSnapshot, tick: number): { tone: string; 
   const alerts: { tone: string; label: string; value?: string }[] = [];
   for (const call of support.calls) {
     const seconds = secondsUntil(call.arrivesAt, tick);
-    if (seconds > 0) alerts.push({ tone: call.kind === 'supply' ? 'extract' : 'warn', label: TACTICAL[call.kind].displayName,
-      value: call.kind === 'supply' ? `Landung in ${seconds} s` : `Einschlag in ${seconds} s` });
+    const lands = call.kind === 'supply' || call.kind === 'reinforcement';
+    if (seconds > 0) alerts.push({ tone: lands ? 'extract' : 'warn', label: TACTICAL[call.kind].displayName,
+      value: lands ? `Landung in ${seconds} s` : `Einschlag in ${seconds} s` });
   }
   const ready = SQUAD_TACTICAL.filter((kind) => support.charges[kind as SupportKind]).map((kind) =>
     `${TACTICAL[kind].displayName} ×${support.charges[kind as SupportKind]}`);

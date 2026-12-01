@@ -15,16 +15,18 @@
  * Werte vorläufig in diesem Modul; der Umzug in die Balance-Registry folgt mit der Auswahl in der Rüstkammer.
  */
 import { SUPPORT } from './objectiveStages.ts';
+import { MULE, REINFORCEMENT } from './tacticalDrops.ts';
 
-export const TACTICAL_IDS = ['orbital-strike', 'supply', 'barrage'] as const;
+export const TACTICAL_IDS = ['orbital-strike', 'supply', 'barrage', 'reinforcement'] as const;
 export type TacticalId = typeof TACTICAL_IDS[number];
 export const isTacticalId = (value: unknown): value is TacticalId => (TACTICAL_IDS as readonly unknown[]).includes(value);
 
 /**
- * Wem Cooldown und Ladungen gehören: `operator` (jeder Operator für sich) oder `squad` (Truppvorrat, z. B. aus
- * Relaiszielen, mit gemeinsamem Funkabstand).
+ * Wem Cooldown und Ladungen gehören: `operator` (jeder Operator für sich, eigener Cooldown), `squad` (Truppvorrat aus
+ * Relaiszielen) oder `team` (Teamgerät mit gemeinsamem Countdown `cooldownSeconds` für den ganzen Trupp). Truppvorrat
+ * und Teamgeräte teilen sich den Funkabstand.
  */
-export type TacticalPool = 'operator' | 'squad';
+export type TacticalPool = 'operator' | 'squad' | 'team';
 
 /** Einzelgeschoss aus dem Orbit: voller Schaden bis `innerRadius`, dann linear auf `edgeFraction` bei `outerRadius`, dahinter null. */
 export interface StrikeEffect {
@@ -38,8 +40,11 @@ export interface StrikeEffect {
   readonly structureFactor: number;
 }
 export interface BarrageEffect { readonly kind: 'barrage' }
-export interface SupplyEffect { readonly kind: 'supply' }
-export type TacticalEffect = StrikeEffect | BarrageEffect | SupplyEffect;
+/** MULE: Container vom Himmel (`MULE` in `tacticalDrops.ts`). */
+export interface ContainerEffect { readonly kind: 'container' }
+/** Verstärkung: Gefallene springen über der Marke ab (`REINFORCEMENT`). */
+export interface ReinforcementEffect { readonly kind: 'reinforcement' }
+export type TacticalEffect = StrikeEffect | BarrageEffect | ContainerEffect | ReinforcementEffect;
 
 export interface TacticalDefinition {
   readonly id: TacticalId;
@@ -47,7 +52,7 @@ export interface TacticalDefinition {
   /** Punktfolge 1–9, mindestens `PATTERN_MIN_POINTS`, jeder Punkt höchstens einmal, zeichenbar. */
   readonly pattern: readonly number[];
   readonly pool: TacticalPool;
-  /** Eigener Cooldown ab dem Schuss (Pool `operator`). */
+  /** Cooldown ab dem Schuss: eigener (Pool `operator`) oder Teamcountdown (Pool `team`). */
   readonly cooldownSeconds: number;
   /** `unlimited`: nur Cooldown; `objective`: Ladungen vergeben erfüllte Missionsziele (Funkfenster). */
   readonly charges: 'unlimited' | 'objective';
@@ -82,19 +87,23 @@ export const TACTICAL: Readonly<Record<TacticalId, TacticalDefinition>> = {
     effect: { kind: 'strike', damage: 3500, penetration: 5, innerRadius: 3, outerRadius: 12, edgeFraction: .2, structureFactor: 1 },
   },
   supply: {
-    id: 'supply', displayName: SUPPORT.supply.displayName, pattern: [1, 4, 7, 8, 9], pool: 'squad', cooldownSeconds: 0,
-    charges: 'objective', delaySeconds: SUPPORT.supply.delaySeconds, effect: { kind: 'supply' },
+    id: 'supply', displayName: MULE.displayName, pattern: [1, 4, 7, 8, 9], pool: 'team', cooldownSeconds: 150,
+    charges: 'unlimited', delaySeconds: 5, effect: { kind: 'container' },
   },
   barrage: {
     id: 'barrage', displayName: SUPPORT.barrage.displayName, pattern: [1, 5, 9, 6, 3], pool: 'squad', cooldownSeconds: 0,
     charges: 'objective', delaySeconds: SUPPORT.barrage.delaySeconds, effect: { kind: 'barrage' },
   },
+  reinforcement: {
+    id: 'reinforcement', displayName: REINFORCEMENT.displayName, pattern: [1, 2, 3, 5, 8], pool: 'team', cooldownSeconds: 120,
+    charges: 'unlimited', delaySeconds: REINFORCEMENT.fallSeconds, effect: { kind: 'reinforcement' },
+  },
 };
 
 /** Geräte, die vorerst jeder Operator trägt. Später aus dem Loadout (bis zu zwei). */
 export const DEFAULT_TACTICAL: readonly TacticalId[] = ['orbital-strike'];
-/** Truppgeräte, deren Ladungen Missionsziele vergeben. */
-export const SQUAD_TACTICAL: readonly TacticalId[] = TACTICAL_IDS.filter((id) => TACTICAL[id].pool === 'squad');
+/** Geräte des ganzen Trupps: Truppvorrat aus Relaiszielen (`squad`) und Teamgeräte mit gemeinsamem Countdown (`team`). */
+export const SQUAD_TACTICAL: readonly TacticalId[] = TACTICAL_IDS.filter((id) => TACTICAL[id].pool !== 'operator');
 
 /** Spalte und Zeile eines Punkts (0–2). */
 export const patternCell = (point: number): { col: number; row: number } => ({ col: (point - 1) % 3, row: Math.floor((point - 1) / 3) });
@@ -154,6 +163,7 @@ export function tacticalCatalogIssues(catalog: Readonly<Record<string, TacticalD
     if (other) issues.push(`${id}: Muster ${key} ist schon an ${other} vergeben`);
     seen.set(key, id);
     if (!(entry.delaySeconds >= 0) || !(entry.cooldownSeconds >= 0)) issues.push(`${id}: Zeiten müssen ≥ 0 sein`);
+    if (entry.pool === 'team' && !(entry.cooldownSeconds > 0)) issues.push(`${id}: Teamgeräte brauchen einen Countdown`);
     const effect = entry.effect;
     if (effect.kind === 'strike' && !(effect.innerRadius >= 0 && effect.innerRadius < effect.outerRadius &&
         effect.edgeFraction >= 0 && effect.edgeFraction <= 1 && effect.damage > 0 && effect.penetration >= 1 && effect.penetration <= 7)) {
@@ -222,6 +232,12 @@ export const TACTICAL_FEEDBACK = {
   called: 'tactical-called',
   miss: 'tactical-miss',
   noSky: 'tactical-no-sky',
+  /** Teamgerät: der gemeinsame Countdown läuft noch. */
+  teamCooldown: 'tactical-team-cooldown',
+  /** Verstärkung: kein Operator ist gefallen. */
+  noFallen: 'tactical-no-fallen',
+  /** MULE oder Verstärkung: kein ebener, freier Platz am Ziel. */
+  noGround: 'tactical-no-ground',
 } as const;
 
 /** Schadensanteil eines Orbitalschlags in `distance` Metern (vor Rüstung, Resistenz und Beziehung). */

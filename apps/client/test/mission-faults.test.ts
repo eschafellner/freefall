@@ -93,7 +93,7 @@ test('the prediction walks creep 10 % slower, exactly like the server', () => {
 });
 
 test('mission sounds: bounded synthesis, seamless loops, rising uplink and the generator runs once power is back', () => {
-  for (const sound of ['hum', 'uplink', 'klaxon', 'whistle', 'whoosh', 'breath', 'ping'] as const) {
+  for (const sound of ['hum', 'uplink', 'klaxon', 'whistle', 'whoosh', 'breath', 'ping', 'descent', 'slam', 'clank', 'freefall'] as const) {
     const samples = synthesize(sound, 8000);
     let peak = 0;
     for (const value of samples) { assert.ok(Number.isFinite(value)); peak = Math.max(peak, Math.abs(value)); }

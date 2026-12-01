@@ -55,15 +55,20 @@ test('a stroke selects every point it touches, in order, even when it races acro
   assert.deepEqual(strokeHits(near, near, []), [5]);
 });
 
-test('the device list shows the own cooldown and the squad charges', () => {
+test('the device list shows the own cooldown, the team countdowns and the squad charges', () => {
   const ready = tacticalEntries(undefined, undefined, 100);
   assert.deepEqual(ready.map(({ id, status, ready: on }) => [id, status, on]),
-    [['orbital-strike', 'bereit', true], ['supply', 'keine Ladung', false], ['barrage', 'keine Ladung', false]]);
-  const cooling = tacticalEntries({ cooldowns: { 'orbital-strike': 100 + 72 * NET.tickHz } }, { supply: 2 }, 100);
+    [['orbital-strike', 'bereit', true], ['supply', 'bereit', true], ['barrage', 'keine Ladung', false],
+      ['reinforcement', 'kein Bedarf', false]]);
+  const cooling = tacticalEntries({ cooldowns: { 'orbital-strike': 100 + 72 * NET.tickHz } },
+    { charges: { barrage: 2 }, cooldowns: { supply: 100 + 150 * NET.tickHz } }, 100, 2);
   assert.equal(cooling[0].status, '1:12');
   assert.equal(cooling[0].ready, false);
-  assert.equal(cooling[1].status, '×2');
-  assert.ok(cooling[1].ready);
+  assert.equal(cooling[1].status, '2:30', 'MULE team countdown');
+  assert.equal(cooling[1].ready, false);
+  assert.equal(cooling[2].status, '×2');
+  assert.ok(cooling[2].ready);
+  assert.deepEqual([cooling[3].status, cooling[3].ready], ['2 gefallen', true]);
 });
 
 test('STRG opens the pad, a drawn pattern goes to the server, its answer arms the OBD-7 or reports the error', () => withDom(() => {
@@ -144,13 +149,17 @@ test('the snapshot corrects a lost answer: armed on the server, closed pad, deat
   assert.equal(controller.mode, 'idle', 'death closes everything');
 }));
 
-test('HUD lines name the incoming Orbitalschlag and the squad devices on STRG', () => {
+test('HUD lines name the incoming Orbitalschlag, MULE and reinforcement and the squad devices on STRG', () => {
   const mission = {
     tick: 1000, objectives: [], nests: [], missionId: 'bodenbruch', state: 'ACTIVE_MISSION', phase: 'DEPLOYED',
-    support: { charges: { supply: 1, barrage: 2 }, intel: [],
-      calls: [{ id: 1, kind: 'orbital-strike', operatorId: 'a', x: 0, z: 0, calledAt: 950, arrivesAt: 1060 }] },
+    support: { charges: { barrage: 2 }, intel: [],
+      calls: [{ id: 1, kind: 'orbital-strike', operatorId: 'a', x: 0, z: 0, calledAt: 950, arrivesAt: 1060 },
+        { id: 2, kind: 'supply', operatorId: 'a', x: 0, z: 0, axis: 'x', calledAt: 990, arrivesAt: 1120 },
+        { id: 3, kind: 'reinforcement', operatorId: 'a', x: 0, z: 0, operators: ['b'], calledAt: 995, arrivesAt: 1175 }] },
   } as unknown as MissionSnapshot;
   const alerts = stagedAlerts(mission, 1000);
   assert.ok(alerts.some(({ label, value }) => label === TACTICAL['orbital-strike'].displayName && value === 'Einschlag in 2 s'));
-  assert.ok(alerts.some(({ label, value }) => label === 'Funkfenster' && value?.includes('Nachschubabwurf ×1 · Sperrfeuer ×2 · STRG Taktikausrüstung')));
+  assert.ok(alerts.some(({ label, value }) => label === 'MULE' && value === 'Landung in 4 s'));
+  assert.ok(alerts.some(({ label, value }) => label === 'Verstärkung' && value === 'Landung in 6 s'));
+  assert.ok(alerts.some(({ label, value }) => label === 'Funkfenster' && value?.includes('Sperrfeuer ×2 · STRG Taktikausrüstung')));
 });

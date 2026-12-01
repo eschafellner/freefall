@@ -30,6 +30,7 @@ test('the catalog has drawable, unique patterns of at least five points; the Orb
   assert.deepEqual(ORBITAL.pattern, [7, 4, 1, 2, 3]);
   assert.deepEqual(TACTICAL.supply.pattern, [1, 4, 7, 8, 9]);
   assert.deepEqual(TACTICAL.barrage.pattern, [1, 5, 9, 6, 3]);
+  assert.deepEqual(TACTICAL.reinforcement.pattern, [1, 2, 3, 5, 8]);
   assert.equal(STRIKE.damage, 3500);
   assert.equal(STRIKE.penetration, 5);
   assert.equal(ORBITAL.cooldownSeconds, 90);
@@ -257,5 +258,5 @@ test('the tactical state and the darts travel in the player snapshot; inputs val
   assert.equal(validateInput({ ...base, tactical: 'open' }, 0), undefined, 'needs the life');
   assert.equal(validateInput({ ...base, tactical: 'toggle', life: 1 }, 0), undefined);
   assert.equal(validateInput({ ...base, tactical: 'close', life: 1 }, 0)?.tactical, 'close');
-  assert.deepEqual(TACTICAL_IDS, ['orbital-strike', 'supply', 'barrage']);
+  assert.deepEqual(TACTICAL_IDS, ['orbital-strike', 'supply', 'barrage', 'reinforcement']);
 });

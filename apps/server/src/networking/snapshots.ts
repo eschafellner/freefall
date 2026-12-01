@@ -70,6 +70,7 @@ export function playerSnapshot(arena: Battlefield, host: string): PlayersSnapsho
       ...(p.loadout.maxHealth !== BASE_LOADOUT.maxHealth && { maxHp: p.loadout.maxHealth }),
       ...(p.carry && { carry: p.carry }),
       ...(tactical(arena, p) ?? {}),
+      ...(p.drop && { drop: { start: p.drop.start, land: p.drop.land, ...(p.drop.at && { at: { ...p.drop.at } }) } }),
       ...(p.y !== 0 && { y: p.y }),
       ...(sendPosture ? { posture: copyPosture(stance) } : stance.yaw !== yaw ? { bodyYaw: stance.yaw } : {}),
       ...(recent && { reload: { ...reload } }), equipment: { ...p.equipment, magazines: { ...p.equipment.magazines },

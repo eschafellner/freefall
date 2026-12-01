@@ -157,12 +157,12 @@ export const isSupportKind = (value: unknown): value is SupportKind => (SUPPORT_
 /**
  * Unterstützung über Funk. Abgerufen über die Taktikausrüstung (`TACTICAL`), Ziel ist der Pfeil der OBD-7. Werte vorläufig
  * (Balance-Registry folgt).
- * - Nachschubabwurf: Kapsel mit Munition, Stims und Granaten; was unter ihr steht, wird zerquetscht.
+ * - Nachschub (Grant `supply`): Der MULE ist ein Teamgerät mit eigenem Countdown. Ein Relais mit diesem Grant setzt den
+ *   Countdown zurück, der Container ist sofort wieder abrufbar.
  * - Sperrfeuer: Granaten in einem Kreis nach einer Vorwarnzeit; es trifft auch Operator.
  */
 export const SUPPORT = {
-  supply: { displayName: 'Nachschubabwurf', delaySeconds: 6, crushRadius: 2.2, crushDamage: 400,
-    contents: ['ammo', 'ammo', 'stims', 'grenades'] as const },
+  supply: { displayName: 'MULE sofort bereit' },
   barrage: { displayName: 'Sperrfeuer', delaySeconds: 6, radius: 12, shells: 10, spanSeconds: 3.2, baseDamage: 230, blastRadius: 5.5 },
   /** Mindestabstand zwischen zwei Abrufen des Trupps. */
   cooldownSeconds: 2,
@@ -236,6 +236,10 @@ export interface SupportCallSnapshot extends PositionXZ {
   readonly operatorId: string;
   readonly calledAt: number;
   readonly arrivesAt: number;
+  /** MULE: Längsachse des Containers (entlang der Blickrichtung des Schützen). */
+  readonly axis?: import('./tacticalDrops.ts').MuleAxis;
+  /** Verstärkung: Operator, die über der Marke abspringen. */
+  readonly operators?: readonly string[];
 }
 
 export interface SupportSnapshot {
@@ -245,6 +249,10 @@ export interface SupportSnapshot {
   calls: SupportCallSnapshot[];
   /** Aufgeklärte Kreise (Funkfenster Aufklärung). */
   intel: (PositionXZ & { radius: number })[];
+  /** Teamcountdowns: Gerät → Tick, ab dem es für den Trupp wieder bereit ist. Absent: alle bereit. */
+  cooldowns?: Partial<Record<import('./tactical.ts').TacticalId, number>>;
+  /** Gelandete MULE-Container (bleiben bis zum Einsatzende). */
+  mules?: import('./tacticalDrops.ts').MuleSnapshot[];
 }
 
 export interface StructureSnapshot extends PositionXZ {

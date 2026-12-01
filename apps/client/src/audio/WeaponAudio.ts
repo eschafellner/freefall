@@ -392,31 +392,48 @@ export class WeaponAudio {
     const voice = this.voice(`${owner}-dart`, source, listener, own, .32, own ? .72 : .55, PRIORITY.combat);
     if (!voice) return;
     const { at } = voice;
-    this.noise(voice, at, .012, 'bandpass', 3800, 3, .45, .0004);
-    this.noise(voice, at + .004, .17, 'bandpass', 2600, 1.2, .4, .002, 850);
-    this.tone(voice, at, .07, 540, 170, .26, 'triangle');
-    this.tone(voice, at + .13, .07, 2150, 2150, .07);
+    // Dumpfes Druckluft-„Plopp“: tiefer Stoß, gedämpfter Luftausstoß, leises Klacken des Verschlusses.
+    this.noise(voice, at, .025, 'lowpass', 1300, .7, .5, .0006, 420);
+    this.noise(voice, at + .004, .18, 'bandpass', 650, .9, .3, .003, 240);
+    this.tone(voice, at, .11, 185, 62, .42, 'sine', true);
+    this.tone(voice, at + .018, .05, 360, 230, .07, 'triangle');
   }
 
   /**
-   * Orbitalschlag: Zu der Explosion der Granaten kommt ein tiefer Überdruckschlag, ein sattes Krachen und ein langes
+   * Orbitalschlag: Zu der Explosion der Granaten kommt ein martialischer Einschlag. Ein harter Überschallknall, dann der
+   * Aufprall mit gesättigtem Tiefbass und einem stark verlangsamten Geschützdonner, das Echo vom Gelände und ein langes
    * Grollen, das über das ganze Gelände rollt (hörbar bis an die Grenze der Hörweite).
    */
   orbitalImpact(source: SoundSource, listener: Listener, distance: number): void {
-    const voice = this.voice('orbital', source, listener, false, 5.6, 1.15, PRIORITY.combat + 20);
+    const voice = this.voice('orbital', source, listener, false, 7, 1.25, PRIORITY.combat + 20);
     if (!voice) return;
     const { at, blend } = voice;
     const near = 1 - blend;
-    this.tone(voice, at, 1.5, 64, 22, .95, 'sine', true);
-    this.tone(voice, at + .01, .9, 118, 40, .55, 'sine', true);
-    this.noise(voice, at, .4, 'lowpass', 3200 - 1800 * blend, .7, .55 + .4 * near, .001, 160);
-    this.noise(voice, at + .06, 4.4, 'lowpass', 320, .5, .5 + .25 * blend, .18, 55);
-    this.noise(voice, at + .9 + .3 * blend, 2.6, 'lowpass', 240, .5, .22 + .12 * blend, .3, 70);
-    if (distance < 40) {
+    // Überschallknall des Geschosses, unmittelbar vor dem Aufprall.
+    this.noise(voice, at, .035, 'highpass', 1400 - 700 * blend, .6, .25 + .45 * near, .0004);
+    const hit = at + .05;
+    // Aufprall: Druckstoß, Tiefbass, Krachen.
+    this.tone(voice, hit, .4, 170, 42, 1, 'sine', true);
+    this.tone(voice, hit, 2, 58, 18, 1, 'sine', true);
+    this.tone(voice, hit + .01, 1.3, 96, 30, .7, 'triangle', true);
+    this.noise(voice, hit, .7, 'lowpass', 2600 - 1500 * blend, .8, .8 + .2 * near, .001, 110);
+    this.noise(voice, hit + .02, .5, 'bandpass', 320, .9, .6, .004, 90);
+    // Geschützdonner aus der Aufnahme, stark verlangsamt: echte Textur statt reinem Rauschen.
+    const report = this.recording(WEAPON_RECORDINGS.rifle.near[0]);
+    if (report) this.sample(voice, report, .3, .95, .05);
+    const distant = this.recording(WEAPON_RECORDINGS.rifle.distant);
+    if (distant) this.sample(voice, distant, .24, .8, .42 + .2 * blend);
+    // Echo vom Gelände: ein zweiter, dumpferer Schlag.
+    this.tone(voice, hit + .45 + .2 * blend, 1, 64, 22, .5, 'sine', true);
+    this.noise(voice, hit + .45 + .2 * blend, 1, 'lowpass', 520, .6, .35, .02, 80);
+    // Grollen.
+    this.noise(voice, hit + .08, 5, 'lowpass', 300, .5, .6 + .25 * blend, .2, 45);
+    this.noise(voice, hit + 1 + .3 * blend, 3, 'lowpass', 220, .5, .3 + .12 * blend, .3, 60);
+    if (distance < 60) {
       // Nah: Erde und Steine regnen lange nach.
-      for (let i = 0; i < 16; i++) {
-        this.noise(voice, at + .5 + i * .13 + this.rand() * .2, .03 + this.rand() * .05, 'bandpass', 900 + this.rand() * 1800, 2,
-          .2 * (1 - distance / 40) * (1 - i / 20), .002);
+      for (let i = 0; i < 18; i++) {
+        this.noise(voice, hit + .5 + i * .13 + this.rand() * .2, .03 + this.rand() * .06, 'bandpass', 600 + this.rand() * 1400, 1.6,
+          .22 * (1 - distance / 60) * (1 - i / 22), .002);
       }
     }
   }

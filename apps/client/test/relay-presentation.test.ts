@@ -26,11 +26,11 @@ test('the uplink line names the incoming breach direction and the ready radio wi
   const mission = { ...base,
     nests: [{ id: 1, x: alpha.x + 30, z: alpha.z - 30, rotation: 0, hp: 1, maxHp: 1, state: 'EMERGING', breachId: 1, startedAt: 0, opensAt: 0,
       destroyedAt: 0, lastHitAt: 0, lastSpawnAt: 0, exit: 0 }],
-    support: { charges: { supply: 1 }, calls: [{ id: 1, kind: 'barrage', operatorId: 'a', x: 0, z: 0, calledAt: 990, arrivesAt: 1090 }], intel: [] },
+    support: { charges: { barrage: 1 }, calls: [{ id: 1, kind: 'barrage', operatorId: 'a', x: 0, z: 0, calledAt: 990, arrivesAt: 1090 }], intel: [] },
   } as unknown as MissionSnapshot;
   const alerts = stagedAlerts(mission, 1000);
   assert.ok(alerts.some(({ label, value }) => label === 'Kontakt' && value === 'Nordost'));
-  assert.ok(alerts.some(({ label, value }) => label === 'Funkfenster' && value?.includes('Nachschubabwurf ×1')));
+  assert.ok(alerts.some(({ label, value }) => label === 'Funkfenster' && value?.includes('Sperrfeuer ×1')));
   assert.ok(alerts.some(({ label, value }) => label === SUPPORT.barrage.displayName && value === 'Einschlag in 3 s'));
 });
 

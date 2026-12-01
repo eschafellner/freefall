@@ -38,12 +38,12 @@ Alle Bedienpunkte sind von der Landezone aus erreichbar. Das prüft der Generato
 
 ## Funkfenster
 
-Welches Fenster ein Relais öffnet, legt der Auftrag fest (Entscheidung 28.11.2026). In Bodenbruch und im Generator öffnet das erste Hauptrelais Aufklärung und Nachschubabwurf, jedes weitere Sperrfeuer.
+Welches Fenster ein Relais öffnet, legt der Auftrag fest (Entscheidung 28.11.2026). In Bodenbruch und im Generator öffnet das erste Hauptrelais Aufklärung und Nachschub, jedes weitere Sperrfeuer. Seit 01.12.2026 ist der Nachschub der MULE, ein Teamgerät mit eigenem Countdown ([Taktikausrüstung](TAKTIKAUSRUESTUNG.md#mule--modular-utility-logistics-equipment)): Der Nachschub-Grant setzt diesen Countdown zurück, statt eine Ladung zu geben.
 
 | Fenster | Wirkung | Muster |
 | --- | --- | --- |
 | Aufklärung | Die Lagekarte zeigt im Umkreis von 150 m um das Relais Nester (rote Kreuze) und Fundorte. | – |
-| Nachschubabwurf | Eine Kapsel landet 6 s nach dem Abruf an der eigenen Markierung. Sie zerquetscht Gegner im Umkreis von 2,2 m und legt zwei Munitionsboxen, einen Erste-Hilfe-Kasten und eine Granatenkiste aus. | 1-4-7-8-9 |
+| Nachschub (MULE) | Setzt den Countdown des MULE zurück. Der 40-Fuß-Container landet 5 s nach dem Abruf am Pfeil, zerquetscht alles darunter, bleibt als Deckung liegen; jeder Operator füllt dort zweimal voll auf. | 1-4-7-8-9 |
 | Sperrfeuer | Nach 6 s schlagen 10 Granaten über 3,2 s in 12 m Radius ein (230 Schaden, 5,5 m Radius). Sie treffen auch Operator, Convicts und den eigenen Mast. | 1-5-9-6-3 |
 
 Seit 01.12.2026 wird über die [Taktikausrüstung](TAKTIKAUSRUESTUNG.md) abgerufen: STRG, Muster zeichnen, mit der OBD-7 das Ziel markieren. Die Tasten T und F und der Abruf an die Markierung sind entfallen. Die Ladungen gelten für den ganzen Trupp, der Schuss verbraucht eine, zwischen zwei Abrufen liegen mindestens 2 s (Funk belegt). Ein Pfeil ohne gültiges Ziel gibt die Ladung zurück. Server: `apps/server/src/mission/Support.ts` (Ladungen, Funkabstand, Abrufe) und `Tactical.ts` (Muster, Pfeil). Das Sperrfeuer nutzt den Granatenpfad (`Grenades.drop`), deshalb gelten Deckung, Friendly Fire und die Explosionsdarstellung wie bei Handgranaten.
@@ -58,7 +58,7 @@ Seit 29.11.2026 erzeugt `apps/client/src/audio/ObjectiveAudio.ts` die Missionskl
 | Uplink-Ton | Datentakt bei laufendem Uplink, die Tonhöhe steigt mit dem Fortschritt; er setzt aus, solange der Uplink steht | am Mast, bis 60 m |
 | Sperrfeuer-Vorwarnung | Zweiton-Warnung beim Abruf über Funk, für den ganzen Trupp | Funk |
 | Pfeifen | Vor jeder zweiten Granate des Sperrfeuers, 1,15 s bis zum Einschlag | am Ziel, bis 130 m |
-| Kapsel | Anflugrauschen 2,4 s vor dem Aufschlag, dann ein schwerer Aufprall | am Ziel, bis 150 m |
+| MULE | tiefes Anflugrauschen vor dem Aufschlag, dann Blech und Boden (`slam`), Wände knarren und schlagen auf (`clank`) | am Ziel, bis 200 m |
 | Peilton | Signalpeiler der Datensperre: piept alle 1,6 s bei schwachem bis alle 0,22 s bei vollem Signal und wird dabei etwas höher; nur der lebende Operator selbst hört ihn | Interface |
 
 Der Hörtest in den Audio-Einstellungen („Zielklänge anhören“) spielt alle Zielklänge nacheinander ohne Raumposition ab und nennt den laufenden Klang auf dem Knopf.

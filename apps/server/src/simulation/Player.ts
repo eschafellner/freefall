@@ -110,6 +110,7 @@ export function respawnPlayer(player: SimPlayer, tick: number): void {
   refillPlayer(player);
   player.pendingEquipment = undefined;
   player.pendingResupply = undefined;
+  player.drop = undefined;
   // Inputs queued during the previous life must not move the new one.
   clearMoves(player);
   player.protectedUntil = tick + player.loadout.respawnProtectionTicks;
