@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { DIFFICULTY_REGISTRY, PLANET_REGISTRY, levelProgress } from '@freefall/shared';
+import { DIFFICULTY_REGISTRY, levelProgress, planetDisplayName } from '@freefall/shared';
 import type { AccountProfile, MissionHistoryEntry } from '@freefall/shared';
 import { AccountError, missionHistory } from '../account/AccountClient.ts';
 import { ResourceBar, ResourceGain } from './Resources.tsx';
@@ -50,7 +50,7 @@ export function ServiceRecord({ token, account, onBack }: { token: string; accou
         </div>
         <div className="record-meta">
           <span>{date.format(entry.finishedAt)}</span>
-          {entry.planetId && <span>{PLANET_REGISTRY.get(entry.planetId)?.displayName ?? entry.planetId}</span>}
+          {entry.planetId && <span>{planetDisplayName(entry.planetId) ?? entry.planetId}</span>}
           <span>{DIFFICULTY_REGISTRY.get(entry.difficultyId)?.displayName ?? entry.difficultyId}</span>
         </div>
         <div className="record-meta">

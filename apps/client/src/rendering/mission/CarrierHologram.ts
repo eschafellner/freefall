@@ -1,8 +1,12 @@
 import * as T from 'three';
+import { GALAXY, GALAXY_PLANETS, galaxyNeighbours, mapState, planetSector, routeStatus } from '@freefall/shared';
+import type { GalaxyPlanet } from '@freefall/shared';
+import { BAND_RADII, BIOME_STYLES, RING_RADII, STATE_LABELS, SWARM_SECTORS, sectorAngles } from '../../ui/galaxyView.ts';
 import { glow } from './CarrierSpace.ts';
 
 const TEAL = new T.Color(0x52f0dc);
 const ALERT = new T.Color(0xff6a2c);
+const WHITE = new T.Color(1, 1, 1);
 
 function mapTexture(): T.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -60,8 +64,62 @@ const additive = (color: T.ColorRepresentation, opacity: number, side: T.Side = 
 });
 
 /**
- * Projection of Dev' Ault above the mission console: scanned globe with coastlines, atmosphere halo, landing zone,
- * orbit lanes with the carrier and the Albatross, data panels, a projector beam with rising motes and a real light.
+ * Height and radius (m) of the galaxy disc. It leans towards the console side (+z) so the squad on deck sees its face
+ * instead of its edge; the globe floats above it once a planet is chosen.
+ */
+const DISC_Y = 1.95;
+const DISC_RADIUS = 1.5;
+const DISC_TILT = .5;
+const GLOBE_Y = 3.02;
+const ZOOM = 2.7;
+const STATE_COLORS = {
+  continuance: 0x52f0dc, contested: 0xffc046, swarm: 0xff4a2a, hinterland: 0x2f8f86, capital: 0xf2d27a,
+} as const;
+const ROUTE_COLORS = { secure: 0x3fb8ab, front: 0xff7a3a, swarm: 0xb8321c, border: 0xd8f6ff, core: 0xf2d27a } as const;
+
+/** Fades everything of the disc towards its rim, so the zoomed map stays inside the projection circle. */
+const FADE_VERTEX = /* glsl */ `
+  uniform vec3 center; uniform float radius; varying float vFade;
+  float discFade(vec3 world) { return 1. - smoothstep(radius * .8, radius, length(world - center)); }`;
+
+function discPoint(planet: GalaxyPlanet): T.Vector3 {
+  const angle = planet.position.angle * Math.PI / 180, radius = planet.position.radius * DISC_RADIUS;
+  return new T.Vector3(Math.cos(angle) * radius, 0, -Math.sin(angle) * radius);
+}
+
+function panelLines(planet: GalaxyPlanet | undefined): [string, string[]][] {
+  const albatross: [string, string[]] = ['ALBATROSS 02', ['STATUS    ANGEDOCKT', 'FALLZEIT  ~20 S', 'HÜLLE     100 %']];
+  if (!planet) {
+    const swarm = GALAXY.planets.filter(({ control }) => control === 'swarm').length;
+    const contested = GALAXY.planets.filter(({ control }) => control === 'contested').length;
+    return [
+      ['LAGEKARTE', ['CONTINUANCE ARMED FORCES', `${GALAXY.planets.length - 1} WELTEN · ${GALAXY.sectors.length} SEKTOREN`, 'FRONT  VESPERWEITE']],
+      ['SCHWARMGEBIET', [`GEHALTEN  ${swarm} WELTEN`, `UMKÄMPFT  ${contested} WELTEN`, 'KRIECHGEFLECHT AKTIV']],
+      albatross,
+    ];
+  }
+  if (planet.id === GALAXY.centerId) return [
+    ["DEV' AULT", ['ORBIT     412 KM', 'SCHWERKRAFT 1,08 G', 'ATMOSPHÄRE ATEMBAR']],
+    ['OP. BODENBRUCH', ['LANDEZONE  ALPHA-3', 'SCHWARMAKTIVITÄT HOCH', 'RELAIS     OFFLINE']],
+    albatross,
+  ];
+  const sector = planetSector(planet);
+  const links = galaxyNeighbours(planet.id);
+  const biome = planet.biome ? BIOME_STYLES[planet.biome]?.label : undefined;
+  return [
+    [planet.displayName.toUpperCase(), [`SEKTOR    ${sector?.id ?? '–'}`, (sector?.name ?? '').toUpperCase(), `BIOM      ${(biome ?? 'unerkundet').toUpperCase()}`]],
+    ['EINSATZ', [`KONTROLLE ${STATE_LABELS[mapState(planet)].toUpperCase()}`,
+      `ROUTEN    ${links.filter(({ control }) => control === 'continuance').length} EIGEN · ${links.filter(({ control }) => control === 'swarm').length} SCHWARM`,
+      'SCHWARMAKTIVITÄT HOCH']],
+    albatross,
+  ];
+}
+
+/**
+ * Projection above the mission console (docs/GALAXIEKARTE.md, G4): the galaxy as a flat disc with rings, routes, planets
+ * and the creep over the swarm sectors. Once the squad has chosen a planet, the disc zooms onto it and the scanned globe
+ * appears above it in the colours of its biome (teal for Dev' Ault). Also: orbit lanes with the carrier and the Albatross,
+ * data panels, a projector beam with rising motes and a real light.
  */
 export class CarrierHologram {
   readonly root = new T.Group();
@@ -77,6 +135,22 @@ export class CarrierHologram {
   private readonly halo: T.Sprite;
   private readonly zone: T.Group;
   private readonly color = new T.Color();
+  private readonly globeColor = new T.Color();
+  private readonly biomeColor = new T.Color(TEAL);
+  /** Galaxy disc: `galaxy` holds the tilt, `spin` turns slowly about the disc normal, `map` carries content and zoom. */
+  private readonly galaxy = new T.Group();
+  private readonly spin = new T.Group();
+  private readonly map = new T.Group();
+  private readonly discMaterials: T.ShaderMaterial[] = [];
+  private readonly marker: T.Group;
+  private readonly uplink: T.Mesh;
+  private readonly centre = new T.Vector3();
+  /** Disc position of the chosen planet; kept after deselection so the zoom-out stays smooth. */
+  private readonly focus = new T.Vector3();
+  private planetId?: string;
+  private zoom = 1;
+  private show = 0;
+  private last = 0;
 
   constructor() {
     const height = 2.48;
@@ -213,16 +287,11 @@ export class CarrierHologram {
     motes.frustumCulled = false;
     this.extras.add(motes);
 
-    // Floating mission panels around the globe.
+    // Floating mission panels around the projection; their text follows the chosen planet.
     this.panels = new T.Group();
     this.panels.position.y = height + .1;
-    const texts: [string, string[]][] = [
-      ["DEV' AULT", ['ORBIT     412 KM', 'SCHWERKRAFT 1,08 G', 'ATMOSPHÄRE ATEMBAR']],
-      ['OP. BODENBRUCH', ['LANDEZONE  ALPHA-3', 'SCHWARMAKTIVITÄT HOCH', 'RELAIS     OFFLINE']],
-      ['ALBATROSS 02', ['STATUS    ANGEDOCKT', 'FALLZEIT  ~20 S', 'HÜLLE     100 %']],
-    ];
-    texts.forEach(([title, lines], i) => {
-      const material = new T.MeshBasicMaterial({ map: panelTexture(title, lines), transparent: true, opacity: .85,
+    panelLines(undefined).forEach((_, i, texts) => {
+      const material = new T.MeshBasicMaterial({ transparent: true, opacity: .85,
         blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide, fog: false, toneMapped: false });
       const panel = new T.Mesh(new T.PlaneGeometry(1.1, .55), material);
       const angle = i / texts.length * Math.PI * 2;
@@ -230,7 +299,156 @@ export class CarrierHologram {
       panel.rotation.y = angle;
       this.panels.add(panel);
     });
+    this.writePanels();
     this.extras.add(this.panels);
+
+    // Galaxy disc.
+    const fadeUniforms = () => ({ center: { value: new T.Vector3() }, radius: { value: DISC_RADIUS * 1.07 }, tint: { value: new T.Color(1, 1, 1) } });
+    const lineMaterial = (opacity: number) => {
+      const material = new T.ShaderMaterial({
+        uniforms: { ...fadeUniforms(), opacity: { value: opacity } },
+        vertexShader: FADE_VERTEX + /* glsl */ `
+          attribute vec3 color; varying vec3 vColor;
+          void main() {
+            vec4 world = modelMatrix * vec4(position, 1.);
+            vFade = discFade(world.xyz); vColor = color;
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform float opacity; uniform vec3 tint; varying vec3 vColor; varying float vFade;
+          void main() { gl_FragColor = vec4(vColor * tint * opacity * vFade, 1.); }`,
+        transparent: true, blending: T.AdditiveBlending, depthWrite: false,
+      });
+      this.discMaterials.push(material);
+      return material;
+    };
+    const lines = (segments: number[], colors: number[], opacity: number) => {
+      const geometry = new T.BufferGeometry();
+      geometry.setAttribute('position', new T.Float32BufferAttribute(segments, 3));
+      geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+      const mesh = new T.LineSegments(geometry, lineMaterial(opacity));
+      mesh.frustumCulled = false;
+      return mesh;
+    };
+    const color = new T.Color();
+    const push = (list: number[], hex: number, count = 1) => {
+      color.setHex(hex);
+      for (let i = 0; i < count; i++) list.push(color.r, color.g, color.b);
+    };
+    // Rings, band limits and the eight wedge lines.
+    const guide: number[] = [], guideColors: number[] = [];
+    const circles = [...RING_RADII.map((radius) => [radius, true] as const), [BAND_RADII.K[0], false] as const, [BAND_RADII.R[1], false] as const];
+    for (const [radius, dashed] of circles) {
+      for (let k = 0; k < 96; k++) {
+        const a = k / 96 * Math.PI * 2, b = (k + 1) / 96 * Math.PI * 2;
+        if (dashed && k % 2) continue;
+        guide.push(Math.cos(a) * radius * DISC_RADIUS, 0, Math.sin(a) * radius * DISC_RADIUS, Math.cos(b) * radius * DISC_RADIUS, 0, Math.sin(b) * radius * DISC_RADIUS);
+        push(guideColors, 0x2f8f86, 2);
+      }
+    }
+    for (let k = 0; k < 8; k++) {
+      const a = (k * 45 - 45) * Math.PI / 180;
+      guide.push(Math.cos(a) * BAND_RADII.K[0] * DISC_RADIUS, 0, -Math.sin(a) * BAND_RADII.K[0] * DISC_RADIUS,
+        Math.cos(a) * BAND_RADII.R[1] * DISC_RADIUS, 0, -Math.sin(a) * BAND_RADII.R[1] * DISC_RADIUS);
+      push(guideColors, k % 2 ? 0x1f5f59 : 0x3fb8ab, 2);
+    }
+    this.map.add(lines(guide, guideColors, .5));
+    // Routes, coloured by status.
+    const routes: number[] = [], routeColors: number[] = [];
+    for (const route of GALAXY.routes) {
+      const a = discPoint(GALAXY_PLANETS.get(route.a)!), b = discPoint(GALAXY_PLANETS.get(route.b)!);
+      routes.push(a.x, .004, a.z, b.x, .004, b.z);
+      const status = route.kind === 'route' ? routeStatus(route) : route.kind;
+      push(routeColors, ROUTE_COLORS[status], 2);
+    }
+    this.map.add(lines(routes, routeColors, .85));
+    // Creep: red, vein-patterned ring segments over the swarm sectors.
+    const creep = new T.ShaderMaterial({
+      uniforms: { ...fadeUniforms(), time: { value: 0 } },
+      vertexShader: FADE_VERTEX + /* glsl */ `
+        varying vec2 vMap;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.);
+          vFade = discFade(world.xyz); vMap = position.xy;
+          gl_Position = projectionMatrix * viewMatrix * world;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 tint; uniform float time; varying vec2 vMap; varying float vFade;
+        void main() {
+          vec2 p = vMap * 9.;
+          float veins = abs(sin(p.x * 1.7 + sin(p.y * 2.3) * 1.6) * sin(p.y * 1.9 + sin(p.x * 1.3 + time * .2) * 1.4));
+          float web = smoothstep(.12, 0., veins) + .18;
+          gl_FragColor = vec4(vec3(1., .22, .1) * tint * web * .32 * vFade, 1.);
+        }`,
+      transparent: true, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide,
+    });
+    this.discMaterials.push(creep);
+    for (const sector of SWARM_SECTORS) {
+      const [from, to] = sectorAngles(sector);
+      const [inner, outer] = BAND_RADII[sector.band];
+      const mesh = new T.Mesh(new T.RingGeometry(inner * DISC_RADIUS, outer * DISC_RADIUS, 24, 1, from * Math.PI / 180, (to - from) * Math.PI / 180), creep);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.position.y = -.004;
+      this.map.add(mesh);
+    }
+    // Planets as glowing points: colour and size by state.
+    const positions: number[] = [], colors: number[] = [], sizes: number[] = [];
+    for (const planet of GALAXY.planets) {
+      const point = discPoint(planet), state = mapState(planet);
+      positions.push(point.x, .01, point.z);
+      push(colors, STATE_COLORS[state]);
+      sizes.push(state === 'capital' ? 3.2 : state === 'contested' ? 2.4 : state === 'hinterland' ? 1 : 1.35);
+    }
+    const planetGeometry = new T.BufferGeometry();
+    planetGeometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+    planetGeometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+    planetGeometry.setAttribute('size', new T.Float32BufferAttribute(sizes, 1));
+    const points = new T.ShaderMaterial({
+      uniforms: { ...fadeUniforms(), pixelRatio: { value: 1 }, zoom: { value: 1 } },
+      vertexShader: FADE_VERTEX + /* glsl */ `
+        attribute vec3 color; attribute float size; uniform float pixelRatio, zoom; varying vec3 vColor;
+        void main() {
+          vec4 world = modelMatrix * vec4(position, 1.);
+          vFade = discFade(world.xyz); vColor = color;
+          vec4 view = viewMatrix * world;
+          gl_PointSize = view.z < -.3 ? min(size * (.75 + .25 * zoom) * pixelRatio * 20. / -view.z, 26. * pixelRatio) : 0.;
+          gl_Position = projectionMatrix * view;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 tint; varying vec3 vColor; varying float vFade;
+        void main() {
+          float d = length(gl_PointCoord - .5);
+          float core = smoothstep(.22, .12, d), halo = smoothstep(.5, .1, d) * .55;
+          gl_FragColor = vec4(vColor * tint * (core * 1.6 + halo) * vFade, 1.);
+        }`,
+      transparent: true, blending: T.AdditiveBlending, depthWrite: false,
+    });
+    this.discMaterials.push(points);
+    const planets = new T.Points(planetGeometry, points);
+    planets.frustumCulled = false;
+    this.map.add(planets);
+    // Marker of the chosen planet and the uplink beam to the globe.
+    this.marker = new T.Group();
+    const markerMaterial = additive(0xffc046, .9, T.DoubleSide);
+    for (const [inner, outer] of [[.07, .085], [.12, .128]]) {
+      const ring = new T.Mesh(new T.RingGeometry(inner, outer, 40), markerMaterial);
+      ring.rotation.x = -Math.PI / 2;
+      this.marker.add(ring);
+    }
+    this.marker.visible = false;
+    this.map.add(this.marker);
+    this.uplink = new T.Mesh(new T.CylinderGeometry(.012, .05, GLOBE_Y - DISC_Y - .55, 12, 1, true), additive(0xffc046, .35, T.DoubleSide));
+    this.uplink.position.y = (GLOBE_Y - .55 + DISC_Y) / 2;
+    this.spin.add(this.map);
+    this.galaxy.add(this.spin);
+    const base = new T.Mesh(new T.CircleGeometry(DISC_RADIUS * 1.1, 64), additive(TEAL, .16));
+    (base.material as T.MeshBasicMaterial).map = glow([[0, 'rgba(255,255,255,.4)'], [.7, 'rgba(255,255,255,.12)'], [1, 'rgba(0,0,0,0)']]).map;
+    this.tinted.push(base.material as T.MeshBasicMaterial);
+    base.rotation.x = -Math.PI / 2;
+    base.position.y = -.01;
+    this.galaxy.add(base);
+    this.galaxy.position.y = DISC_Y;
+    this.galaxy.rotation.x = DISC_TILT;
 
     const pool = new T.Mesh(new T.CircleGeometry(3.6, 48), additive(TEAL, .5));
     (pool.material as T.MeshBasicMaterial).map = glow([[0, 'rgba(255,255,255,.5)'], [.5, 'rgba(255,255,255,.12)'], [1, 'rgba(0,0,0,0)']]).map;
@@ -238,25 +456,83 @@ export class CarrierHologram {
     pool.rotation.x = -Math.PI / 2;
     pool.position.y = .02;
     this.light.position.y = height;
-    this.root.add(this.globe, this.halo, cone, this.extras, pool, this.light);
+    this.root.add(this.globe, this.halo, cone, this.extras, pool, this.light, this.galaxy, this.uplink);
   }
 
-  /** `alert` turns the projection orange while the drop alarm runs; `low` drops the optional layers. */
-  update(now: number, alert: number, low: boolean, pixelRatio: number): void {
+  private writePanels(): void {
+    const texts = panelLines(GALAXY_PLANETS.get(this.planetId ?? ''));
+    this.panels.children.forEach((child, i) => {
+      const material = (child as T.Mesh).material as T.MeshBasicMaterial;
+      material.map?.dispose();
+      material.map = panelTexture(...texts[i]);
+      material.needsUpdate = true;
+    });
+  }
+
+  /**
+   * `alert` turns the projection orange while the drop alarm runs; `low` drops the optional layers. `planetId`: planet of
+   * the chosen mission; the disc zooms onto it and the globe appears in its biome colours.
+   */
+  update(now: number, alert: number, low: boolean, pixelRatio: number, planetId?: string): void {
     const seconds = now / 1000;
+    const dt = Math.min(.1, Math.max(0, (now - (this.last || now)) / 1000));
+    this.last = now;
+    const planet = GALAXY_PLANETS.get(planetId ?? '');
+    if ((planet?.id) !== this.planetId) {
+      this.planetId = planet?.id;
+      this.writePanels();
+      this.biomeColor.set(planet?.biome ? BIOME_STYLES[planet.biome]?.color ?? TEAL : TEAL);
+      if (planet) {
+        this.focus.copy(discPoint(planet));
+        this.marker.position.copy(this.focus).setY(.012);
+      }
+    }
     this.extras.visible = !low;
     this.color.copy(TEAL).lerp(ALERT, alert);
-    for (const uniform of [this.shader.uniforms.tint, this.beam.uniforms.tint, this.motes.uniforms.tint]) uniform.value.copy(this.color);
+    this.globeColor.copy(this.biomeColor).lerp(ALERT, alert);
+    for (const uniform of [this.beam.uniforms.tint, this.motes.uniforms.tint]) uniform.value.copy(this.color);
+    this.shader.uniforms.tint.value.copy(this.globeColor);
     for (const material of this.tinted) material.color.copy(this.color);
     this.light.color.copy(this.color);
     this.shader.uniforms.time.value = this.beam.uniforms.time.value = this.motes.uniforms.time.value = seconds;
     this.motes.uniforms.pixelRatio.value = pixelRatio;
+
+    // Zoom onto the chosen planet; the globe rises above the disc once the zoom is under way.
+    const follow = Math.min(1, dt * 2.2);
+    this.zoom += ((planet ? ZOOM : 1) - this.zoom) * follow;
+    this.show += ((planet ? 1 : 0) - this.show) * follow;
+    // Disc point p ends up at p * zoom + offset; at full zoom the chosen planet sits on the projector axis.
+    const shift = -this.zoom * (this.zoom - 1) / (ZOOM - 1);
+    this.map.scale.setScalar(this.zoom);
+    this.map.position.set(this.focus.x * shift, 0, this.focus.z * shift);
+    this.spin.rotation.y = seconds * .035;
+    this.marker.visible = !!planet;
+    this.marker.scale.setScalar((.85 + .3 * (.5 + .5 * Math.sin(seconds * 3.4))) / this.zoom);
+    this.uplink.visible = this.show > .05;
+    this.uplink.scale.set(1, Math.max(.01, this.show), 1);
+    (this.uplink.material as T.MeshBasicMaterial).opacity = .3 * this.show * (.75 + .25 * Math.sin(seconds * 5));
+    this.galaxy.getWorldPosition(this.centre);
+    for (const material of this.discMaterials) {
+      material.uniforms.center.value.copy(this.centre);
+      material.uniforms.tint.value.copy(WHITE).lerp(ALERT, alert * .8);
+      if (material.uniforms.time) material.uniforms.time.value = seconds;
+      if (material.uniforms.pixelRatio) material.uniforms.pixelRatio.value = pixelRatio;
+      if (material.uniforms.zoom) material.uniforms.zoom.value = this.zoom;
+    }
+
+    this.globe.visible = this.halo.visible = this.show > .02;
+    this.globe.scale.setScalar(.62 * this.show);
     this.globe.rotation.y = seconds * .2;
-    this.globe.position.y = 2.46 + Math.sin(seconds * 1.3) * .05;
+    this.globe.position.y = GLOBE_Y + Math.sin(seconds * 1.3) * .04;
     this.halo.position.y = this.globe.position.y;
+    this.halo.scale.setScalar(4.4 * .62 * this.show);
+    for (const lane of this.orbits) if (lane.parent === this.extras) {
+      lane.scale.setScalar(.66 * Math.max(.001, this.show));
+      lane.position.y = this.globe.position.y;
+    }
     const pulse = .5 + .5 * Math.sin(seconds * 4.2);
     this.zone.scale.setScalar(.8 + pulse * .6);
-    this.halo.material.opacity = .32 + .08 * Math.sin(seconds * 2.1) + alert * .15 * pulse;
+    this.halo.material.opacity = (.32 + .08 * Math.sin(seconds * 2.1) + alert * .15 * pulse) * this.show;
     this.light.intensity = 14 + 3 * Math.sin(seconds * 2.1) + Math.sin(seconds * 31) * .6 + alert * 8 * pulse;
     for (const lane of this.orbits) lane.rotation.y = seconds * lane.userData.speed;
     this.panels.rotation.y = -seconds * .09;

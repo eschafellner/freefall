@@ -5,10 +5,10 @@ import { WORLD_PROFILES, generateWorld, restoreWorld } from '@freefall/shared';
 import { createLighting } from '../src/rendering/environment/Lighting.ts';
 
 const referenceWorlds = [
-  ['green-plains', 17, '5123f4da744d179c'],
-  ['desert', 31, '7e105321f0dffdd7'],
-  ['ice', 48, 'f444cc62fb8b9c8d'],
-  ['forest', 63, 'ead955e20c1372de'],
+  ['green-plains', 17, '94ec1b3231299c07'],
+  ['desert', 31, '03541963ee934855'],
+  ['ice', 48, 'ae7e6707d9a2c1b0'],
+  ['forest', 63, '2daf55f434d2dd05'],
 ] as const;
 
 test('every generated planet has a distinct, readable atmosphere and retains its v4 world identity', () => {
@@ -34,7 +34,7 @@ test('every generated planet has a distinct, readable atmosphere and retains its
     const { identity } = generateWorld(id, seed)!;
     assert.equal(identity.id, 'world.generated.' + hash);
     const restored = restoreWorld(JSON.parse(JSON.stringify(identity)))!;
-    assert.equal(WORLD_PROFILES.get(restored.identity.planetId)?.atmosphere.id, atmosphere.id);
+    assert.equal(WORLD_PROFILES.get(restored.identity.biome)?.atmosphere.id, atmosphere.id);
   }
   assert.equal(ids.size, referenceWorlds.length);
 });

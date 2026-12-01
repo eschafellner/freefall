@@ -2,8 +2,8 @@ import { isDeepStrictEqual } from 'node:util';
 import {
   ALBATROSS, BALANCE, MAX_ENEMIES, MISSION_GENERATOR_VERSION, MISSION_MODIFIERS, MISSION_PLAN_VERSION, MISSION_REGISTRY,
   MISSION_TEMPLATES, OBJECTIVE_TEMPLATES, PLANET_MISSION_PROFILES, PLANET_REGISTRY, SWARM_FACTION_ID, WORLD_REGISTRY,
-  WORLD_PROFILES, balanceHash, deepFreeze, distanceSquared, generateWorld, inAlbatross, isOptionalObjective, isTimeOfDay,
-  landingShip, objectiveDependencies, relayCompound, relayObjective, relayTurn, resolveMissionBalance, restoreWorld, worldMissionProfile,
+  balanceHash, deepFreeze, distanceSquared, generateWorld, inAlbatross, isOptionalObjective, isTimeOfDay,
+  landingShip, objectiveDependencies, planetBiome, relayCompound, relayObjective, relayTurn, resolveMissionBalance, restoreWorld, worldMissionProfile,
 } from '@freefall/shared';
 import type {
   BalanceRegistry, MissionBalance, MissionDefinition, MissionLocation, MissionPlan, MissionTemplate,
@@ -260,7 +260,8 @@ export class MissionGenerator {
   generate(request: GenerationRequest, registry: BalanceRegistry = BALANCE): GenerationResult {
     const start = performance.now();
     const diagnostics: GenerationDiagnostics = { attempts: 0, rejected: [], validationMs: 0, generationMs: 0 };
-    const generated = WORLD_PROFILES.has(request.planetId) && request.worldSeed !== undefined
+    const worldPlanet = planetBiome(request.planetId) !== undefined;
+    const generated = worldPlanet && request.worldSeed !== undefined
       ? generateWorld(request.planetId, request.worldSeed) : undefined;
     const profile = generated ? worldMissionProfile(generated) : this.content.profiles.get(request.planetId);
     const world = generated?.world ?? (profile && this.content.worlds.get(profile.worldId));
@@ -272,7 +273,7 @@ export class MissionGenerator {
     };
     if (!isMissionSeed(request.seed)) return failure('invalid-seed');
     if (request.timeOfDay !== undefined && (!generated || !isTimeOfDay(request.timeOfDay))) return failure('invalid-time-of-day');
-    if ((WORLD_PROFILES.has(request.planetId) || request.worldSeed !== undefined) && !generated) return failure('invalid-world-seed');
+    if ((worldPlanet || request.worldSeed !== undefined) && !generated) return failure('invalid-world-seed');
     if (!profile) return failure('unknown-planet');
     if (!world) return failure('missing-world');
     if (!registry.difficultyById.has(request.difficultyId) || !profile.difficultyIds.includes(request.difficultyId)) return failure('invalid-difficulty');

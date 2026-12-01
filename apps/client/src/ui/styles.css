@@ -826,3 +826,99 @@ kbd { display: inline-block; padding: 2px 4px; color: #fff; font: 10px var(--mon
 .field-alert.info span { color: var(--accent); }
 .intel .intel-brief + h3 { margin-top: 20px; }
 .intel .intel-brief { margin-bottom: 0; }
+
+/* ── Lagekarte · Continuance Armed Forces (Missionskonsole, docs/GALAXIEKARTE.md) ─────────── */
+.galaxy-console { width: min(1360px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); }
+.galaxy-console .terminal-body { grid-template-columns: minmax(0, 1fr) minmax(300px, 360px); gap: 18px 22px; padding: 14px 18px 16px; }
+@media (max-width: 980px) { .galaxy-console .terminal-body { grid-template-columns: 1fr; } }
+.galaxy-column { align-content: stretch; }
+.galaxy-map { display: flex; flex-direction: column; height: min(68dvh, 740px); min-height: 400px; border: 1px solid #ffffff17; user-select: none; }
+.galaxy-viewport { position: relative; flex: 1; min-height: 0; overflow: hidden; background: radial-gradient(circle at 50% 50%, #0d1c26 0%, #070d13 70%); }
+.galaxy-viewport > svg { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; font-family: var(--mono); }
+.galaxy-viewport > svg:active { cursor: grabbing; }
+.galaxy-map .stars circle { fill: #c8d6ff; }
+.galaxy-map .area { opacity: .55; }
+.galaxy-map .area.swarm { opacity: .8; }
+.galaxy-map .creep circle { fill: #8a2614; }
+.galaxy-map .creep path { fill: none; stroke: #c0391f; stroke-linecap: round; stroke-linejoin: round; }
+.galaxy-map .rings circle { fill: none; stroke: #3b4b66; opacity: .6; }
+.galaxy-map .sectors path { fill: transparent; stroke: #7088aa; opacity: .35; }
+.galaxy-map:not(.sector-level) .sectors path { cursor: zoom-in; }
+.galaxy-map:not(.sector-level) .sectors path:hover { fill: #ffffff08; opacity: .7; }
+.galaxy-map .sectors path.current { stroke: #a9c2e8; opacity: .8; }
+.galaxy-map .route { stroke-linecap: round; }
+.galaxy-map .route.secure { stroke: #6f8bb8; opacity: .6; }
+.galaxy-map .route.front { stroke: #e0643c; opacity: .85; }
+.galaxy-map .route.swarm { stroke: #8f3a2a; opacity: .7; }
+.galaxy-map .route.border { stroke: #e0e6f0; opacity: .75; }
+.galaxy-map .route.core { stroke: #f2d27a; opacity: .8; }
+.galaxy-map text { fill: #a9bbd8; text-anchor: middle; paint-order: stroke; stroke: #070b12; stroke-width: .3em; stroke-linejoin: round; pointer-events: none; }
+.galaxy-map .area-labels text { font-weight: 700; letter-spacing: .12em; fill: #c9d6ee; text-transform: uppercase; }
+.galaxy-map .area-labels text.swarm { fill: #ff8a6a; }
+.galaxy-map .area-labels .sub { font-weight: 400; letter-spacing: .08em; fill: #7d8da6; font-size: .62em; }
+.galaxy-map .sector-labels text { fill: #8ea2c2; letter-spacing: .06em; }
+.galaxy-map .planet { cursor: pointer; outline: none; }
+.galaxy-map .planet .hit { fill: transparent; }
+.galaxy-map .planet text { fill: #dbe4f3; }
+.galaxy-map .planet text.strong { fill: #fff4da; font-weight: 700; }
+.galaxy-map .planet text.sub { fill: #f2d27a; }
+.galaxy-map .planet.hinterland text { fill: #8796ad; }
+.galaxy-map .planet.swarm text { fill: #ffb19c; }
+.galaxy-map .planet:hover .glyph, .galaxy-map .planet:focus-visible .glyph { filter: brightness(1.5); }
+.galaxy-map .planet:focus-visible .hit { stroke: #fff4da; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.galaxy-map .focus-ring { fill: none; stroke: #fff4da; }
+.galaxy-map .selection { fill: none; stroke: #ffb02e; animation: galaxy-pulse 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes galaxy-pulse { 50% { opacity: .35; transform: scale(1.12); } }
+[data-reduced-motion='true'] .galaxy-map .selection, [data-reduced-motion='true'] .glyph.contested .pulse { animation: none; }
+.glyph.continuance circle { fill: #1c2738; stroke: #4f8fd6; }
+.glyph.hinterland circle { fill: #18202c; stroke: #5d6f8c; stroke-dasharray: 2 2; opacity: .75; }
+.glyph.swarm path { fill: #3a1c18; stroke: #ff5a3c; stroke-linejoin: round; }
+.glyph.contested .core { fill: #777; stroke: none; }
+.glyph.contested .ring { fill: none; stroke: #ffb02e; }
+.glyph.contested .pulse { fill: none; stroke: #ffb02e; opacity: .5; animation: galaxy-pulse 2.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.glyph.capital .halo { fill: #f2d27a; opacity: .12; stroke: none; }
+.glyph.capital .ring { fill: none; stroke: #ffb02e; opacity: .8; }
+.glyph.capital .core { fill: #1d3a4a; stroke: #f2d27a; }
+.galaxy-crumbs { position: absolute; left: 10px; top: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; max-width: calc(100% - 80px);
+  font: 600 10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: #8ea2c2; pointer-events: none; }
+.galaxy-crumbs > * { pointer-events: auto; padding: 5px 8px; background: #070d13d9; border: 1px solid #ffffff17; }
+.galaxy-crumbs > * + *::before { content: '›'; margin-right: 6px; color: #5d6f8c; }
+.galaxy-crumbs button { color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; }
+.galaxy-crumbs button:hover, .galaxy-crumbs .active { color: #fff4da; }
+.galaxy-crumbs b { color: #fff4da; font-weight: 600; }
+.galaxy-zoom { position: absolute; right: 10px; top: 10px; display: grid; gap: 4px; }
+.galaxy-zoom button { width: 30px; height: 30px; color: #dbe4f3; font: 600 16px var(--mono); background: #070d13d9; border: 1px solid #ffffff24; }
+.galaxy-zoom button:hover { border-color: #ffffff5c; }
+.galaxy-legend { position: absolute; left: 10px; bottom: 10px; display: grid; gap: 4px; margin: 0; padding: 8px 10px; list-style: none;
+  font: 10px var(--mono); color: #a9bbd8; background: #070d13cc; border: 1px solid #ffffff12; pointer-events: none; }
+.galaxy-legend li { display: flex; align-items: center; gap: 7px; }
+.galaxy-legend svg { overflow: visible; }
+.legend-line { display: inline-block; width: 16px; height: 0; border-top: 2px solid #e0643c; }
+.legend-line.border { border-top: 2px dashed #e0e6f0; }
+.galaxy-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 6px 8px; background: #070d13; border-top: 1px solid #ffffff17; }
+.galaxy-quick::before { content: 'Einsätze'; margin-right: 6px; font: 600 9px var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--hud-dim); }
+.galaxy-quick button { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; color: #dbe4f3; font: 600 11px var(--mono);
+  background: #ffffff08; border: 1px solid #ffffff1f; }
+.galaxy-quick button:hover { border-color: #ffb02e99; }
+.galaxy-quick button.active { color: #fff4da; border-color: #ffb02e; background: #ffb02e1f; }
+.capital-dot { width: 9px; height: 9px; border-radius: 50%; background: #1d3a4a; border: 2px solid #f2d27a; }
+.biome-symbol { flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.galaxy-side { gap: 10px; }
+.planet-card { display: grid; gap: 10px; padding: 12px 14px; background: #ffffff07; border: 1px solid #ffffff14; border-left: 3px solid #4f8fd6; }
+.planet-card.contested { border-left-color: #ffb02e; }
+.planet-card.swarm { border-left-color: #ff5a3c; }
+.planet-card.hinterland { border-left-color: #5d6f8c; }
+.planet-card.capital { border-left-color: #f2d27a; }
+.planet-card.overview { border-left-color: var(--accent); }
+.planet-card header { display: flex; align-items: center; gap: 10px; }
+.planet-card header svg { flex: none; overflow: visible; }
+.planet-card header div { display: grid; gap: 3px; }
+.planet-card header strong { font-size: 20px; letter-spacing: -.01em; }
+.planet-card header span { font: 600 10px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--hud-dim); }
+.planet-lore { margin: 0; color: #d3dcd6; font-size: 13px; line-height: 1.5; }
+.planet-card .intel-params { margin: 0; }
+.biome-name { display: inline-flex; align-items: center; gap: 6px; }
+.planet-situation { margin: 0; font: 12px/1.45 var(--mono); color: var(--hud-dim); }
+.planet-situation.contested, .planet-situation.capital { color: #ffd08a; }
+.planet-situation.swarm { color: #ffb19c; }
+.galaxy-order { display: grid; gap: 10px; padding-top: 4px; }

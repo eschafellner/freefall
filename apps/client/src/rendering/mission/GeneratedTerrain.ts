@@ -203,7 +203,7 @@ export class GeneratedTerrain {
   constructor(world: WorldDefinition, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind) {
     const field = world.terrain!;
     const { half, step, cells } = field;
-    const profile = WORLD_PROFILES.get(world.planetId!)!;
+    const profile = WORLD_PROFILES.get(world.biome!)!;
     const { id, surface, chunkCells: tile } = profile;
     const forest = id === FOREST_ID;
     const seed = detailSeed(world);

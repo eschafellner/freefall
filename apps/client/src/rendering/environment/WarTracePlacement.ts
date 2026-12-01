@@ -48,7 +48,7 @@ function routeDistanceSquared(x: number, z: number, a: PositionXZ, b: PositionXZ
  */
 export function placeWarTraces(world: WorldDefinition, reserved: readonly Circle[]): WarTraces {
   const field = world.terrain;
-  if (!field || !world.planetId) return { props: [], decals: [], solids: new Map(), sites: [] };
+  if (!field || !world.biome) return { props: [], decals: [], solids: new Map(), sites: [] };
   const seed = (detailSeed(world) ^ Math.imul(WAR_TRACE_VERSION, 0x6a09e667)) >>> 0;
   let lane = 0;
   const roll = () => worldNoise(seed, lane++, 77);
@@ -141,7 +141,7 @@ export function placeWarTraces(world: WorldDefinition, reserved: readonly Circle
     obstacle.kind === 'rock' && obstacle.halfX < 3.6 && obstacle.halfZ < 3.6)
     .map(({ obstacle, index }) => ({ index, distance: Math.min(...sites.map((site) => Math.hypot(site.x - obstacle.x, site.z - obstacle.z))) }))
     .sort((a, b) => a.distance - b.distance);
-  const quota = world.planetId === FOREST_ID ? 3 : 4;
+  const quota = world.biome === FOREST_ID ? 3 : 4;
   for (const { index } of candidates.slice(0, quota)) solids.set(index, kinds[Math.floor(worldNoise(seed, index, 91) * 3)]);
   return { props, decals, solids, sites };
 }

@@ -634,6 +634,7 @@ export function App() {
     {/* „Boarding freigeben“ kehrt sofort ins Spiel zurück (der Klick ist die Nutzergeste für die Mauserfassung);
       abgebrochen wird das Boarding wieder an der Missionskonsole. */}
     {menu && station === 'console' && mission && <CarrierConsole mission={mission} status={status} close={relock} fault={fault}
+      reducedMotion={cameraPreferences.reducedMotion}
       select={(selection) => game.current?.select(selection)}
       start={() => { game.current?.startMission(); relock(); }} cancel={() => game.current?.cancelBoarding()}/>}
     {menu && station === 'locker' && <LoadoutPanel status={status} apply={(selection) => game.current?.setLoadout(selection)} close={relock} fault={fault}/>}
@@ -687,7 +688,7 @@ export function App() {
                 if (event.target.value) game.current?.debug(`weather:${event.target.value}`);
               }}>
                 <option value="">Wetter wählen</option>
-                {planetWeather(mission.plan.world.planetId).map(({ id }) => <option key={id} value={id}>{id}</option>)}
+                {planetWeather(mission.plan.world.biome).map(({ id }) => <option key={id} value={id}>{id}</option>)}
               </select>
             </label>}
             <button className="secondary" type="button" onClick={() => game.current?.toggleWeather()}>Wetterdarstellung · F4</button>

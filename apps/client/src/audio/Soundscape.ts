@@ -132,7 +132,7 @@ export class Soundscape {
       this.detailReady = false;
       this.nextDetail = profile ? now + (14 + Math.random() * 25) * 1000 : Infinity;
     }
-    const state = atmosphere?.worldId === world?.id && atmosphere?.planetId === planet ? atmosphere : undefined;
+    const state = atmosphere?.worldId === world?.id && atmosphere?.biome === planet ? atmosphere : undefined;
     const current = planet ? resolveWeather(planet, state?.current.weather) : undefined;
     const target = state?.target && planet ? resolveWeather(planet, state.target.weather) : undefined;
     const progress = state ? weatherEase(weatherProgress(state, tick)) : 0;

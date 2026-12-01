@@ -2,7 +2,7 @@ import { NET } from '../config/arena.ts';
 import { BALANCE } from '../balance/defaults.ts';
 import { ALBATROSS_VEHICLE_ID } from '../balance/registry.ts';
 import type { PositionXZ } from '../config/movement.ts';
-import { WORLD_PROFILES } from '../world/PlanetProfiles.ts';
+import { GALAXY, isSelectablePlanet } from '../galaxy/galaxy.ts';
 import { BODENBRUCH } from './missions.ts';
 import type { Obstacle, WorldDefinition } from './missions.ts';
 
@@ -10,13 +10,19 @@ export interface PlanetDefinition {
   id: string;
   displayName: string;
   missions: readonly string[];
+  /** Biomprofil der prozeduralen Welt; fehlt bei Planeten mit fester Mission. */
+  biome?: string;
 }
 
-const devAult: PlanetDefinition = { id: 'dev-ault', displayName: "Dev' Ault", missions: [BODENBRUCH.id] };
-export const PLANET_REGISTRY: ReadonlyMap<string, PlanetDefinition> = new Map([
-  [devAult.id, devAult],
-  ...Array.from(WORLD_PROFILES.values(), ({ id, displayName }): [string, PlanetDefinition] => [id, { id, displayName, missions: [] }]),
-]);
+/**
+ * Am Missionstisch wählbare Planeten, abgeleitet aus der Galaxiekarte: Dev' Ault mit Operation Bodenbruch zuerst, dann die
+ * umkämpften Planeten mit Biom. Der Server lässt nur diese Planeten zu.
+ */
+export const PLANET_REGISTRY: ReadonlyMap<string, PlanetDefinition> = new Map(GALAXY.planets.filter(isSelectablePlanet)
+  .sort((a, b) => a.ring - b.ring)
+  .map(({ id, displayName, mission, biome }): [string, PlanetDefinition] => [id, {
+    id, displayName, missions: mission === BODENBRUCH.id ? [BODENBRUCH.id] : [], ...(biome && { biome }),
+  }]));
 
 const albatross = BALANCE.vehicle(ALBATROSS_VEHICLE_ID);
 

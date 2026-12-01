@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from 'node:crypto';
 import {
   ALBATROSS, BALANCE, BOARDING_TICKS, allowsPostureAction, CARRIER_CONSOLE, CARRIER_SHIP, CARRIER_SPAWN, CARRIER_WORLD, DEPLOYMENT_PHASES,
-  WEATHER_VERSION, WORLD_PROFILES, isTimeOfDay, planetWeather, MISSION_REWARDS, NET, SAMPLE_IDS, missionResourceReward, sampleLimits, spawnPoiLoot, groundHeight, isWorldSeed, PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RESULT_TICKS,
+  WEATHER_VERSION, isTimeOfDay, planetWeather, MISSION_REWARDS, NET, SAMPLE_IDS, missionResourceReward, sampleLimits, spawnPoiLoot, groundHeight, isWorldSeed, PLANET_REGISTRY, PROCEDURAL_CONTRACT_ID, RESULT_TICKS,
   MISSION_PING, NEST_ANATOMY, SUPPORT, canSecureExtraction, creepZones, onCreep, isSupportKind, distanceSquared, inAlbatross, isCarrierScene, isOperatorGrounded, isOptionalObjective, landingShip, missionGround, newPosture, resolveMissionBalance,
 } from '@freefall/shared';
 import type {
@@ -375,8 +375,9 @@ export class MissionInstance extends Battlefield {
         distanceSquared(player, CARRIER_CONSOLE) > CARRIER_CONSOLE.radius ** 2 || !payload || typeof payload !== 'object') return false;
     const { planetId, missionId, difficultyId, seed, templateId, worldSeed, timeOfDay } = payload as Partial<MissionGenerationSelection>;
     if (typeof planetId !== 'string' || typeof difficultyId !== 'string' || !this.registry.difficultyById.has(difficultyId)) return false;
+    // Nur laut Galaxiekarte wählbare Planeten (PLANET_REGISTRY); ein Planet mit Biom erhält eine prozedurale Welt.
     const planet = PLANET_REGISTRY.get(planetId);
-    const generatedWorld = WORLD_PROFILES.has(planetId);
+    const generatedWorld = !!planet?.biome;
     if (timeOfDay !== undefined && (!generatedWorld || !isTimeOfDay(timeOfDay))) return false;
     if (!planet || (!generatedWorld && !planet.missions.includes(this.baseDefinition.id)) ||
         (generatedWorld && missionId !== PROCEDURAL_CONTRACT_ID) ||
@@ -467,7 +468,7 @@ export class MissionInstance extends Battlefield {
     this.transition('DEPLOYMENT');
     this.startedAt = this.tick;
     const plan = this.plan;
-    if (plan?.world && planetWeather(plan.world.planetId).length) {
+    if (plan?.world && planetWeather(plan.world.biome).length) {
       this.weather = new MissionAtmosphere(this.instanceId!, plan.world, plan.seed, this.tick, plan.timeOfDay);
     }
     this.boardingUntil = 0;

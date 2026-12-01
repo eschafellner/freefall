@@ -137,7 +137,7 @@ const footprint = (o: Obstacle) => Math.max(o.halfX, o.halfZ);
  */
 export function placeChunkMidProps(world: WorldDefinition, sites: readonly Circle[], col: number, row: number,
   width: number): MidPropPlacement[] {
-  const field = world.terrain, planet = world.planetId;
+  const field = world.terrain, planet = world.biome;
   const profile = planet && MID_PROFILES[planet];
   if (!field || !planet || !profile) return [];
   const seed = detailSeed(world) ^ Math.imul(MID_PROP_CATALOG_VERSION, 0x2c1b3c6d);

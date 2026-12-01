@@ -38,7 +38,7 @@ export class PlanetWarTraces {
   constructor(world: WorldDefinition, reservations: readonly Circle[]) {
     this.root.name = 'War traces';
     this.traces = placeWarTraces(world, detailClearances(world, reservations));
-    const rock = WORLD_PROFILES.get(world.planetId!)?.surface.rock ?? 0x777777;
+    const rock = WORLD_PROFILES.get(world.biome!)?.surface.rock ?? 0x777777;
     const materials: Record<TraceMaterial, T.Material> = {
       metal: applySurfaceWear(this.material(new T.MeshStandardMaterial({ roughness: .6, metalness: .22, vertexColors: true })), 'paint'),
       solid: applySurfaceWear(this.material(new T.MeshStandardMaterial({ roughness: .94, metalness: 0, vertexColors: true })), 'concrete'),
@@ -47,7 +47,7 @@ export class PlanetWarTraces {
     };
     this.lamp = materials.lamp;
     const transform = new T.Object3D(), up = new T.Vector3(0, 1, 0), normal = new T.Vector3(), turn = new T.Quaternion();
-    const surface = WORLD_PROFILES.get(world.planetId!)?.surface;
+    const surface = WORLD_PROFILES.get(world.biome!)?.surface;
     // Crater lips mix the planet's ground and rock colours (snow and dirt on ice, sand and stone in the desert).
     const color = new T.Color(), rim = new T.Color(surface?.base ?? rock).lerp(new T.Color(rock), .45).multiplyScalar(1.15);
     const groups = new Map<TraceId, typeof this.traces.props[number][]>();

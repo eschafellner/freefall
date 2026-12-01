@@ -81,7 +81,7 @@ function routeDistanceSquared(x: number, z: number, a: PositionXZ, b: PositionXZ
 export function placeChunkDetails(world: WorldDefinition, sites: readonly Circle[], col: number, row: number,
   width: number): EnvironmentDetail[] {
   const field = world.terrain;
-  const planet = world.planetId;
+  const planet = world.biome;
   if (!field || !planet || !DETAIL_DENSITY[planet]) return [];
   const config = DETAIL_DENSITY[planet], seed = detailSeed(world);
   const chunk = worldChunkId(world.id, col, row);

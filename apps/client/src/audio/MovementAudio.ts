@@ -15,14 +15,14 @@ const SURFACES: Record<SurfaceFinish, string> = {
 };
 
 export function surfaceAudio(world: WorldDefinition, x: number, z: number): string {
-  const { terrain, planetId } = world;
-  if (!terrain || !planetId || !PLANET_SURFACES[planetId]) return 'rock';
+  const { terrain, biome } = world;
+  if (!terrain || !biome || !PLANET_SURFACES[biome]) return 'rock';
   const d = terrain.step;
   const dx = (terrainHeight(terrain, x + d, z) - terrainHeight(terrain, x - d, z)) / (2 * d);
   const dz = (terrainHeight(terrain, x, z + d) - terrainHeight(terrain, x, z - d)) / (2 * d);
-  const { weights } = surfaceSample(planetId, detailSeed(world), terrain, x, z, groundHeight(world, x, z), Math.hypot(dx, dz));
+  const { weights } = surfaceSample(biome, detailSeed(world), terrain, x, z, groundHeight(world, x, z), Math.hypot(dx, dz));
   const top = weights.indexOf(Math.max(...weights));
-  return SURFACES[PLANET_SURFACES[planetId][top][0]];
+  return SURFACES[PLANET_SURFACES[biome][top][0]];
 }
 
 export type StepGait = 'walk' | 'sprint' | 'crouch' | 'crawl';
@@ -102,7 +102,7 @@ export class MovementAudio {
   constructor(engine: AudioEngine) { this.engine = engine; }
 
   warm(world: WorldDefinition): void {
-    const palette = world.planetId ? PLANET_SURFACES[world.planetId] : undefined;
+    const palette = world.biome ? PLANET_SURFACES[world.biome] : undefined;
     const names = new Set(palette?.map(([finish]) => SURFACES[finish]) ?? ['rock']);
     for (const name of names) this.engine.preload(takeIds(name, 4));
   }

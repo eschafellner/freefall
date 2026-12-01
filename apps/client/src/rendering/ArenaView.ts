@@ -198,7 +198,7 @@ export class ArenaView {
       const support = new SupportView(definition.world);
       environment.root.add(support.root);
       this.scene.add(environment.root);
-      const atmosphere = surface.terrain && surface.planetId ? WORLD_PROFILES.get(surface.planetId)?.atmosphere : undefined;
+      const atmosphere = surface.terrain && surface.biome ? WORLD_PROFILES.get(surface.biome)?.atmosphere : undefined;
       this.mission = { definition, environment, breach, pois, carry, relays, support, surface, openSurface, atmosphere };
       if (!this.operation) {
         const carrier = new Carrier(), ship = new AlbatrossView(), recovery = new RecoveryView();

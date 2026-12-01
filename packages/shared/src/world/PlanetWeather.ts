@@ -23,7 +23,8 @@ export interface WindProfile {
 
 export interface WeatherProfile {
   readonly id: string;
-  readonly planetId: string;
+  /** Biomprofil, zu dem das Wetter gehört. */
+  readonly biome: string;
   readonly lightingId: string;
   readonly fogDensity: number;
   readonly hazeColor: number;
@@ -39,39 +40,39 @@ export interface WeatherProfile {
   readonly audio: string;
 }
 
-function biome(planetId: string, hazeColor: number, direction: number, particle: WeatherParticle, profiles: readonly (
+function biomeWeather(biome: string, hazeColor: number, direction: number, particle: WeatherParticle, profiles: readonly (
   readonly [id: string, fogDensity: number, groundMist: number, cloud: number, strength: number, gust: number,
     vegetation: number, density: number, velocity: number]
 )[]): readonly WeatherProfile[] {
   return profiles.map(([id, fogDensity, groundMist, cloud, strength, gust, vegetation, density, velocity], index) => ({
-    id, planetId, lightingId: WORLD_PROFILES.get(planetId)!.atmosphere.id, fogDensity, hazeColor,
+    id, biome, lightingId: WORLD_PROFILES.get(biome)!.atmosphere.id, fogDensity, hazeColor,
     hazeMix: Math.max(cloud * .46, density * .25, groundMist * 150), groundMist, cloud,
     wind: { direction: (direction + index * .30) % TAU, strength, gust, frequency: .065 + index * .016, turbulence: .16 + gust * .4 },
     vegetation, particle: density ? particle : 'none', density, velocity, transitionSeconds: 28 + index * 4,
-    audio: 'ambience.' + planetId + '.' + id,
+    audio: 'ambience.' + biome + '.' + id,
   }));
 }
 
 const PROFILES: ReadonlyMap<string, readonly WeatherProfile[]> = new Map([
-  [ICE_ID, biome(ICE_ID, 0xb7c6cf, 5.9, 'snow', [
+  [ICE_ID, biomeWeather(ICE_ID, 0xb7c6cf, 5.9, 'snow', [
     ['clear-cold', .0044, 0, 0, .24, .13, 0, 0, 0],
     ['overcast', .0050, 0, .63, .28, .17, 0, 0, 0],
     ['light-snow', .0054, 0, .52, .42, .22, 0, .67, 1.35],
     ['windy-snow', .0065, .0007, .73, .69, .29, 0, 1, 1.7],
   ])],
-  [DESERT_ID, biome(DESERT_ID, 0xb4a189, .6, 'dust', [
+  [DESERT_ID, biomeWeather(DESERT_ID, 0xb4a189, .6, 'dust', [
     ['dry-clear', .0041, 0, 0, .23, .11, .3, 0, 0],
     ['dust-haze', .0063, .0008, .34, .42, .22, .62, .62, 2.25],
     ['windy', .0049, 0, .14, .63, .30, .83, .27, 3.6],
     ['light-dust-gusts', .0060, .0012, .31, .67, .31, 1, 1, 3.8],
   ])],
-  [GREEN_PLAINS_ID, biome(GREEN_PLAINS_ID, 0xb2bfb9, 2.6, 'none', [
+  [GREEN_PLAINS_ID, biomeWeather(GREEN_PLAINS_ID, 0xb2bfb9, 2.6, 'none', [
     ['clear', .0035, 0, 0, .25, .14, .68, 0, 0],
     ['cloudy', .0045, 0, .78, .36, .14, .74, 0, 0],
     ['windy', .0039, 0, .22, .65, .28, 1, 0, 0],
     ['light-mist', .0054, .0015, .40, .18, .12, .62, 0, 0],
   ])],
-  [FOREST_ID, biome(FOREST_ID, 0xa5b5af, 3.7, 'none', [
+  [FOREST_ID, biomeWeather(FOREST_ID, 0xa5b5af, 3.7, 'none', [
     ['forest-calm', .0052, 0, 0, .19, .11, .64, 0, 0],
     ['windy-forest', .0054, 0, .24, .61, .28, 1, 0, 0],
     ['ground-mist', .0062, .0022, .45, .26, .14, .78, 0, 0],
@@ -90,31 +91,32 @@ function validWind(wind: WindProfile | undefined): boolean {
     between(wind.frequency, 0, .25) && unit(wind.turbulence);
 }
 
-export function validWeatherProfile(planetId: string, data: unknown): data is WeatherProfile {
+export function validWeatherProfile(biome: string, data: unknown): data is WeatherProfile {
   if (!data || typeof data !== 'object') return false;
   const p = data as WeatherProfile;
-  const lighting = WORLD_PROFILES.get(planetId)?.atmosphere;
-  const particle = planetId === ICE_ID ? 'snow' : planetId === DESERT_ID ? 'dust' : 'none';
-  return !!lighting && p.planetId === planetId && p.lightingId === lighting.id &&
+  const lighting = WORLD_PROFILES.get(biome)?.atmosphere;
+  const particle = biome === ICE_ID ? 'snow' : biome === DESERT_ID ? 'dust' : 'none';
+  return !!lighting && p.biome === biome && p.lightingId === lighting.id &&
     typeof p.id === 'string' && /^[a-z][a-z-]{1,31}$/.test(p.id) &&
     between(p.fogDensity, .002, .008) && between(p.hazeColor, 0, 0xffffff) && Number.isInteger(p.hazeColor) &&
     unit(p.hazeMix) && between(p.groundMist, 0, .0025) && unit(p.cloud) && validWind(p.wind) &&
     unit(p.vegetation) && unit(p.density) && between(p.velocity, 0, 6) &&
     (p.density === 0 ? p.particle === 'none' && p.velocity === 0 : p.particle !== 'none' && p.particle === particle && p.velocity > 0) &&
-    between(p.transitionSeconds, 2, 120) && p.audio === 'ambience.' + planetId + '.' + p.id;
+    between(p.transitionSeconds, 2, 120) && p.audio === 'ambience.' + biome + '.' + p.id;
 }
 
-const VALID_PROFILES = new Map([...PROFILES].map(([planet, profiles]) => [
-  planet, Object.freeze(profiles.filter((profile) => validWeatherProfile(planet, profile))
+const VALID_PROFILES = new Map([...PROFILES].map(([biome, profiles]) => [
+  biome, Object.freeze(profiles.filter((profile) => validWeatherProfile(biome, profile))
     .map((profile) => Object.freeze({ ...profile, wind: Object.freeze(profile.wind) }))),
 ]));
 
-export function planetWeather(planetId: string): readonly WeatherProfile[] {
-  return VALID_PROFILES.get(planetId) ?? [];
+/** Wetterlagen eines Biomprofils. */
+export function planetWeather(biome: string): readonly WeatherProfile[] {
+  return VALID_PROFILES.get(biome) ?? [];
 }
 
-export function resolveWeather(planetId: string, id?: string): WeatherProfile | undefined {
-  const profiles = planetWeather(planetId);
+export function resolveWeather(biome: string, id?: string): WeatherProfile | undefined {
+  const profiles = planetWeather(biome);
   return profiles.find((profile) => profile.id === id) ?? profiles[0];
 }
 
@@ -127,7 +129,7 @@ export interface AtmosphereState {
   readonly version: number;
   readonly instanceId: string;
   readonly worldId: string;
-  readonly planetId: string;
+  readonly biome: string;
   readonly profileId: string;
   readonly seed: number;
   readonly timeOfDay: TimeOfDay;
@@ -142,7 +144,7 @@ export interface AtmosphereState {
 export function validAtmosphereState(data: unknown): data is AtmosphereState {
   if (!data || typeof data !== 'object') return false;
   const s = data as AtmosphereState;
-  const profiles = planetWeather(s.planetId);
+  const profiles = planetWeather(s.biome);
   const endpoint = (value?: AtmosphereEndpoint) => value && validWind(value.wind) &&
     profiles.some(({ id }) => id === value.weather);
   return s.version === WEATHER_VERSION && typeof s.instanceId === 'string' && !!s.instanceId &&

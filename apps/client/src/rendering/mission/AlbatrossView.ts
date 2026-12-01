@@ -391,7 +391,7 @@ export class AlbatrossView {
     this.dust.visible = this.root.visible && !state.result && !destroyed && spread > 0 && spread < 1;
     this.dust.count = 0;
     if (this.dust.visible) {
-      const profile = DOWNWASH[world.planetId as keyof typeof DOWNWASH] ?? DOWNWASH['green-plains'];
+      const profile = DOWNWASH[world.biome as keyof typeof DOWNWASH] ?? DOWNWASH['green-plains'];
       const active = albatross ? albatross.thrusters.filter(({ state }) => state !== 'DESTROYED').length / 4 : 1;
       this.dust.count = reducedMotion ? 8 : low ? 14 : quality === GRAPHICS_QUALITY.high ? 32 : 22;
       this.dustMaterial.color.setHex(profile.tint);

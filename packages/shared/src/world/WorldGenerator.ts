@@ -7,15 +7,19 @@ import { placePointsOfInterest } from './PointsOfInterest.ts';
 import { DESERT_ID, FOREST_ID, GREEN_PLAINS_ID, ICE_ID, WORLD_PROFILES } from './PlanetProfiles.ts';
 import type { PlanetProfile } from './PlanetProfiles.ts';
 import { RELAY_HALF, relayCompound, relayTurn } from '../definitions/relayStation.ts';
+import { planetBiome } from '../galaxy/galaxy.ts';
 
 /** v3: acht Points of Interest je Welt (`PointsOfInterest.ts`). */
 /** 4 (8.4B): Relaisstationen mit Kollidern an den drei Relaisorten, größere eingeebnete Fläche. */
+/** Die Weltidentität trennt seit der Galaxiekarte Planet (`planetId`) und Biom (`biome`, Biomprofil-ID). */
 export const WORLD_GENERATOR_VERSION = 4;
 export const WORLD_PLAN_VERSION = 1;
 export const WORLD_ASSET_VERSION = 1;
 export interface WorldIdentity {
   readonly id: string;
+  /** Galaxieplanet (`planet.orun-prime`) oder bei einer Biom-Prüfwelt die Biom-ID. */
   readonly planetId: string;
+  /** Biomprofil (`WORLD_PROFILES`), aus dem die Welt entsteht. */
   readonly biome: string;
   readonly seed: number;
   readonly formatVersion: number;
@@ -121,7 +125,7 @@ const CLUSTERS = 6;
  * Named landmark formations per planet (v2). Each piece passes the same reservation and spacing rules as the scattered
  * solids; a formation that does not fit simply ends up with fewer pieces.
  */
-function addLandmarks(planetId: string, seed: number, terrain: Heightfield, reserved: readonly Circle[], obstacles: Obstacle[]): void {
+function addLandmarks(biome: string, seed: number, terrain: Heightfield, reserved: readonly Circle[], obstacles: Obstacle[]): void {
   const noise = (slot: number, lane: number) => worldNoise(seed ^ 0x2d5f, slot, lane);
   const fits = (x: number, z: number, halfX: number, halfZ: number, gap: number) => {
     const width = worldLength(halfX, halfZ);
@@ -166,7 +170,7 @@ function addLandmarks(planetId: string, seed: number, terrain: Heightfield, rese
   };
   const crest = (x: number, z: number) => terrainHeight(terrain, x, z);
 
-  if (planetId === GREEN_PLAINS_ID) {
+  if (biome === GREEN_PLAINS_ID) {
     // Hügelgruppe: a tor of boulders crowning the highest open crest.
     const tor = site(1, crest);
     if (tor) {
@@ -178,7 +182,7 @@ function addLandmarks(planetId: string, seed: number, terrain: Heightfield, rese
       const grove = site(10 + g, (x, z) => noise(Math.round(x), Math.round(z)));
       if (grove) ring(grove, 8, 9, (x, z, k) => tree(x, z, .42 + noise(20 + g, k) * .2, k === 0), 20 + g);
     }
-  } else if (planetId === DESERT_ID) {
+  } else if (biome === DESERT_ID) {
     // Felsnadeln: tall sandstone pillars on a rise.
     const spires = site(1, crest);
     if (spires) ring(spires, 5, 6.5, (x, z, k) => rock(x, z, 1.1 + noise(2, k) * .5, 1 + noise(3, k) * .4, 4.5 + noise(4, k) * 3.5, 'rock', 2.6), 2);
@@ -191,7 +195,7 @@ function addLandmarks(planetId: string, seed: number, terrain: Heightfield, rese
         rock(ridge.x + Math.cos(bearing) * along, ridge.z + Math.sin(bearing) * along, 2 + noise(8, k + 3), .9 + noise(9, k + 3) * .4, 1.1 + noise(10, k + 3) * .7);
       }
     }
-  } else if (planetId === ICE_ID) {
+  } else if (biome === ICE_ID) {
     // Eisformation: a jagged crown of tall ice blocks.
     for (let f = 0; f < 2; f++) {
       const formation = site(1 + f * 7, f ? (x, z) => -crest(x, z) : crest);
@@ -199,7 +203,7 @@ function addLandmarks(planetId: string, seed: number, terrain: Heightfield, rese
       rock(formation.x, formation.z, 2, 1.7, 6.5 + noise(2, f) * 2, 'ice');
       ring(formation, 6, 7, (x, z, k) => rock(x, z, 1 + noise(3 + f, k) * .9, .9 + noise(4 + f, k) * .7, 2.5 + noise(5 + f, k) * 3.5, 'ice', 2.6), 3 + f);
     }
-  } else if (planetId === FOREST_ID) {
+  } else if (biome === FOREST_ID) {
     // Alter Baum: one giant trunk in its own clearing.
     const old = site(1, (x, z) => -obstacles.filter((o) => Math.abs(o.x - x) < 12 && Math.abs(o.z - z) < 12).length);
     if (old) tree(old.x, old.z, 1.45, true);
@@ -217,10 +221,12 @@ function jitter(seed: number, slot: number, x: number, z: number, range: number)
     z: z + Math.round((worldNoise(seed, slot, 1) * 2 - 1) * range) };
 }
 
+/** `planetId`: Galaxieplanet mit Biom oder eine Biom-ID (Prüfwelt, siehe `planetBiome`). */
 export function generateWorld(planetId: string, seed: number): WorldPlan | undefined {
-  const profile = WORLD_PROFILES.get(planetId);
+  const biome = planetBiome(planetId);
+  const profile = biome === undefined ? undefined : WORLD_PROFILES.get(biome);
   if (!profile || !isWorldSeed(seed)) return;
-  const { version, biome, half, chunkCells } = profile;
+  const { version, half, chunkCells } = profile;
   const deployment = { ...jitter(seed, 0, -146, 156, 12), radius: 25, facing: .4 };
   const relays = [[-122, -14], [78, -134], [144, 32]].map(([x, z], i) => ({ ...jitter(seed, i + 1, x, z, 12), radius: RELAY_HALF + .5 }));
   const balloonSites = [[-64, -164], [149, 141]].map(([x, z], i) => ({ ...jitter(seed, i + 4, x, z, 10), radius: 6 }));
@@ -237,7 +243,7 @@ export function generateWorld(planetId: string, seed: number): WorldPlan | undef
   const terrain = createTerrain(profile, seed, [deployment, ...relays, ...balloonSites, { ...nest, radius: 8 }]);
   const reserved = [deployment, ...relays, ...balloonSites, { ...nest, radius: 12 }, ...breachRegions];
   const obstacles: Obstacle[] = [];
-  const forest = planetId === FOREST_ID;
+  const forest = profile.id === FOREST_ID;
   // v2: most solids gather around a few cluster centres; the rest stay scattered. Forest keeps its noise-driven stands.
   const centres = Array.from({ length: CLUSTERS }, (_, k) => jitter(seed ^ 0x3c11, k, 0, 0, 190));
   const candidate = (i: number): PositionXZ & { clustered: boolean } => {
@@ -250,9 +256,9 @@ export function generateWorld(planetId: string, seed: number): WorldPlan | undef
   for (let i = 0; i < profile.solidCount * 13 && obstacles.length < profile.solidCount; i++) {
     const { x, z, clustered } = candidate(i);
     const large = obstacles.length < 3;
-    const tree = planetId === GREEN_PLAINS_ID ? !large && obstacles.length % 3 === 0 : forest && obstacles.length % 12 !== 1;
+    const tree = profile.id === GREEN_PLAINS_ID ? !large && obstacles.length % 3 === 0 : forest && obstacles.length % 12 !== 1;
     if (forest && !large && valueNoise(seed ^ 0x73da, x, z, 58) < -.04) continue;
-    const ice = planetId === ICE_ID && obstacles.length % 3 !== 2;
+    const ice = profile.id === ICE_ID && obstacles.length % 3 !== 2;
     const halfX = tree ? (large ? .86 : .38 + worldNoise(seed, i, 7) * .22) :
       (large ? 4.6 : 1.2) + worldNoise(seed, i, 3) * 2.3;
     const halfZ = halfX * (.72 + worldNoise(seed, i, 5) * .35);
@@ -260,7 +266,7 @@ export function generateWorld(planetId: string, seed: number): WorldPlan | undef
     if (reserved.some((site) => worldLength(site.x - x, site.z - z) < site.radius + width + 7) ||
         obstacles.some((other) => worldLength(other.x - x, other.z - z) < other.halfX + width + (forest ? 3.5 : clustered ? 4 : 6))) continue;
     const ground = terrainHeight(terrain, x, z);
-    const arc = planetId === DESERT_ID && obstacles.length === 0;
+    const arc = profile.id === DESERT_ID && obstacles.length === 0;
     if (arc) {
       // The center remains a traversable opening. The side piers are the rock collision proxies.
       for (const offset of [-4.1, 4.1]) {
@@ -274,13 +280,13 @@ export function generateWorld(planetId: string, seed: number): WorldPlan | undef
     obstacles.push({ x, z, halfX, halfZ, bottom: ground - width * .46,
       height: ground + (tree ? large ? 6 : 3.5 : ice ? halfX * 1.44 : halfX * .95), kind: tree ? 'tree' : ice ? 'ice' : 'rock' });
   }
-  addLandmarks(planetId, seed, terrain, reserved, obstacles);
+  addLandmarks(profile.id, seed, terrain, reserved, obstacles);
   // Relaisstationen: dieselbe ID und Drehung wie das Missionsprofil (`worldMissionProfile`: relay-0, relay-1, relay-2).
   relays.forEach((site, i) => obstacles.push(...relayCompound(site, relayTurn('relay-' + i, site), terrainHeight(terrain, site.x, site.z)).obstacles));
   const pois = placePointsOfInterest({ half, terrain, obstacles }, seed, reserved);
-  const configuration = { planetId, biome, seed, formatVersion: WORLD_PLAN_VERSION, generatorVersion: WORLD_GENERATOR_VERSION,
+  const configuration = { planetId, biome: profile.id, seed, formatVersion: WORLD_PLAN_VERSION, generatorVersion: WORLD_GENERATOR_VERSION,
     profileVersion: version, assetVersion: WORLD_ASSET_VERSION };
-  const content = { half, terrain, planetId, deployment, obstacles: pois.obstacles, patrolRegions, breachRegions, initialNests,
+  const content = { half, terrain, planetId, biome: profile.id, deployment, obstacles: pois.obstacles, patrolRegions, breachRegions, initialNests,
     pointsOfInterest: pois.points };
   const id = 'world.generated.' + balanceHash([configuration, content, relays, balloonSites, chunkCells]);
   return { identity: { id, ...configuration }, world: { id, ...content }, chunkCells, relays, balloonSites };

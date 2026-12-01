@@ -933,7 +933,7 @@ export class Game {
     if (!this.audio.running) return;
     const started = this.telemetry ? performance.now() : 0;
     const carrier = !!mission && isCarrierScene(mission.state, mission.phase);
-    const planet = mission && !carrier && !mission.result ? this.surface.planetId ?? 'green-plains' : undefined;
+    const planet = mission && !carrier && !mission.result ? this.surface.biome ?? 'green-plains' : undefined;
     const activeWorld = this.prediction.world ?? this.surface;
     const pose = this.prediction.rendered;
     const posture = this.prediction.visualPosture;
@@ -1050,7 +1050,7 @@ export class Game {
     const online = this.status.ready && !this.incompatibleWorld && this.match?.room.connection.isOpen;
     const mission = this.status.mission;
     this.weaponAudio.setEnvironment(!mission ? 'outpost' : isCarrierScene(mission.state, mission.phase) ? 'carrier' : 'open-field',
-      this.surface.planetId);
+      this.surface.biome);
     if (online && this.match) {
       for (let i = 0; i < steps; i++) {
         const input = this.input.sample(++this.seq, false, this.lastLife);

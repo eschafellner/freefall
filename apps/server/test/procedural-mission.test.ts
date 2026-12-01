@@ -245,12 +245,12 @@ function select(mission: MissionInstance, operator: SimPlayer, seed: number, dif
 
 for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficulty = 'normal'] of [
   [4, 'nest-purge', 1, 'albatross'], [0, 'relay-defense', 1, 'albatross'], [3, 'relay-chain', 4, 'balloon'],
-  [20, 'relay-chain', 4, 'balloon', 'green-plains', 76, 'easy'], [4, 'nest-purge', 1, 'albatross', 'green-plains', 17],
-  [0, 'relay-defense', 1, 'albatross', 'desert', 31], [0, 'relay-defense', 1, 'albatross', 'ice', 48],
-  [0, 'relay-defense', 1, 'albatross', 'forest', 63],
-  [0, 'relay-defense', 4, 'albatross', 'desert', 31],
-  [0, 'relay-defense', 4, 'albatross', 'ice', 48],
-  [0, 'relay-defense', 4, 'albatross', 'forest', 63],
+  [20, 'relay-chain', 4, 'balloon', 'planet.orun-prime', 76, 'easy'], [4, 'nest-purge', 1, 'albatross', 'planet.orun-prime', 17],
+  [0, 'relay-defense', 1, 'albatross', 'planet.kessa-dun', 31], [0, 'relay-defense', 1, 'albatross', 'planet.frostwacht', 48],
+  [0, 'relay-defense', 1, 'albatross', 'planet.hainmark', 63],
+  [0, 'relay-defense', 4, 'albatross', 'planet.kessa-dun', 31],
+  [0, 'relay-defense', 4, 'albatross', 'planet.frostwacht', 48],
+  [0, 'relay-defense', 4, 'albatross', 'planet.hainmark', 63],
 ] as const) {
   test(`${planetId} ${type}, seed ${seed}, completes via ${method} with ${count} operators using gameplay inputs`, (t) => {
     const mission = new MissionInstance(51296, BODENBRUCH);
@@ -286,7 +286,7 @@ for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficu
       travelTicks += leg.ticks;
     };
     travel({ x: ship.x, z: ship.z + 9 }, 1);
-    const tacticalRoute = planetId === 'forest' && count === 4;
+    const tacticalRoute = planetId === 'planet.hainmark' && count === 4;
     const command = (posture: PostureCommand, forward = 0) => {
       const seq = lead.lastInputSeq + 1;
       assert.ok(mission.receiveInput(lead.id, { seq, life: lead.life,
@@ -459,7 +459,7 @@ test('teamwipe settles one failed result and reconnect does not reopen the missi
   assert.deepEqual(Object.values(telemetry.objectives).map(({ state }) => state), result.objectives?.map(({ state }) => state));
 });
 
-for (const [id, worldSeed] of [['dev-ault', undefined], ['forest', 63]] as const)
+for (const [id, worldSeed] of [['dev-ault', undefined], ['planet.hainmark', 63]] as const)
 test(`measure a ${id} relay defense with four operators at the 1,000-enemy cap`, (t) => {
   const mission = new MissionInstance(51296, BODENBRUCH);
   mission.profileEnemyAI = true;

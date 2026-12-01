@@ -25,12 +25,12 @@ const obstacleSurfaces: Record<Obstacle['kind'], ImpactSurface> = {
 export function impactSurface(world: WorldDefinition | undefined, x: number, z: number, obstacle?: Obstacle): ImpactSurface {
   if (world?.id === CARRIER_WORLD.id) return 'metal';
   if (obstacle) {
-    if (obstacle.kind === 'rock' && world?.planetId === ICE_ID) return 'frozen-rock';
+    if (obstacle.kind === 'rock' && world?.biome === ICE_ID) return 'frozen-rock';
     return obstacle.surface ?? (Object.hasOwn(obstacleSurfaces, obstacle.kind) ? obstacleSurfaces[obstacle.kind] : 'neutral');
   }
   if (world?.terrain) {
     const finish = dominantTerrainFinish(world, x, z);
-    if (finish === 'rock' && world.planetId === ICE_ID) return 'frozen-rock';
+    if (finish === 'rock' && world.biome === ICE_ID) return 'frozen-rock';
     return finish ? terrainSurfaces[finish] : 'neutral';
   }
   if (world) return world.id === 'world.bodenbruch' ? 'dirt' : 'neutral';

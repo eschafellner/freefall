@@ -25,7 +25,10 @@ export interface WorldDefinition {
   id: string;
   half: number;
   terrain?: Heightfield;
+  /** Galaxieplanet der Welt (bei Biom-Prüfwelten die Biom-ID). */
   planetId?: string;
+  /** Biomprofil (`WORLD_PROFILES`) einer prozeduralen Welt. Alle biomabhängigen Tabellen fragen dieses Feld ab, nie `planetId`. */
+  biome?: string;
   deployment: PlayerSpawnRegion;
   obstacles: readonly Obstacle[];
   serviceApron?: Circle;

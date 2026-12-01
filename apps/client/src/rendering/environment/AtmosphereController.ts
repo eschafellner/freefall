@@ -113,11 +113,11 @@ export class AtmosphereController {
     const started = debug ? performance.now() : 0;
     const altitude = this.altitude(world, camera, dt);
     if (this.cached?.state !== state) {
-      const current = resolveWeather(state.planetId, state.current.weather)!;
-      const target = resolveWeather(state.planetId, state.target?.weather) ?? current;
+      const current = resolveWeather(state.biome, state.current.weather)!;
+      const target = resolveWeather(state.biome, state.target?.weather) ?? current;
       this.cached = { state, current, target: state.target ? target : current };
       this.snapshot = {
-        planet: state.planetId, profile: state.profileId, version: state.version, revision: state.revision,
+        planet: state.biome, profile: state.profileId, version: state.version, revision: state.revision,
         current: current.id, target: state.target && target.id, timeOfDay: state.timeOfDay,
         audio: current.audio, targetAudio: state.target ? target.audio : undefined, seed: state.seed,
         startTick: state.startTick, durationTicks: state.durationTicks,

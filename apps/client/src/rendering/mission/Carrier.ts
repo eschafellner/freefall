@@ -104,7 +104,7 @@ export class Carrier {
     this.space.update(now, pixelRatio);
     const lamps = this.beacons.update(now, level, low);
     this.red += ((level === 2 ? 1 : 0) - this.red) * Math.min(1, dt * 3);
-    this.hologram.update(now, this.red, low, pixelRatio);
+    this.hologram.update(now, this.red, low, pixelRatio, state?.selection?.planetId);
     const pulse = .5 + .5 * Math.sin(now * .0075);
     // Under alarm the work lights drop and turn red; the boarding call only warms them a little.
     for (const { light, color, intensity, low: optional } of this.lights) {

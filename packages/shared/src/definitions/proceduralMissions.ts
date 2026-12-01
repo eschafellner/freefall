@@ -3,6 +3,7 @@ import type { BalanceRegistry, StatModifier } from '../balance/index.ts';
 import { landingShip } from './deployment.ts';
 import { SWARM_FACTION_ID } from './enemies.ts';
 import { WORLD_PROFILES } from '../world/PlanetProfiles.ts';
+import { GALAXY } from '../galaxy/galaxy.ts';
 import type { WorldPlan } from '../world/WorldGenerator.ts';
 import { BODENBRUCH } from './missions.ts';
 import type { Circle, ObjectiveDefinition } from './missions.ts';
@@ -105,7 +106,7 @@ interface MissionModifier {
 const earlyPressure: MissionModifier = {
   id: 'early-extraction-pressure',
   displayName: 'Frühe Verstärkung bei Extraktion',
-  planetIds: [DEV_AULT_PROFILE.id, ...WORLD_PROFILES.keys()],
+  planetIds: [DEV_AULT_PROFILE.id, ...WORLD_PROFILES.keys(), ...GALAXY.planets.flatMap(({ id, biome }) => biome ? [id] : [])],
   templateIds: ['relay-chain', 'nest-purge'],
   requires: 'extraction-reinforcements',
   conflicts: [],
@@ -122,7 +123,7 @@ export function worldMissionProfile(plan: WorldPlan): PlanetMissionProfile {
   return {
     ...DEV_AULT_PROFILE,
     id: identity.planetId, worldId: world.id, version: identity.profileVersion,
-    environmentTags: [identity.biome], modifierIds: ['early-extraction-pressure'], fallbackMissionId: undefined,
+    environmentTags: [WORLD_PROFILES.get(identity.biome)?.environment ?? identity.biome], modifierIds: ['early-extraction-pressure'], fallbackMissionId: undefined,
     locations: [
       { ...world.deployment, id: 'landing-zone', tag: 'deployment', label: 'Landepunkt' },
       { ...landingShip(world.deployment), radius: 1, id: 'albatross', tag: 'albatross', label: 'Albatross 02' },

@@ -669,8 +669,9 @@ for (const worldSeed of [undefined, 76]) test(`${worldSeed === undefined ? 'Fixe
     const mission: MissionInstance = Reflect.get(matchMaker.getLocalRoomById(host.roomId)!, 'arena');
     const operator = mission.players[0]!;
     Object.assign(operator, { x: 0, z: 3 });
-    const request = { planetId: worldSeed === undefined ? 'dev-ault' : 'green-plains',
-      missionId: PROCEDURAL_CONTRACT_ID, difficultyId: 'normal', seed: 0, templateId: 'relay-defense', worldSeed,
+    const request = { planetId: worldSeed === undefined ? 'dev-ault' : 'planet.orun-prime',
+      // Orun Prime, Seed 1: Relais ohne Stufe „Anlage freilegen“ (Diagnose und Instandsetzung laufen unten per Debug).
+      missionId: PROCEDURAL_CONTRACT_ID, difficultyId: 'normal', seed: worldSeed === undefined ? 0 : 1, templateId: 'relay-defense', worldSeed,
       ...(worldSeed !== undefined && { timeOfDay: 'dawn' }) };
     guest.send('mission-selection', request);
     assert.equal((await snapshots(host, ({ operators }) => operators.length === 2)).planId, undefined);

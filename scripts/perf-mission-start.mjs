@@ -17,7 +17,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { matchMaker } from '@colyseus/core';
 import { build, preview } from 'vite';
-import { BODENBRUCH_ROOM, PROCEDURAL_CONTRACT_ID } from '@freefall/shared';
+import { BODENBRUCH_ROOM, PROCEDURAL_CONTRACT_ID, LEGACY_PLANET_ALIASES } from '@freefall/shared';
 import { startServer } from '../apps/server/src/server.ts';
 import { AccountService } from '../apps/server/src/accounts/AccountService.ts';
 import { AccountStore } from '../apps/server/src/accounts/AccountStore.ts';
@@ -145,7 +145,7 @@ try {
     const run = index + 1;
     Object.assign(operator, { x: 0, z: 3, protectedUntil: Infinity });
     mark(run + ':select ' + planetId);
-    if (!mission.select(operator.id, { planetId, missionId: PROCEDURAL_CONTRACT_ID, difficultyId: 'normal', seed: 11 + index,
+    if (!mission.select(operator.id, { planetId: LEGACY_PLANET_ALIASES.get(planetId) ?? planetId, missionId: PROCEDURAL_CONTRACT_ID, difficultyId: 'normal', seed: 11 + index,
       worldSeed: 4242 + index * 17, timeOfDay: 'day' }, true)) throw new Error('Auswahl');
     await delay(6000);
     mark(run + ':deploy');

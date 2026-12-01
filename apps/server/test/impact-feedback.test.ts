@@ -109,7 +109,7 @@ test('dominant finishes, props and neutral fallback are sourced from all four wo
     if (planet === FOREST_ID) assert.equal(impactSurface(world, 0, 0, world.obstacles.find(({ kind }) => kind === 'tree')), 'wood');
   }
   assert.equal(impactSurface({ ...open, id: 'unknown' }, 0, 0), 'neutral');
-  const unknown = { ...generateWorld(FOREST_ID, 76)!.world, planetId: 'constructor' };
+  const unknown = { ...generateWorld(FOREST_ID, 76)!.world, biome: 'constructor' };
   assert.equal(impactSurface(unknown, 0, 0), 'neutral');
   assert.equal(impactSurface(undefined, 14, -34), 'metal');
   assert.equal(impactSurface(undefined, 0, 4), 'concrete');

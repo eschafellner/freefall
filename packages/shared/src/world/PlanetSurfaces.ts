@@ -28,13 +28,13 @@ export const PLANET_SURFACES: Readonly<Record<string, Layers>> = {
   ],
 };
 
-export function surfaceSample(planet: string, seed: number, field: Heightfield, x: number, z: number,
+export function surfaceSample(biome: string, seed: number, field: Heightfield, x: number, z: number,
   height: number, grade: number): { weights: [number, number, number, number]; tone: number } {
   const patch = landscapeNoise(x * .040, z * .040, seed);
   const broken = landscapeNoise(x * .125, z * .125, seed + 87);
   const altitude = (height - field.minHeight) / Math.max(1, field.maxHeight - field.minHeight);
   const slope = grade / field.allowedGrade;
-  const ice = planet === ICE_ID;
+  const ice = biome === ICE_ID;
   const rock = smoothstep(.39, .89, slope + (broken - .46) * .52 + (altitude - .5) * .14);
   const other = smoothstep(.42, .68, patch + (ice ? (.48 - altitude) * .43 - slope * .20 : 0));
   const accent = smoothstep(.50, .73, broken + (ice ? other * .13 + slope * .13 : slope * .15));
@@ -67,15 +67,15 @@ export function terrainVertexSlope(field: Heightfield, ix: number, iz: number): 
 /** Interpolate the same vertex weights along the same diagonal as the close terrain mesh. */
 export function dominantTerrainFinish(world: WorldDefinition, x: number, z: number): SurfaceFinish | undefined {
   const field = world.terrain;
-  const planet = world.planetId;
-  const layers = planet && Object.hasOwn(PLANET_SURFACES, planet) ? PLANET_SURFACES[planet] : undefined;
-  if (!field || !planet || !layers) return;
+  const biome = world.biome;
+  const layers = biome && Object.hasOwn(PLANET_SURFACES, biome) ? PLANET_SURFACES[biome] : undefined;
+  if (!field || !biome || !layers) return;
   const u = Math.max(0, Math.min(field.cells, (x + field.half) / field.step));
   const v = Math.max(0, Math.min(field.cells, (z + field.half) / field.step));
   const ix = Math.min(field.cells - 1, Math.floor(u)), iz = Math.min(field.cells - 1, Math.floor(v));
   const fx = u - ix, fz = v - iz;
   const seed = detailSeed(world);
-  const weights = (vx: number, vz: number) => surfaceSample(planet, seed, field, vx * field.step - field.half,
+  const weights = (vx: number, vz: number) => surfaceSample(biome, seed, field, vx * field.step - field.half,
     vz * field.step - field.half, terrainVertex(field, vx, vz), Math.hypot(...terrainVertexSlope(field, vx, vz))).weights;
   const lower = fx + fz <= 1;
   const a = lower ? weights(ix, iz) : weights(ix + 1, iz + 1);

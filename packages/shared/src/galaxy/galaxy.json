@@ -1,0 +1,3099 @@
+{
+  "version": 1,
+  "source": "docs/galaxy/galaxiekarte-entwurf.svg (Seed 42), eingefroren mit scripts/galaxy-generate.mjs",
+  "centerId": "dev-ault",
+  "areas": [
+    {
+      "id": "A",
+      "name": "Vesperweite",
+      "direction": "Ost",
+      "state": "swarm",
+      "fromAngle": -45
+    },
+    {
+      "id": "B",
+      "name": "Harrow-Kette",
+      "direction": "Süd",
+      "state": "hinterland",
+      "fromAngle": 225
+    },
+    {
+      "id": "C",
+      "name": "Solmund-Grenze",
+      "direction": "West",
+      "state": "hinterland",
+      "fromAngle": 135
+    },
+    {
+      "id": "D",
+      "name": "Ostra-Tiefe",
+      "direction": "Nord",
+      "state": "hinterland",
+      "fromAngle": 45
+    }
+  ],
+  "sectors": [
+    {
+      "id": "A1K",
+      "areaId": "A",
+      "wedge": 1,
+      "band": "K",
+      "name": "Aldric"
+    },
+    {
+      "id": "A1M",
+      "areaId": "A",
+      "wedge": 1,
+      "band": "M",
+      "name": "Kessel von Orun"
+    },
+    {
+      "id": "A1R",
+      "areaId": "A",
+      "wedge": 1,
+      "band": "R",
+      "name": "Narbenrand"
+    },
+    {
+      "id": "A2K",
+      "areaId": "A",
+      "wedge": 2,
+      "band": "K",
+      "name": "Brem"
+    },
+    {
+      "id": "A2M",
+      "areaId": "A",
+      "wedge": 2,
+      "band": "M",
+      "name": "Saumfeld"
+    },
+    {
+      "id": "A2R",
+      "areaId": "A",
+      "wedge": 2,
+      "band": "R",
+      "name": "Wucherschlund"
+    },
+    {
+      "id": "B1K",
+      "areaId": "B",
+      "wedge": 1,
+      "band": "K",
+      "name": "Lysander"
+    },
+    {
+      "id": "B1M",
+      "areaId": "B",
+      "wedge": 1,
+      "band": "M",
+      "name": "Kordon"
+    },
+    {
+      "id": "B1R",
+      "areaId": "B",
+      "wedge": 1,
+      "band": "R",
+      "name": "Ferrum"
+    },
+    {
+      "id": "B2K",
+      "areaId": "B",
+      "wedge": 2,
+      "band": "K",
+      "name": "Meridia"
+    },
+    {
+      "id": "B2M",
+      "areaId": "B",
+      "wedge": 2,
+      "band": "M",
+      "name": "Pallas"
+    },
+    {
+      "id": "B2R",
+      "areaId": "B",
+      "wedge": 2,
+      "band": "R",
+      "name": "Nachtsee"
+    },
+    {
+      "id": "C1K",
+      "areaId": "C",
+      "wedge": 1,
+      "band": "K",
+      "name": "Solmund"
+    },
+    {
+      "id": "C1M",
+      "areaId": "C",
+      "wedge": 1,
+      "band": "M",
+      "name": "Kaltwasser"
+    },
+    {
+      "id": "C1R",
+      "areaId": "C",
+      "wedge": 1,
+      "band": "R",
+      "name": "Weißer Gürtel"
+    },
+    {
+      "id": "C2K",
+      "areaId": "C",
+      "wedge": 2,
+      "band": "K",
+      "name": "Arvel"
+    },
+    {
+      "id": "C2M",
+      "areaId": "C",
+      "wedge": 2,
+      "band": "M",
+      "name": "Glutsaum"
+    },
+    {
+      "id": "C2R",
+      "areaId": "C",
+      "wedge": 2,
+      "band": "R",
+      "name": "Stille Weite"
+    },
+    {
+      "id": "D1K",
+      "areaId": "D",
+      "wedge": 1,
+      "band": "K",
+      "name": "Ostra"
+    },
+    {
+      "id": "D1M",
+      "areaId": "D",
+      "wedge": 1,
+      "band": "M",
+      "name": "Thalassa"
+    },
+    {
+      "id": "D1R",
+      "areaId": "D",
+      "wedge": 1,
+      "band": "R",
+      "name": "Tiefrand"
+    },
+    {
+      "id": "D2K",
+      "areaId": "D",
+      "wedge": 2,
+      "band": "K",
+      "name": "Vigil"
+    },
+    {
+      "id": "D2M",
+      "areaId": "D",
+      "wedge": 2,
+      "band": "M",
+      "name": "Kronfeld"
+    },
+    {
+      "id": "D2R",
+      "areaId": "D",
+      "wedge": 2,
+      "band": "R",
+      "name": "Dunkelhof"
+    }
+  ],
+  "planets": [
+    {
+      "id": "dev-ault",
+      "displayName": "Dev' Ault",
+      "ring": 0,
+      "position": {
+        "angle": 0,
+        "radius": 0
+      },
+      "control": "continuance",
+      "mission": "mission.operation_bodenbruch",
+      "lore": "Künftige Hauptwelt der Continuance. Operation Bodenbruch hält die Landezone frei."
+    },
+    {
+      "id": "planet.brenngard",
+      "displayName": "Brenngard",
+      "sectorId": "A1K",
+      "ring": 1,
+      "position": {
+        "angle": 10.3,
+        "radius": 0.271
+      },
+      "control": "continuance",
+      "lore": "Alte Siedlerwelt, eine der ersten der Continuance."
+    },
+    {
+      "id": "planet.tessaly",
+      "displayName": "Tessaly",
+      "sectorId": "A1K",
+      "ring": 1,
+      "position": {
+        "angle": 36.8,
+        "radius": 0.264
+      },
+      "control": "continuance",
+      "lore": "Kernwelt mit den Ausbildungslagern der Continuance Armed Forces."
+    },
+    {
+      "id": "planet.lunemark",
+      "displayName": "Lunemark",
+      "sectorId": "A1K",
+      "ring": 2,
+      "position": {
+        "angle": 4.3,
+        "radius": 0.51
+      },
+      "control": "continuance",
+      "lore": "Industriewelt, die Munition und Ersatzteile an die Front liefert."
+    },
+    {
+      "id": "planet.corvel",
+      "displayName": "Corvel",
+      "sectorId": "A1K",
+      "ring": 2,
+      "position": {
+        "angle": 16.3,
+        "radius": 0.508
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.isenhal",
+      "displayName": "Isenhal",
+      "sectorId": "A1K",
+      "ring": 2,
+      "position": {
+        "angle": 27,
+        "radius": 0.477
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.veyra",
+      "displayName": "Veyra",
+      "sectorId": "A1K",
+      "ring": 2,
+      "position": {
+        "angle": 37.3,
+        "radius": 0.523
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.kessa-dun",
+      "displayName": "Kessa Dun",
+      "sectorId": "A1M",
+      "ring": 3,
+      "position": {
+        "angle": 6,
+        "radius": 0.691
+      },
+      "biome": "desert",
+      "control": "contested",
+      "lore": "Bergbauwelt unter drei Sonnen. Ihre Erzzüge versorgen die Werften des Kernrings."
+    },
+    {
+      "id": "planet.rabenfurt",
+      "displayName": "Rabenfurt",
+      "sectorId": "A1M",
+      "ring": 3,
+      "position": {
+        "angle": 11.8,
+        "radius": 0.75
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm überwuchert. Seit Monaten kein Funkkontakt."
+    },
+    {
+      "id": "planet.orun-prime",
+      "displayName": "Orun Prime",
+      "sectorId": "A1M",
+      "ring": 3,
+      "position": {
+        "angle": 23.6,
+        "radius": 0.708
+      },
+      "biome": "green-plains",
+      "control": "contested",
+      "lore": "Agrarwelt und Kornkammer der Vesperweite. Die Felder reichen bis an die Schwarmfront."
+    },
+    {
+      "id": "planet.graufeld",
+      "displayName": "Graufeld",
+      "sectorId": "A1M",
+      "ring": 3,
+      "position": {
+        "angle": 33.1,
+        "radius": 0.698
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm besetzt. Aufklärer melden Nester in den Tälern."
+    },
+    {
+      "id": "planet.dornau",
+      "displayName": "Dornau",
+      "sectorId": "A1M",
+      "ring": 3,
+      "position": {
+        "angle": 38.1,
+        "radius": 0.739
+      },
+      "control": "swarm",
+      "lore": "Gefallene Kolonie. Die letzten Signale meldeten Brutstätten."
+    },
+    {
+      "id": "planet.rotsenke",
+      "displayName": "Rotsenke",
+      "sectorId": "A1R",
+      "ring": 4,
+      "position": {
+        "angle": 3.7,
+        "radius": 0.929
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm besetzt. Aufklärer melden Nester in den Tälern."
+    },
+    {
+      "id": "planet.nesselbruch",
+      "displayName": "Nesselbruch",
+      "sectorId": "A1R",
+      "ring": 4,
+      "position": {
+        "angle": 13.8,
+        "radius": 0.967
+      },
+      "control": "swarm",
+      "lore": "Gefallene Kolonie. Die letzten Signale meldeten Brutstätten."
+    },
+    {
+      "id": "planet.kahlbrand",
+      "displayName": "Kahlbrand",
+      "sectorId": "A1R",
+      "ring": 4,
+      "position": {
+        "angle": 23.6,
+        "radius": 0.926
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm gehalten. Kriechgeflecht bedeckt die Kontinente."
+    },
+    {
+      "id": "planet.schorfwald",
+      "displayName": "Schorfwald",
+      "sectorId": "A1R",
+      "ring": 4,
+      "position": {
+        "angle": 33.4,
+        "radius": 0.895
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm überwuchert. Seit Monaten kein Funkkontakt."
+    },
+    {
+      "id": "planet.madenhoehe",
+      "displayName": "Madenhöhe",
+      "sectorId": "A1R",
+      "ring": 4,
+      "position": {
+        "angle": 42.6,
+        "radius": 0.884
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm besetzt. Aufklärer melden Nester in den Tälern."
+    },
+    {
+      "id": "planet.vesper-primus",
+      "displayName": "Vesper Primus",
+      "sectorId": "A2K",
+      "ring": 1,
+      "position": {
+        "angle": 326.9,
+        "radius": 0.266
+      },
+      "control": "continuance",
+      "lore": "Dicht besiedelte Kernwelt, Sitz einer Bereichsverwaltung."
+    },
+    {
+      "id": "planet.aldwacht",
+      "displayName": "Aldwacht",
+      "sectorId": "A2K",
+      "ring": 1,
+      "position": {
+        "angle": 350.3,
+        "radius": 0.26
+      },
+      "control": "continuance",
+      "lore": "Kernwelt der Continuance mit Werften und Garnisonen."
+    },
+    {
+      "id": "planet.kalvar",
+      "displayName": "Kalvar",
+      "sectorId": "A2K",
+      "ring": 2,
+      "position": {
+        "angle": 319,
+        "radius": 0.498
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.morrin",
+      "displayName": "Morrin",
+      "sectorId": "A2K",
+      "ring": 2,
+      "position": {
+        "angle": 332.2,
+        "radius": 0.451
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.selvig",
+      "displayName": "Selvig",
+      "sectorId": "A2K",
+      "ring": 2,
+      "position": {
+        "angle": 345.6,
+        "radius": 0.458
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.ostwind",
+      "displayName": "Ostwind",
+      "sectorId": "A2K",
+      "ring": 2,
+      "position": {
+        "angle": 351.3,
+        "radius": 0.483
+      },
+      "control": "continuance",
+      "lore": "Umschlagplatz für Nachschubkonvois."
+    },
+    {
+      "id": "planet.orun-secundus",
+      "displayName": "Orun Secundus",
+      "sectorId": "A2M",
+      "ring": 3,
+      "position": {
+        "angle": 319,
+        "radius": 0.729
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm besetzt. Aufklärer melden Nester in den Tälern."
+    },
+    {
+      "id": "planet.hainmark",
+      "displayName": "Hainmark",
+      "sectorId": "A2M",
+      "ring": 3,
+      "position": {
+        "angle": 328.6,
+        "radius": 0.684
+      },
+      "biome": "forest",
+      "control": "contested",
+      "lore": "Forschungswelt. Hier tauchten die ersten Schwarmproben auf."
+    },
+    {
+      "id": "planet.kessa-vel",
+      "displayName": "Kessa Vel",
+      "sectorId": "A2M",
+      "ring": 3,
+      "position": {
+        "angle": 336.8,
+        "radius": 0.695
+      },
+      "control": "swarm",
+      "lore": "Gefallene Kolonie. Die letzten Signale meldeten Brutstätten."
+    },
+    {
+      "id": "planet.frostwacht",
+      "displayName": "Frostwacht",
+      "sectorId": "A2M",
+      "ring": 3,
+      "position": {
+        "angle": 347,
+        "radius": 0.66
+      },
+      "biome": "ice",
+      "control": "contested",
+      "lore": "Horchposten der Continuance Armed Forces am Rand des Saumfelds."
+    },
+    {
+      "id": "planet.saumtor",
+      "displayName": "Saumtor",
+      "sectorId": "A2M",
+      "ring": 3,
+      "position": {
+        "angle": 355.4,
+        "radius": 0.685
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm gehalten. Kriechgeflecht bedeckt die Kontinente."
+    },
+    {
+      "id": "planet.schwelgrund",
+      "displayName": "Schwelgrund",
+      "sectorId": "A2R",
+      "ring": 4,
+      "position": {
+        "angle": 319.1,
+        "radius": 0.897
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm überwuchert. Seit Monaten kein Funkkontakt."
+    },
+    {
+      "id": "planet.aschfall",
+      "displayName": "Aschfall",
+      "sectorId": "A2R",
+      "ring": 4,
+      "position": {
+        "angle": 327.7,
+        "radius": 0.944
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm besetzt. Aufklärer melden Nester in den Tälern."
+    },
+    {
+      "id": "planet.wucherfeld",
+      "displayName": "Wucherfeld",
+      "sectorId": "A2R",
+      "ring": 4,
+      "position": {
+        "angle": 335.6,
+        "radius": 0.925
+      },
+      "control": "swarm",
+      "lore": "Gefallene Kolonie. Die letzten Signale meldeten Brutstätten."
+    },
+    {
+      "id": "planet.splittermoor",
+      "displayName": "Splittermoor",
+      "sectorId": "A2R",
+      "ring": 4,
+      "position": {
+        "angle": 347.6,
+        "radius": 0.961
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm gehalten. Kriechgeflecht bedeckt die Kontinente."
+    },
+    {
+      "id": "planet.faulgrat",
+      "displayName": "Faulgrat",
+      "sectorId": "A2R",
+      "ring": 4,
+      "position": {
+        "angle": 356.2,
+        "radius": 0.939
+      },
+      "control": "swarm",
+      "lore": "Vom Schwarm überwuchert. Seit Monaten kein Funkkontakt."
+    },
+    {
+      "id": "planet.meridel",
+      "displayName": "Meridel",
+      "sectorId": "B1K",
+      "ring": 1,
+      "position": {
+        "angle": 276.9,
+        "radius": 0.287
+      },
+      "control": "continuance",
+      "lore": "Alte Siedlerwelt, eine der ersten der Continuance."
+    },
+    {
+      "id": "planet.cantor",
+      "displayName": "Cantor",
+      "sectorId": "B1K",
+      "ring": 1,
+      "position": {
+        "angle": 299.1,
+        "radius": 0.316
+      },
+      "control": "continuance",
+      "lore": "Kernwelt mit den Ausbildungslagern der Continuance Armed Forces."
+    },
+    {
+      "id": "planet.albrun",
+      "displayName": "Albrun",
+      "sectorId": "B1K",
+      "ring": 2,
+      "position": {
+        "angle": 276.6,
+        "radius": 0.527
+      },
+      "control": "continuance",
+      "lore": "Industriewelt, die Munition und Ersatzteile an die Front liefert."
+    },
+    {
+      "id": "planet.gessa",
+      "displayName": "Gessa",
+      "sectorId": "B1K",
+      "ring": 2,
+      "position": {
+        "angle": 289.9,
+        "radius": 0.466
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.venn",
+      "displayName": "Venn",
+      "sectorId": "B1K",
+      "ring": 2,
+      "position": {
+        "angle": 299.9,
+        "radius": 0.466
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.odrin",
+      "displayName": "Odrin",
+      "sectorId": "B1K",
+      "ring": 2,
+      "position": {
+        "angle": 307.5,
+        "radius": 0.478
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.tenebra",
+      "displayName": "Tenebra",
+      "sectorId": "B1M",
+      "ring": 3,
+      "position": {
+        "angle": 272.3,
+        "radius": 0.716
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.quellstein",
+      "displayName": "Quellstein",
+      "sectorId": "B1M",
+      "ring": 3,
+      "position": {
+        "angle": 284.8,
+        "radius": 0.751
+      },
+      "control": "continuance",
+      "lore": "Dünn besiedelte Welt mit Erzminen und Wetterstationen."
+    },
+    {
+      "id": "planet.helmar",
+      "displayName": "Helmar",
+      "sectorId": "B1M",
+      "ring": 3,
+      "position": {
+        "angle": 292.9,
+        "radius": 0.752
+      },
+      "control": "continuance",
+      "lore": "Grenzwelt mit befestigten Siedlungen."
+    },
+    {
+      "id": "planet.aurin",
+      "displayName": "Aurin",
+      "sectorId": "B1M",
+      "ring": 3,
+      "position": {
+        "angle": 302.8,
+        "radius": 0.697
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.seravin",
+      "displayName": "Seravin",
+      "sectorId": "B1M",
+      "ring": 3,
+      "position": {
+        "angle": 310.2,
+        "radius": 0.719
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.mirrin",
+      "displayName": "Mirrin",
+      "sectorId": "B1R",
+      "ring": 4,
+      "position": {
+        "angle": 275.5,
+        "radius": 0.939
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.dunmar",
+      "displayName": "Dunmar",
+      "sectorId": "B1R",
+      "ring": 4,
+      "position": {
+        "angle": 282.8,
+        "radius": 0.952
+      },
+      "control": "continuance",
+      "lore": "Randwelt, auf der nur Wartungsmannschaften leben."
+    },
+    {
+      "id": "planet.keldar",
+      "displayName": "Keldar",
+      "sectorId": "B1R",
+      "ring": 4,
+      "position": {
+        "angle": 292.8,
+        "radius": 0.947
+      },
+      "control": "continuance",
+      "lore": "Kaum erforschte Randwelt jenseits der Konvoirouten."
+    },
+    {
+      "id": "planet.obsid",
+      "displayName": "Obsid",
+      "sectorId": "B1R",
+      "ring": 4,
+      "position": {
+        "angle": 303.5,
+        "radius": 0.904
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.grauhafen",
+      "displayName": "Grauhafen",
+      "sectorId": "B1R",
+      "ring": 4,
+      "position": {
+        "angle": 312.2,
+        "radius": 0.893
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.harrowmark",
+      "displayName": "Harrowmark",
+      "sectorId": "B2K",
+      "ring": 1,
+      "position": {
+        "angle": 235.1,
+        "radius": 0.264
+      },
+      "control": "continuance",
+      "lore": "Dicht besiedelte Kernwelt, Sitz einer Bereichsverwaltung."
+    },
+    {
+      "id": "planet.lysa",
+      "displayName": "Lysa",
+      "sectorId": "B2K",
+      "ring": 1,
+      "position": {
+        "angle": 257,
+        "radius": 0.308
+      },
+      "control": "continuance",
+      "lore": "Kernwelt der Continuance mit Werften und Garnisonen."
+    },
+    {
+      "id": "planet.pellam",
+      "displayName": "Pellam",
+      "sectorId": "B2K",
+      "ring": 2,
+      "position": {
+        "angle": 232.9,
+        "radius": 0.536
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.ravell",
+      "displayName": "Ravell",
+      "sectorId": "B2K",
+      "ring": 2,
+      "position": {
+        "angle": 242.9,
+        "radius": 0.47
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.tovar",
+      "displayName": "Tovar",
+      "sectorId": "B2K",
+      "ring": 2,
+      "position": {
+        "angle": 250.8,
+        "radius": 0.497
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.sirmund",
+      "displayName": "Sirmund",
+      "sectorId": "B2K",
+      "ring": 2,
+      "position": {
+        "angle": 261.6,
+        "radius": 0.458
+      },
+      "control": "continuance",
+      "lore": "Umschlagplatz für Nachschubkonvois."
+    },
+    {
+      "id": "planet.kordwall",
+      "displayName": "Kordwall",
+      "sectorId": "B2M",
+      "ring": 3,
+      "position": {
+        "angle": 227.9,
+        "radius": 0.69
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.pallas-nova",
+      "displayName": "Pallas Nova",
+      "sectorId": "B2M",
+      "ring": 3,
+      "position": {
+        "angle": 236.1,
+        "radius": 0.73
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.brisant",
+      "displayName": "Brisant",
+      "sectorId": "B2M",
+      "ring": 3,
+      "position": {
+        "angle": 247.5,
+        "radius": 0.754
+      },
+      "control": "continuance",
+      "lore": "Dünn besiedelte Welt mit Erzminen und Wetterstationen."
+    },
+    {
+      "id": "planet.ilmar",
+      "displayName": "Ilmar",
+      "sectorId": "B2M",
+      "ring": 3,
+      "position": {
+        "angle": 257.7,
+        "radius": 0.713
+      },
+      "control": "continuance",
+      "lore": "Grenzwelt mit befestigten Siedlungen."
+    },
+    {
+      "id": "planet.vaskor",
+      "displayName": "Vaskor",
+      "sectorId": "B2M",
+      "ring": 3,
+      "position": {
+        "angle": 263.4,
+        "radius": 0.661
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.ferrumtiefe",
+      "displayName": "Ferrumtiefe",
+      "sectorId": "B2R",
+      "ring": 4,
+      "position": {
+        "angle": 227.2,
+        "radius": 0.949
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.rostmark",
+      "displayName": "Rostmark",
+      "sectorId": "B2R",
+      "ring": 4,
+      "position": {
+        "angle": 239.6,
+        "radius": 0.95
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.nachtfels",
+      "displayName": "Nachtfels",
+      "sectorId": "B2R",
+      "ring": 4,
+      "position": {
+        "angle": 246.2,
+        "radius": 0.938
+      },
+      "control": "continuance",
+      "lore": "Randwelt, auf der nur Wartungsmannschaften leben."
+    },
+    {
+      "id": "planet.schlackenhalde",
+      "displayName": "Schlackenhalde",
+      "sectorId": "B2R",
+      "ring": 4,
+      "position": {
+        "angle": 255.4,
+        "radius": 0.922
+      },
+      "control": "continuance",
+      "lore": "Kaum erforschte Randwelt jenseits der Konvoirouten."
+    },
+    {
+      "id": "planet.erzweite",
+      "displayName": "Erzweite",
+      "sectorId": "B2R",
+      "ring": 4,
+      "position": {
+        "angle": 265.9,
+        "radius": 0.905
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.sunnhal",
+      "displayName": "Sunnhal",
+      "sectorId": "C1K",
+      "ring": 1,
+      "position": {
+        "angle": 186,
+        "radius": 0.31
+      },
+      "control": "continuance",
+      "lore": "Alte Siedlerwelt, eine der ersten der Continuance."
+    },
+    {
+      "id": "planet.meerwacht",
+      "displayName": "Meerwacht",
+      "sectorId": "C1K",
+      "ring": 1,
+      "position": {
+        "angle": 218.2,
+        "radius": 0.313
+      },
+      "control": "continuance",
+      "lore": "Kernwelt mit den Ausbildungslagern der Continuance Armed Forces."
+    },
+    {
+      "id": "planet.varga",
+      "displayName": "Varga",
+      "sectorId": "C1K",
+      "ring": 2,
+      "position": {
+        "angle": 188,
+        "radius": 0.489
+      },
+      "control": "continuance",
+      "lore": "Industriewelt, die Munition und Ersatzteile an die Front liefert."
+    },
+    {
+      "id": "planet.eldmark",
+      "displayName": "Eldmark",
+      "sectorId": "C1K",
+      "ring": 2,
+      "position": {
+        "angle": 195.6,
+        "radius": 0.469
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.kestrin",
+      "displayName": "Kestrin",
+      "sectorId": "C1K",
+      "ring": 2,
+      "position": {
+        "angle": 206.2,
+        "radius": 0.482
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.ambra",
+      "displayName": "Ambra",
+      "sectorId": "C1K",
+      "ring": 2,
+      "position": {
+        "angle": 221.8,
+        "radius": 0.53
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.silberau",
+      "displayName": "Silberau",
+      "sectorId": "C1M",
+      "ring": 3,
+      "position": {
+        "angle": 184.1,
+        "radius": 0.689
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.weidmark",
+      "displayName": "Weidmark",
+      "sectorId": "C1M",
+      "ring": 3,
+      "position": {
+        "angle": 191.2,
+        "radius": 0.663
+      },
+      "control": "continuance",
+      "lore": "Dünn besiedelte Welt mit Erzminen und Wetterstationen."
+    },
+    {
+      "id": "planet.carrow",
+      "displayName": "Carrow",
+      "sectorId": "C1M",
+      "ring": 3,
+      "position": {
+        "angle": 202.7,
+        "radius": 0.735
+      },
+      "control": "continuance",
+      "lore": "Grenzwelt mit befestigten Siedlungen."
+    },
+    {
+      "id": "planet.talvik",
+      "displayName": "Talvik",
+      "sectorId": "C1M",
+      "ring": 3,
+      "position": {
+        "angle": 213.7,
+        "radius": 0.693
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.brachfeld",
+      "displayName": "Brachfeld",
+      "sectorId": "C1M",
+      "ring": 3,
+      "position": {
+        "angle": 220.2,
+        "radius": 0.727
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.firnhall",
+      "displayName": "Firnhall",
+      "sectorId": "C1R",
+      "ring": 4,
+      "position": {
+        "angle": 182.9,
+        "radius": 0.892
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.bleichsand",
+      "displayName": "Bleichsand",
+      "sectorId": "C1R",
+      "ring": 4,
+      "position": {
+        "angle": 193.8,
+        "radius": 0.875
+      },
+      "control": "continuance",
+      "lore": "Randwelt, auf der nur Wartungsmannschaften leben."
+    },
+    {
+      "id": "planet.sternbruch",
+      "displayName": "Sternbruch",
+      "sectorId": "C1R",
+      "ring": 4,
+      "position": {
+        "angle": 201.5,
+        "radius": 0.871
+      },
+      "control": "continuance",
+      "lore": "Kaum erforschte Randwelt jenseits der Konvoirouten."
+    },
+    {
+      "id": "planet.kalthafen",
+      "displayName": "Kalthafen",
+      "sectorId": "C1R",
+      "ring": 4,
+      "position": {
+        "angle": 211.1,
+        "radius": 0.921
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.sennor",
+      "displayName": "Sennor",
+      "sectorId": "C1R",
+      "ring": 4,
+      "position": {
+        "angle": 218.6,
+        "radius": 0.886
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.solgard",
+      "displayName": "Solgard",
+      "sectorId": "C2K",
+      "ring": 1,
+      "position": {
+        "angle": 145.6,
+        "radius": 0.273
+      },
+      "control": "continuance",
+      "lore": "Dicht besiedelte Kernwelt, Sitz einer Bereichsverwaltung."
+    },
+    {
+      "id": "planet.arvelon",
+      "displayName": "Arvelon",
+      "sectorId": "C2K",
+      "ring": 1,
+      "position": {
+        "angle": 168.1,
+        "radius": 0.269
+      },
+      "control": "continuance",
+      "lore": "Kernwelt der Continuance mit Werften und Garnisonen."
+    },
+    {
+      "id": "planet.tarrow",
+      "displayName": "Tarrow",
+      "sectorId": "C2K",
+      "ring": 2,
+      "position": {
+        "angle": 142.3,
+        "radius": 0.508
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.lindhal",
+      "displayName": "Lindhal",
+      "sectorId": "C2K",
+      "ring": 2,
+      "position": {
+        "angle": 151.9,
+        "radius": 0.46
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.brisk",
+      "displayName": "Brisk",
+      "sectorId": "C2K",
+      "ring": 2,
+      "position": {
+        "angle": 162.5,
+        "radius": 0.508
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.hollin",
+      "displayName": "Hollin",
+      "sectorId": "C2K",
+      "ring": 2,
+      "position": {
+        "angle": 176.8,
+        "radius": 0.463
+      },
+      "control": "continuance",
+      "lore": "Umschlagplatz für Nachschubkonvois."
+    },
+    {
+      "id": "planet.kaltquell",
+      "displayName": "Kaltquell",
+      "sectorId": "C2M",
+      "ring": 3,
+      "position": {
+        "angle": 138.4,
+        "radius": 0.749
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.glutstein",
+      "displayName": "Glutstein",
+      "sectorId": "C2M",
+      "ring": 3,
+      "position": {
+        "angle": 150.8,
+        "radius": 0.743
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.eisenbucht",
+      "displayName": "Eisenbucht",
+      "sectorId": "C2M",
+      "ring": 3,
+      "position": {
+        "angle": 156.4,
+        "radius": 0.709
+      },
+      "control": "continuance",
+      "lore": "Dünn besiedelte Welt mit Erzminen und Wetterstationen."
+    },
+    {
+      "id": "planet.feuerlee",
+      "displayName": "Feuerlee",
+      "sectorId": "C2M",
+      "ring": 3,
+      "position": {
+        "angle": 166.7,
+        "radius": 0.684
+      },
+      "control": "continuance",
+      "lore": "Grenzwelt mit befestigten Siedlungen."
+    },
+    {
+      "id": "planet.nebelhorn",
+      "displayName": "Nebelhorn",
+      "sectorId": "C2M",
+      "ring": 3,
+      "position": {
+        "angle": 174.8,
+        "radius": 0.726
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.weissgipfel",
+      "displayName": "Weißgipfel",
+      "sectorId": "C2R",
+      "ring": 4,
+      "position": {
+        "angle": 141.3,
+        "radius": 0.885
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.stillwasser",
+      "displayName": "Stillwasser",
+      "sectorId": "C2R",
+      "ring": 4,
+      "position": {
+        "angle": 148.1,
+        "radius": 0.962
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.leerau",
+      "displayName": "Leerau",
+      "sectorId": "C2R",
+      "ring": 4,
+      "position": {
+        "angle": 159.4,
+        "radius": 0.92
+      },
+      "control": "continuance",
+      "lore": "Randwelt, auf der nur Wartungsmannschaften leben."
+    },
+    {
+      "id": "planet.fahlstern",
+      "displayName": "Fahlstern",
+      "sectorId": "C2R",
+      "ring": 4,
+      "position": {
+        "angle": 165.7,
+        "radius": 0.93
+      },
+      "control": "continuance",
+      "lore": "Kaum erforschte Randwelt jenseits der Konvoirouten."
+    },
+    {
+      "id": "planet.oedmark",
+      "displayName": "Ödmark",
+      "sectorId": "C2R",
+      "ring": 4,
+      "position": {
+        "angle": 176.1,
+        "radius": 0.967
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.wachtstein",
+      "displayName": "Wachtstein",
+      "sectorId": "D1K",
+      "ring": 1,
+      "position": {
+        "angle": 105.5,
+        "radius": 0.306
+      },
+      "control": "continuance",
+      "lore": "Alte Siedlerwelt, eine der ersten der Continuance."
+    },
+    {
+      "id": "planet.hesper",
+      "displayName": "Hesper",
+      "sectorId": "D1K",
+      "ring": 1,
+      "position": {
+        "angle": 118.3,
+        "radius": 0.306
+      },
+      "control": "continuance",
+      "lore": "Kernwelt mit den Ausbildungslagern der Continuance Armed Forces."
+    },
+    {
+      "id": "planet.ulmar",
+      "displayName": "Ulmar",
+      "sectorId": "D1K",
+      "ring": 2,
+      "position": {
+        "angle": 97.9,
+        "radius": 0.492
+      },
+      "control": "continuance",
+      "lore": "Industriewelt, die Munition und Ersatzteile an die Front liefert."
+    },
+    {
+      "id": "planet.saeva",
+      "displayName": "Saeva",
+      "sectorId": "D1K",
+      "ring": 2,
+      "position": {
+        "angle": 107.5,
+        "radius": 0.454
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.corwyn",
+      "displayName": "Corwyn",
+      "sectorId": "D1K",
+      "ring": 2,
+      "position": {
+        "angle": 116.9,
+        "radius": 0.522
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.nordhal",
+      "displayName": "Nordhal",
+      "sectorId": "D1K",
+      "ring": 2,
+      "position": {
+        "angle": 127,
+        "radius": 0.52
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.marisol",
+      "displayName": "Marisol",
+      "sectorId": "D1M",
+      "ring": 3,
+      "position": {
+        "angle": 93.9,
+        "radius": 0.684
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.wellbruch",
+      "displayName": "Wellbruch",
+      "sectorId": "D1M",
+      "ring": 3,
+      "position": {
+        "angle": 105.7,
+        "radius": 0.713
+      },
+      "control": "continuance",
+      "lore": "Dünn besiedelte Welt mit Erzminen und Wetterstationen."
+    },
+    {
+      "id": "planet.korallin",
+      "displayName": "Korallin",
+      "sectorId": "D1M",
+      "ring": 3,
+      "position": {
+        "angle": 111.9,
+        "radius": 0.737
+      },
+      "control": "continuance",
+      "lore": "Grenzwelt mit befestigten Siedlungen."
+    },
+    {
+      "id": "planet.brandung",
+      "displayName": "Brandung",
+      "sectorId": "D1M",
+      "ring": 3,
+      "position": {
+        "angle": 119,
+        "radius": 0.757
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.nerith",
+      "displayName": "Nerith",
+      "sectorId": "D1M",
+      "ring": 3,
+      "position": {
+        "angle": 129.3,
+        "radius": 0.712
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.nachtmar",
+      "displayName": "Nachtmar",
+      "sectorId": "D1R",
+      "ring": 4,
+      "position": {
+        "angle": 92.7,
+        "radius": 0.879
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.endrin",
+      "displayName": "Endrin",
+      "sectorId": "D1R",
+      "ring": 4,
+      "position": {
+        "angle": 101.7,
+        "radius": 0.957
+      },
+      "control": "continuance",
+      "lore": "Randwelt, auf der nur Wartungsmannschaften leben."
+    },
+    {
+      "id": "planet.grenzlicht",
+      "displayName": "Grenzlicht",
+      "sectorId": "D1R",
+      "ring": 4,
+      "position": {
+        "angle": 113.9,
+        "radius": 0.948
+      },
+      "control": "continuance",
+      "lore": "Kaum erforschte Randwelt jenseits der Konvoirouten."
+    },
+    {
+      "id": "planet.ferngrund",
+      "displayName": "Ferngrund",
+      "sectorId": "D1R",
+      "ring": 4,
+      "position": {
+        "angle": 120.2,
+        "radius": 0.882
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.letzthafen",
+      "displayName": "Letzthafen",
+      "sectorId": "D1R",
+      "ring": 4,
+      "position": {
+        "angle": 128.9,
+        "radius": 0.966
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.ostrin",
+      "displayName": "Ostrin",
+      "sectorId": "D2K",
+      "ring": 1,
+      "position": {
+        "angle": 62.1,
+        "radius": 0.289
+      },
+      "control": "continuance",
+      "lore": "Dicht besiedelte Kernwelt, Sitz einer Bereichsverwaltung."
+    },
+    {
+      "id": "planet.vigilia",
+      "displayName": "Vigilia",
+      "sectorId": "D2K",
+      "ring": 1,
+      "position": {
+        "angle": 79.2,
+        "radius": 0.262
+      },
+      "control": "continuance",
+      "lore": "Kernwelt der Continuance mit Werften und Garnisonen."
+    },
+    {
+      "id": "planet.calder",
+      "displayName": "Calder",
+      "sectorId": "D2K",
+      "ring": 2,
+      "position": {
+        "angle": 53.3,
+        "radius": 0.521
+      },
+      "control": "continuance",
+      "lore": "Raffineriewelt mit Treibstoffdepots."
+    },
+    {
+      "id": "planet.brannoc",
+      "displayName": "Brannoc",
+      "sectorId": "D2K",
+      "ring": 2,
+      "position": {
+        "angle": 62.3,
+        "radius": 0.443
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit weiten Hydrokulturen."
+    },
+    {
+      "id": "planet.mirel",
+      "displayName": "Mirel",
+      "sectorId": "D2K",
+      "ring": 2,
+      "position": {
+        "angle": 73.6,
+        "radius": 0.513
+      },
+      "control": "continuance",
+      "lore": "Versorgungswelt mit Lagerhallen und Raumdocks."
+    },
+    {
+      "id": "planet.thoren",
+      "displayName": "Thoren",
+      "sectorId": "D2K",
+      "ring": 2,
+      "position": {
+        "angle": 83.4,
+        "radius": 0.537
+      },
+      "control": "continuance",
+      "lore": "Umschlagplatz für Nachschubkonvois."
+    },
+    {
+      "id": "planet.thalis",
+      "displayName": "Thalis",
+      "sectorId": "D2M",
+      "ring": 3,
+      "position": {
+        "angle": 50,
+        "radius": 0.718
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.kronwald",
+      "displayName": "Kronwald",
+      "sectorId": "D2M",
+      "ring": 3,
+      "position": {
+        "angle": 58.1,
+        "radius": 0.662
+      },
+      "control": "continuance",
+      "lore": "Kolonie im Aufbau, abhängig vom Nachschub aus dem Kern."
+    },
+    {
+      "id": "planet.seegrund",
+      "displayName": "Seegrund",
+      "sectorId": "D2M",
+      "ring": 3,
+      "position": {
+        "angle": 68.2,
+        "radius": 0.716
+      },
+      "control": "continuance",
+      "lore": "Dünn besiedelte Welt mit Erzminen und Wetterstationen."
+    },
+    {
+      "id": "planet.perlmut",
+      "displayName": "Perlmut",
+      "sectorId": "D2M",
+      "ring": 3,
+      "position": {
+        "angle": 74.3,
+        "radius": 0.704
+      },
+      "control": "continuance",
+      "lore": "Grenzwelt mit befestigten Siedlungen."
+    },
+    {
+      "id": "planet.tidenhall",
+      "displayName": "Tidenhall",
+      "sectorId": "D2M",
+      "ring": 3,
+      "position": {
+        "angle": 84.3,
+        "radius": 0.661
+      },
+      "control": "continuance",
+      "lore": "Agrarwelt mit wenigen, weit verstreuten Höfen."
+    },
+    {
+      "id": "planet.tiefwacht",
+      "displayName": "Tiefwacht",
+      "sectorId": "D2R",
+      "ring": 4,
+      "position": {
+        "angle": 48.1,
+        "radius": 0.893
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    },
+    {
+      "id": "planet.dunkelmoor",
+      "displayName": "Dunkelmoor",
+      "sectorId": "D2R",
+      "ring": 4,
+      "position": {
+        "angle": 57.2,
+        "radius": 0.914
+      },
+      "control": "continuance",
+      "lore": "Abgelegene Welt mit einem verlassenen Bergbaulager."
+    },
+    {
+      "id": "planet.schattenhof",
+      "displayName": "Schattenhof",
+      "sectorId": "D2R",
+      "ring": 4,
+      "position": {
+        "angle": 65.6,
+        "radius": 0.946
+      },
+      "control": "continuance",
+      "lore": "Randwelt, auf der nur Wartungsmannschaften leben."
+    },
+    {
+      "id": "planet.abyssum",
+      "displayName": "Abyssum",
+      "sectorId": "D2R",
+      "ring": 4,
+      "position": {
+        "angle": 75.9,
+        "radius": 0.927
+      },
+      "control": "continuance",
+      "lore": "Kaum erforschte Randwelt jenseits der Konvoirouten."
+    },
+    {
+      "id": "planet.lichtfern",
+      "displayName": "Lichtfern",
+      "sectorId": "D2R",
+      "ring": 4,
+      "position": {
+        "angle": 84.6,
+        "radius": 0.962
+      },
+      "control": "continuance",
+      "lore": "Randwelt mit Außenposten und Funkfeuern."
+    }
+  ],
+  "routes": [
+    {
+      "id": "route.001",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.tessaly"
+    },
+    {
+      "id": "route.002",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.vesper-primus"
+    },
+    {
+      "id": "route.003",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.cantor"
+    },
+    {
+      "id": "route.004",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.harrowmark"
+    },
+    {
+      "id": "route.005",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.meerwacht"
+    },
+    {
+      "id": "route.006",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.arvelon"
+    },
+    {
+      "id": "route.007",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.hesper"
+    },
+    {
+      "id": "route.008",
+      "kind": "core",
+      "a": "dev-ault",
+      "b": "planet.vigilia"
+    },
+    {
+      "id": "route.009",
+      "kind": "border",
+      "a": "planet.veyra",
+      "b": "planet.calder"
+    },
+    {
+      "id": "route.010",
+      "kind": "border",
+      "a": "planet.madenhoehe",
+      "b": "planet.tiefwacht"
+    },
+    {
+      "id": "route.011",
+      "kind": "border",
+      "a": "planet.kalvar",
+      "b": "planet.odrin"
+    },
+    {
+      "id": "route.012",
+      "kind": "border",
+      "a": "planet.schwelgrund",
+      "b": "planet.grauhafen"
+    },
+    {
+      "id": "route.013",
+      "kind": "border",
+      "a": "planet.pellam",
+      "b": "planet.ambra"
+    },
+    {
+      "id": "route.014",
+      "kind": "border",
+      "a": "planet.ferrumtiefe",
+      "b": "planet.sennor"
+    },
+    {
+      "id": "route.015",
+      "kind": "border",
+      "a": "planet.tarrow",
+      "b": "planet.nordhal"
+    },
+    {
+      "id": "route.016",
+      "kind": "border",
+      "a": "planet.weissgipfel",
+      "b": "planet.letzthafen"
+    },
+    {
+      "id": "route.017",
+      "kind": "route",
+      "a": "planet.brenngard",
+      "b": "planet.tessaly"
+    },
+    {
+      "id": "route.018",
+      "kind": "route",
+      "a": "planet.brenngard",
+      "b": "planet.corvel"
+    },
+    {
+      "id": "route.019",
+      "kind": "route",
+      "a": "planet.brenngard",
+      "b": "planet.aldwacht"
+    },
+    {
+      "id": "route.020",
+      "kind": "route",
+      "a": "planet.tessaly",
+      "b": "planet.isenhal"
+    },
+    {
+      "id": "route.021",
+      "kind": "route",
+      "a": "planet.tessaly",
+      "b": "planet.veyra"
+    },
+    {
+      "id": "route.022",
+      "kind": "route",
+      "a": "planet.tessaly",
+      "b": "planet.vesper-primus"
+    },
+    {
+      "id": "route.023",
+      "kind": "route",
+      "a": "planet.lunemark",
+      "b": "planet.corvel"
+    },
+    {
+      "id": "route.024",
+      "kind": "route",
+      "a": "planet.lunemark",
+      "b": "planet.kessa-dun"
+    },
+    {
+      "id": "route.025",
+      "kind": "route",
+      "a": "planet.lunemark",
+      "b": "planet.aldwacht"
+    },
+    {
+      "id": "route.026",
+      "kind": "route",
+      "a": "planet.lunemark",
+      "b": "planet.ostwind"
+    },
+    {
+      "id": "route.027",
+      "kind": "route",
+      "a": "planet.lunemark",
+      "b": "planet.saumtor"
+    },
+    {
+      "id": "route.028",
+      "kind": "route",
+      "a": "planet.corvel",
+      "b": "planet.isenhal"
+    },
+    {
+      "id": "route.029",
+      "kind": "route",
+      "a": "planet.corvel",
+      "b": "planet.kessa-dun"
+    },
+    {
+      "id": "route.030",
+      "kind": "route",
+      "a": "planet.corvel",
+      "b": "planet.orun-prime"
+    },
+    {
+      "id": "route.031",
+      "kind": "route",
+      "a": "planet.isenhal",
+      "b": "planet.graufeld"
+    },
+    {
+      "id": "route.032",
+      "kind": "route",
+      "a": "planet.veyra",
+      "b": "planet.graufeld"
+    },
+    {
+      "id": "route.033",
+      "kind": "route",
+      "a": "planet.kessa-dun",
+      "b": "planet.rotsenke"
+    },
+    {
+      "id": "route.034",
+      "kind": "route",
+      "a": "planet.kessa-dun",
+      "b": "planet.saumtor"
+    },
+    {
+      "id": "route.035",
+      "kind": "route",
+      "a": "planet.rabenfurt",
+      "b": "planet.orun-prime"
+    },
+    {
+      "id": "route.036",
+      "kind": "route",
+      "a": "planet.rabenfurt",
+      "b": "planet.rotsenke"
+    },
+    {
+      "id": "route.037",
+      "kind": "route",
+      "a": "planet.rabenfurt",
+      "b": "planet.nesselbruch"
+    },
+    {
+      "id": "route.038",
+      "kind": "route",
+      "a": "planet.rabenfurt",
+      "b": "planet.kahlbrand"
+    },
+    {
+      "id": "route.039",
+      "kind": "route",
+      "a": "planet.orun-prime",
+      "b": "planet.kahlbrand"
+    },
+    {
+      "id": "route.040",
+      "kind": "route",
+      "a": "planet.orun-prime",
+      "b": "planet.schorfwald"
+    },
+    {
+      "id": "route.041",
+      "kind": "route",
+      "a": "planet.graufeld",
+      "b": "planet.dornau"
+    },
+    {
+      "id": "route.042",
+      "kind": "route",
+      "a": "planet.dornau",
+      "b": "planet.schorfwald"
+    },
+    {
+      "id": "route.043",
+      "kind": "route",
+      "a": "planet.rotsenke",
+      "b": "planet.nesselbruch"
+    },
+    {
+      "id": "route.044",
+      "kind": "route",
+      "a": "planet.rotsenke",
+      "b": "planet.saumtor"
+    },
+    {
+      "id": "route.045",
+      "kind": "route",
+      "a": "planet.rotsenke",
+      "b": "planet.faulgrat"
+    },
+    {
+      "id": "route.046",
+      "kind": "route",
+      "a": "planet.nesselbruch",
+      "b": "planet.kahlbrand"
+    },
+    {
+      "id": "route.047",
+      "kind": "route",
+      "a": "planet.kahlbrand",
+      "b": "planet.schorfwald"
+    },
+    {
+      "id": "route.048",
+      "kind": "route",
+      "a": "planet.schorfwald",
+      "b": "planet.madenhoehe"
+    },
+    {
+      "id": "route.049",
+      "kind": "route",
+      "a": "planet.vesper-primus",
+      "b": "planet.aldwacht"
+    },
+    {
+      "id": "route.050",
+      "kind": "route",
+      "a": "planet.kalvar",
+      "b": "planet.morrin"
+    },
+    {
+      "id": "route.051",
+      "kind": "route",
+      "a": "planet.kalvar",
+      "b": "planet.hainmark"
+    },
+    {
+      "id": "route.052",
+      "kind": "route",
+      "a": "planet.morrin",
+      "b": "planet.kessa-vel"
+    },
+    {
+      "id": "route.053",
+      "kind": "route",
+      "a": "planet.selvig",
+      "b": "planet.ostwind"
+    },
+    {
+      "id": "route.054",
+      "kind": "route",
+      "a": "planet.selvig",
+      "b": "planet.frostwacht"
+    },
+    {
+      "id": "route.055",
+      "kind": "route",
+      "a": "planet.ostwind",
+      "b": "planet.frostwacht"
+    },
+    {
+      "id": "route.056",
+      "kind": "route",
+      "a": "planet.ostwind",
+      "b": "planet.saumtor"
+    },
+    {
+      "id": "route.057",
+      "kind": "route",
+      "a": "planet.orun-secundus",
+      "b": "planet.schwelgrund"
+    },
+    {
+      "id": "route.058",
+      "kind": "route",
+      "a": "planet.hainmark",
+      "b": "planet.kessa-vel"
+    },
+    {
+      "id": "route.059",
+      "kind": "route",
+      "a": "planet.hainmark",
+      "b": "planet.wucherfeld"
+    },
+    {
+      "id": "route.060",
+      "kind": "route",
+      "a": "planet.kessa-vel",
+      "b": "planet.frostwacht"
+    },
+    {
+      "id": "route.061",
+      "kind": "route",
+      "a": "planet.kessa-vel",
+      "b": "planet.wucherfeld"
+    },
+    {
+      "id": "route.062",
+      "kind": "route",
+      "a": "planet.frostwacht",
+      "b": "planet.saumtor"
+    },
+    {
+      "id": "route.063",
+      "kind": "route",
+      "a": "planet.frostwacht",
+      "b": "planet.faulgrat"
+    },
+    {
+      "id": "route.064",
+      "kind": "route",
+      "a": "planet.schwelgrund",
+      "b": "planet.aschfall"
+    },
+    {
+      "id": "route.065",
+      "kind": "route",
+      "a": "planet.schwelgrund",
+      "b": "planet.wucherfeld"
+    },
+    {
+      "id": "route.066",
+      "kind": "route",
+      "a": "planet.aschfall",
+      "b": "planet.wucherfeld"
+    },
+    {
+      "id": "route.067",
+      "kind": "route",
+      "a": "planet.wucherfeld",
+      "b": "planet.splittermoor"
+    },
+    {
+      "id": "route.068",
+      "kind": "route",
+      "a": "planet.splittermoor",
+      "b": "planet.faulgrat"
+    },
+    {
+      "id": "route.069",
+      "kind": "route",
+      "a": "planet.meridel",
+      "b": "planet.harrowmark"
+    },
+    {
+      "id": "route.070",
+      "kind": "route",
+      "a": "planet.meridel",
+      "b": "planet.sirmund"
+    },
+    {
+      "id": "route.071",
+      "kind": "route",
+      "a": "planet.cantor",
+      "b": "planet.gessa"
+    },
+    {
+      "id": "route.072",
+      "kind": "route",
+      "a": "planet.cantor",
+      "b": "planet.venn"
+    },
+    {
+      "id": "route.073",
+      "kind": "route",
+      "a": "planet.cantor",
+      "b": "planet.odrin"
+    },
+    {
+      "id": "route.074",
+      "kind": "route",
+      "a": "planet.cantor",
+      "b": "planet.harrowmark"
+    },
+    {
+      "id": "route.075",
+      "kind": "route",
+      "a": "planet.albrun",
+      "b": "planet.gessa"
+    },
+    {
+      "id": "route.076",
+      "kind": "route",
+      "a": "planet.albrun",
+      "b": "planet.helmar"
+    },
+    {
+      "id": "route.077",
+      "kind": "route",
+      "a": "planet.albrun",
+      "b": "planet.sirmund"
+    },
+    {
+      "id": "route.078",
+      "kind": "route",
+      "a": "planet.gessa",
+      "b": "planet.venn"
+    },
+    {
+      "id": "route.079",
+      "kind": "route",
+      "a": "planet.gessa",
+      "b": "planet.aurin"
+    },
+    {
+      "id": "route.080",
+      "kind": "route",
+      "a": "planet.venn",
+      "b": "planet.odrin"
+    },
+    {
+      "id": "route.081",
+      "kind": "route",
+      "a": "planet.venn",
+      "b": "planet.aurin"
+    },
+    {
+      "id": "route.082",
+      "kind": "route",
+      "a": "planet.venn",
+      "b": "planet.seravin"
+    },
+    {
+      "id": "route.083",
+      "kind": "route",
+      "a": "planet.odrin",
+      "b": "planet.seravin"
+    },
+    {
+      "id": "route.084",
+      "kind": "route",
+      "a": "planet.tenebra",
+      "b": "planet.quellstein"
+    },
+    {
+      "id": "route.085",
+      "kind": "route",
+      "a": "planet.tenebra",
+      "b": "planet.ilmar"
+    },
+    {
+      "id": "route.086",
+      "kind": "route",
+      "a": "planet.tenebra",
+      "b": "planet.vaskor"
+    },
+    {
+      "id": "route.087",
+      "kind": "route",
+      "a": "planet.quellstein",
+      "b": "planet.helmar"
+    },
+    {
+      "id": "route.088",
+      "kind": "route",
+      "a": "planet.quellstein",
+      "b": "planet.dunmar"
+    },
+    {
+      "id": "route.089",
+      "kind": "route",
+      "a": "planet.helmar",
+      "b": "planet.aurin"
+    },
+    {
+      "id": "route.090",
+      "kind": "route",
+      "a": "planet.helmar",
+      "b": "planet.keldar"
+    },
+    {
+      "id": "route.091",
+      "kind": "route",
+      "a": "planet.helmar",
+      "b": "planet.obsid"
+    },
+    {
+      "id": "route.092",
+      "kind": "route",
+      "a": "planet.aurin",
+      "b": "planet.obsid"
+    },
+    {
+      "id": "route.093",
+      "kind": "route",
+      "a": "planet.seravin",
+      "b": "planet.obsid"
+    },
+    {
+      "id": "route.094",
+      "kind": "route",
+      "a": "planet.mirrin",
+      "b": "planet.erzweite"
+    },
+    {
+      "id": "route.095",
+      "kind": "route",
+      "a": "planet.keldar",
+      "b": "planet.obsid"
+    },
+    {
+      "id": "route.096",
+      "kind": "route",
+      "a": "planet.obsid",
+      "b": "planet.grauhafen"
+    },
+    {
+      "id": "route.097",
+      "kind": "route",
+      "a": "planet.harrowmark",
+      "b": "planet.lysa"
+    },
+    {
+      "id": "route.098",
+      "kind": "route",
+      "a": "planet.harrowmark",
+      "b": "planet.pellam"
+    },
+    {
+      "id": "route.099",
+      "kind": "route",
+      "a": "planet.lysa",
+      "b": "planet.ravell"
+    },
+    {
+      "id": "route.100",
+      "kind": "route",
+      "a": "planet.lysa",
+      "b": "planet.sirmund"
+    },
+    {
+      "id": "route.101",
+      "kind": "route",
+      "a": "planet.pellam",
+      "b": "planet.ravell"
+    },
+    {
+      "id": "route.102",
+      "kind": "route",
+      "a": "planet.pellam",
+      "b": "planet.kordwall"
+    },
+    {
+      "id": "route.103",
+      "kind": "route",
+      "a": "planet.pellam",
+      "b": "planet.pallas-nova"
+    },
+    {
+      "id": "route.104",
+      "kind": "route",
+      "a": "planet.ravell",
+      "b": "planet.tovar"
+    },
+    {
+      "id": "route.105",
+      "kind": "route",
+      "a": "planet.ravell",
+      "b": "planet.sirmund"
+    },
+    {
+      "id": "route.106",
+      "kind": "route",
+      "a": "planet.tovar",
+      "b": "planet.sirmund"
+    },
+    {
+      "id": "route.107",
+      "kind": "route",
+      "a": "planet.tovar",
+      "b": "planet.ilmar"
+    },
+    {
+      "id": "route.108",
+      "kind": "route",
+      "a": "planet.kordwall",
+      "b": "planet.pallas-nova"
+    },
+    {
+      "id": "route.109",
+      "kind": "route",
+      "a": "planet.kordwall",
+      "b": "planet.ferrumtiefe"
+    },
+    {
+      "id": "route.110",
+      "kind": "route",
+      "a": "planet.pallas-nova",
+      "b": "planet.rostmark"
+    },
+    {
+      "id": "route.111",
+      "kind": "route",
+      "a": "planet.brisant",
+      "b": "planet.ilmar"
+    },
+    {
+      "id": "route.112",
+      "kind": "route",
+      "a": "planet.brisant",
+      "b": "planet.rostmark"
+    },
+    {
+      "id": "route.113",
+      "kind": "route",
+      "a": "planet.brisant",
+      "b": "planet.schlackenhalde"
+    },
+    {
+      "id": "route.114",
+      "kind": "route",
+      "a": "planet.ilmar",
+      "b": "planet.vaskor"
+    },
+    {
+      "id": "route.115",
+      "kind": "route",
+      "a": "planet.ilmar",
+      "b": "planet.schlackenhalde"
+    },
+    {
+      "id": "route.116",
+      "kind": "route",
+      "a": "planet.ferrumtiefe",
+      "b": "planet.rostmark"
+    },
+    {
+      "id": "route.117",
+      "kind": "route",
+      "a": "planet.nachtfels",
+      "b": "planet.schlackenhalde"
+    },
+    {
+      "id": "route.118",
+      "kind": "route",
+      "a": "planet.schlackenhalde",
+      "b": "planet.erzweite"
+    },
+    {
+      "id": "route.119",
+      "kind": "route",
+      "a": "planet.sunnhal",
+      "b": "planet.meerwacht"
+    },
+    {
+      "id": "route.120",
+      "kind": "route",
+      "a": "planet.sunnhal",
+      "b": "planet.varga"
+    },
+    {
+      "id": "route.121",
+      "kind": "route",
+      "a": "planet.sunnhal",
+      "b": "planet.hollin"
+    },
+    {
+      "id": "route.122",
+      "kind": "route",
+      "a": "planet.meerwacht",
+      "b": "planet.eldmark"
+    },
+    {
+      "id": "route.123",
+      "kind": "route",
+      "a": "planet.meerwacht",
+      "b": "planet.kestrin"
+    },
+    {
+      "id": "route.124",
+      "kind": "route",
+      "a": "planet.meerwacht",
+      "b": "planet.arvelon"
+    },
+    {
+      "id": "route.125",
+      "kind": "route",
+      "a": "planet.varga",
+      "b": "planet.eldmark"
+    },
+    {
+      "id": "route.126",
+      "kind": "route",
+      "a": "planet.varga",
+      "b": "planet.silberau"
+    },
+    {
+      "id": "route.127",
+      "kind": "route",
+      "a": "planet.varga",
+      "b": "planet.hollin"
+    },
+    {
+      "id": "route.128",
+      "kind": "route",
+      "a": "planet.eldmark",
+      "b": "planet.kestrin"
+    },
+    {
+      "id": "route.129",
+      "kind": "route",
+      "a": "planet.kestrin",
+      "b": "planet.weidmark"
+    },
+    {
+      "id": "route.130",
+      "kind": "route",
+      "a": "planet.kestrin",
+      "b": "planet.carrow"
+    },
+    {
+      "id": "route.131",
+      "kind": "route",
+      "a": "planet.ambra",
+      "b": "planet.talvik"
+    },
+    {
+      "id": "route.132",
+      "kind": "route",
+      "a": "planet.ambra",
+      "b": "planet.brachfeld"
+    },
+    {
+      "id": "route.133",
+      "kind": "route",
+      "a": "planet.silberau",
+      "b": "planet.weidmark"
+    },
+    {
+      "id": "route.134",
+      "kind": "route",
+      "a": "planet.silberau",
+      "b": "planet.bleichsand"
+    },
+    {
+      "id": "route.135",
+      "kind": "route",
+      "a": "planet.silberau",
+      "b": "planet.nebelhorn"
+    },
+    {
+      "id": "route.136",
+      "kind": "route",
+      "a": "planet.carrow",
+      "b": "planet.bleichsand"
+    },
+    {
+      "id": "route.137",
+      "kind": "route",
+      "a": "planet.carrow",
+      "b": "planet.sternbruch"
+    },
+    {
+      "id": "route.138",
+      "kind": "route",
+      "a": "planet.talvik",
+      "b": "planet.brachfeld"
+    },
+    {
+      "id": "route.139",
+      "kind": "route",
+      "a": "planet.talvik",
+      "b": "planet.sternbruch"
+    },
+    {
+      "id": "route.140",
+      "kind": "route",
+      "a": "planet.brachfeld",
+      "b": "planet.sternbruch"
+    },
+    {
+      "id": "route.141",
+      "kind": "route",
+      "a": "planet.brachfeld",
+      "b": "planet.kalthafen"
+    },
+    {
+      "id": "route.142",
+      "kind": "route",
+      "a": "planet.brachfeld",
+      "b": "planet.sennor"
+    },
+    {
+      "id": "route.143",
+      "kind": "route",
+      "a": "planet.firnhall",
+      "b": "planet.bleichsand"
+    },
+    {
+      "id": "route.144",
+      "kind": "route",
+      "a": "planet.firnhall",
+      "b": "planet.nebelhorn"
+    },
+    {
+      "id": "route.145",
+      "kind": "route",
+      "a": "planet.firnhall",
+      "b": "planet.oedmark"
+    },
+    {
+      "id": "route.146",
+      "kind": "route",
+      "a": "planet.sternbruch",
+      "b": "planet.kalthafen"
+    },
+    {
+      "id": "route.147",
+      "kind": "route",
+      "a": "planet.kalthafen",
+      "b": "planet.sennor"
+    },
+    {
+      "id": "route.148",
+      "kind": "route",
+      "a": "planet.solgard",
+      "b": "planet.arvelon"
+    },
+    {
+      "id": "route.149",
+      "kind": "route",
+      "a": "planet.solgard",
+      "b": "planet.tarrow"
+    },
+    {
+      "id": "route.150",
+      "kind": "route",
+      "a": "planet.solgard",
+      "b": "planet.lindhal"
+    },
+    {
+      "id": "route.151",
+      "kind": "route",
+      "a": "planet.arvelon",
+      "b": "planet.lindhal"
+    },
+    {
+      "id": "route.152",
+      "kind": "route",
+      "a": "planet.tarrow",
+      "b": "planet.kaltquell"
+    },
+    {
+      "id": "route.153",
+      "kind": "route",
+      "a": "planet.lindhal",
+      "b": "planet.brisk"
+    },
+    {
+      "id": "route.154",
+      "kind": "route",
+      "a": "planet.lindhal",
+      "b": "planet.hollin"
+    },
+    {
+      "id": "route.155",
+      "kind": "route",
+      "a": "planet.brisk",
+      "b": "planet.glutstein"
+    },
+    {
+      "id": "route.156",
+      "kind": "route",
+      "a": "planet.brisk",
+      "b": "planet.feuerlee"
+    },
+    {
+      "id": "route.157",
+      "kind": "route",
+      "a": "planet.kaltquell",
+      "b": "planet.glutstein"
+    },
+    {
+      "id": "route.158",
+      "kind": "route",
+      "a": "planet.kaltquell",
+      "b": "planet.weissgipfel"
+    },
+    {
+      "id": "route.159",
+      "kind": "route",
+      "a": "planet.glutstein",
+      "b": "planet.eisenbucht"
+    },
+    {
+      "id": "route.160",
+      "kind": "route",
+      "a": "planet.glutstein",
+      "b": "planet.weissgipfel"
+    },
+    {
+      "id": "route.161",
+      "kind": "route",
+      "a": "planet.eisenbucht",
+      "b": "planet.feuerlee"
+    },
+    {
+      "id": "route.162",
+      "kind": "route",
+      "a": "planet.eisenbucht",
+      "b": "planet.stillwasser"
+    },
+    {
+      "id": "route.163",
+      "kind": "route",
+      "a": "planet.eisenbucht",
+      "b": "planet.leerau"
+    },
+    {
+      "id": "route.164",
+      "kind": "route",
+      "a": "planet.feuerlee",
+      "b": "planet.nebelhorn"
+    },
+    {
+      "id": "route.165",
+      "kind": "route",
+      "a": "planet.feuerlee",
+      "b": "planet.leerau"
+    },
+    {
+      "id": "route.166",
+      "kind": "route",
+      "a": "planet.nebelhorn",
+      "b": "planet.leerau"
+    },
+    {
+      "id": "route.167",
+      "kind": "route",
+      "a": "planet.nebelhorn",
+      "b": "planet.oedmark"
+    },
+    {
+      "id": "route.168",
+      "kind": "route",
+      "a": "planet.weissgipfel",
+      "b": "planet.stillwasser"
+    },
+    {
+      "id": "route.169",
+      "kind": "route",
+      "a": "planet.stillwasser",
+      "b": "planet.leerau"
+    },
+    {
+      "id": "route.170",
+      "kind": "route",
+      "a": "planet.leerau",
+      "b": "planet.fahlstern"
+    },
+    {
+      "id": "route.171",
+      "kind": "route",
+      "a": "planet.fahlstern",
+      "b": "planet.oedmark"
+    },
+    {
+      "id": "route.172",
+      "kind": "route",
+      "a": "planet.wachtstein",
+      "b": "planet.hesper"
+    },
+    {
+      "id": "route.173",
+      "kind": "route",
+      "a": "planet.wachtstein",
+      "b": "planet.ulmar"
+    },
+    {
+      "id": "route.174",
+      "kind": "route",
+      "a": "planet.wachtstein",
+      "b": "planet.saeva"
+    },
+    {
+      "id": "route.175",
+      "kind": "route",
+      "a": "planet.wachtstein",
+      "b": "planet.vigilia"
+    },
+    {
+      "id": "route.176",
+      "kind": "route",
+      "a": "planet.wachtstein",
+      "b": "planet.brannoc"
+    },
+    {
+      "id": "route.177",
+      "kind": "route",
+      "a": "planet.hesper",
+      "b": "planet.saeva"
+    },
+    {
+      "id": "route.178",
+      "kind": "route",
+      "a": "planet.hesper",
+      "b": "planet.nordhal"
+    },
+    {
+      "id": "route.179",
+      "kind": "route",
+      "a": "planet.ulmar",
+      "b": "planet.saeva"
+    },
+    {
+      "id": "route.180",
+      "kind": "route",
+      "a": "planet.ulmar",
+      "b": "planet.corwyn"
+    },
+    {
+      "id": "route.181",
+      "kind": "route",
+      "a": "planet.ulmar",
+      "b": "planet.mirel"
+    },
+    {
+      "id": "route.182",
+      "kind": "route",
+      "a": "planet.saeva",
+      "b": "planet.corwyn"
+    },
+    {
+      "id": "route.183",
+      "kind": "route",
+      "a": "planet.saeva",
+      "b": "planet.nordhal"
+    },
+    {
+      "id": "route.184",
+      "kind": "route",
+      "a": "planet.corwyn",
+      "b": "planet.marisol"
+    },
+    {
+      "id": "route.185",
+      "kind": "route",
+      "a": "planet.corwyn",
+      "b": "planet.brandung"
+    },
+    {
+      "id": "route.186",
+      "kind": "route",
+      "a": "planet.marisol",
+      "b": "planet.wellbruch"
+    },
+    {
+      "id": "route.187",
+      "kind": "route",
+      "a": "planet.marisol",
+      "b": "planet.nachtmar"
+    },
+    {
+      "id": "route.188",
+      "kind": "route",
+      "a": "planet.marisol",
+      "b": "planet.thoren"
+    },
+    {
+      "id": "route.189",
+      "kind": "route",
+      "a": "planet.marisol",
+      "b": "planet.tidenhall"
+    },
+    {
+      "id": "route.190",
+      "kind": "route",
+      "a": "planet.wellbruch",
+      "b": "planet.endrin"
+    },
+    {
+      "id": "route.191",
+      "kind": "route",
+      "a": "planet.wellbruch",
+      "b": "planet.grenzlicht"
+    },
+    {
+      "id": "route.192",
+      "kind": "route",
+      "a": "planet.korallin",
+      "b": "planet.brandung"
+    },
+    {
+      "id": "route.193",
+      "kind": "route",
+      "a": "planet.brandung",
+      "b": "planet.nerith"
+    },
+    {
+      "id": "route.194",
+      "kind": "route",
+      "a": "planet.brandung",
+      "b": "planet.grenzlicht"
+    },
+    {
+      "id": "route.195",
+      "kind": "route",
+      "a": "planet.brandung",
+      "b": "planet.ferngrund"
+    },
+    {
+      "id": "route.196",
+      "kind": "route",
+      "a": "planet.nerith",
+      "b": "planet.letzthafen"
+    },
+    {
+      "id": "route.197",
+      "kind": "route",
+      "a": "planet.nachtmar",
+      "b": "planet.endrin"
+    },
+    {
+      "id": "route.198",
+      "kind": "route",
+      "a": "planet.nachtmar",
+      "b": "planet.lichtfern"
+    },
+    {
+      "id": "route.199",
+      "kind": "route",
+      "a": "planet.endrin",
+      "b": "planet.grenzlicht"
+    },
+    {
+      "id": "route.200",
+      "kind": "route",
+      "a": "planet.endrin",
+      "b": "planet.lichtfern"
+    },
+    {
+      "id": "route.201",
+      "kind": "route",
+      "a": "planet.grenzlicht",
+      "b": "planet.ferngrund"
+    },
+    {
+      "id": "route.202",
+      "kind": "route",
+      "a": "planet.grenzlicht",
+      "b": "planet.letzthafen"
+    },
+    {
+      "id": "route.203",
+      "kind": "route",
+      "a": "planet.ferngrund",
+      "b": "planet.letzthafen"
+    },
+    {
+      "id": "route.204",
+      "kind": "route",
+      "a": "planet.ostrin",
+      "b": "planet.vigilia"
+    },
+    {
+      "id": "route.205",
+      "kind": "route",
+      "a": "planet.ostrin",
+      "b": "planet.calder"
+    },
+    {
+      "id": "route.206",
+      "kind": "route",
+      "a": "planet.ostrin",
+      "b": "planet.brannoc"
+    },
+    {
+      "id": "route.207",
+      "kind": "route",
+      "a": "planet.calder",
+      "b": "planet.thalis"
+    },
+    {
+      "id": "route.208",
+      "kind": "route",
+      "a": "planet.calder",
+      "b": "planet.kronwald"
+    },
+    {
+      "id": "route.209",
+      "kind": "route",
+      "a": "planet.brannoc",
+      "b": "planet.mirel"
+    },
+    {
+      "id": "route.210",
+      "kind": "route",
+      "a": "planet.mirel",
+      "b": "planet.thoren"
+    },
+    {
+      "id": "route.211",
+      "kind": "route",
+      "a": "planet.thoren",
+      "b": "planet.tidenhall"
+    },
+    {
+      "id": "route.212",
+      "kind": "route",
+      "a": "planet.thalis",
+      "b": "planet.kronwald"
+    },
+    {
+      "id": "route.213",
+      "kind": "route",
+      "a": "planet.thalis",
+      "b": "planet.seegrund"
+    },
+    {
+      "id": "route.214",
+      "kind": "route",
+      "a": "planet.thalis",
+      "b": "planet.tiefwacht"
+    },
+    {
+      "id": "route.215",
+      "kind": "route",
+      "a": "planet.kronwald",
+      "b": "planet.seegrund"
+    },
+    {
+      "id": "route.216",
+      "kind": "route",
+      "a": "planet.seegrund",
+      "b": "planet.perlmut"
+    },
+    {
+      "id": "route.217",
+      "kind": "route",
+      "a": "planet.seegrund",
+      "b": "planet.schattenhof"
+    },
+    {
+      "id": "route.218",
+      "kind": "route",
+      "a": "planet.seegrund",
+      "b": "planet.abyssum"
+    },
+    {
+      "id": "route.219",
+      "kind": "route",
+      "a": "planet.perlmut",
+      "b": "planet.abyssum"
+    },
+    {
+      "id": "route.220",
+      "kind": "route",
+      "a": "planet.tidenhall",
+      "b": "planet.abyssum"
+    },
+    {
+      "id": "route.221",
+      "kind": "route",
+      "a": "planet.tiefwacht",
+      "b": "planet.dunkelmoor"
+    },
+    {
+      "id": "route.222",
+      "kind": "route",
+      "a": "planet.dunkelmoor",
+      "b": "planet.schattenhof"
+    },
+    {
+      "id": "route.223",
+      "kind": "route",
+      "a": "planet.schattenhof",
+      "b": "planet.abyssum"
+    }
+  ]
+}

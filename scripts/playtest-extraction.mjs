@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { matchMaker } from '@colyseus/core';
 import { build, preview } from 'vite';
-import { BODENBRUCH_ROOM, NET, PROCEDURAL_CONTRACT_ID, groundHeight } from '@freefall/shared';
+import { BODENBRUCH_ROOM, NET, PROCEDURAL_CONTRACT_ID, groundHeight, LEGACY_PLANET_ALIASES } from '@freefall/shared';
 import { clearMoves } from '../apps/server/src/simulation/Player.ts';
 import { startServer } from '../apps/server/src/server.ts';
 import { AccountService } from '../apps/server/src/accounts/AccountService.ts';
@@ -59,7 +59,7 @@ try {
   await until(() => mission.players[0], 'Operator');
   const operator = mission.players[0];
   Object.assign(operator, { x: 0, z: 3 });
-  if (!mission.select(operator.id, { planetId, missionId: PROCEDURAL_CONTRACT_ID, difficultyId: 'normal', seed: 11, worldSeed: 4242, timeOfDay: 'day' }, true)) throw new Error('Auswahl');
+  if (!mission.select(operator.id, { planetId: LEGACY_PLANET_ALIASES.get(planetId) ?? planetId, missionId: PROCEDURAL_CONTRACT_ID, difficultyId: 'normal', seed: 11, worldSeed: 4242, timeOfDay: 'day' }, true)) throw new Error('Auswahl');
   mission.debug(operator.id, 'land');
   await until(() => mission.state === 'ACTIVE_MISSION', 'Landung', 30000);
   await delay(3000);

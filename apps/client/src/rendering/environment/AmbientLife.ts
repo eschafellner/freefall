@@ -233,7 +233,7 @@ export class AmbientLife {
     this.world = world;
     this.wind = wind;
     this.root.name = 'Ambient life';
-    this.profile = world.planetId ? LIFE_PROFILES[world.planetId] : undefined;
+    this.profile = world.biome ? LIFE_PROFILES[world.biome] : undefined;
     this.random = randomSource((Number.parseInt(world.id.slice(-8), 16) ^ 0x1f3a) >>> 0);
     if (!this.profile) return;
     for (const spec of this.profile.fliers) this.addFliers(spec);

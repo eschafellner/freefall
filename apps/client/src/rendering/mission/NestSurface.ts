@@ -127,7 +127,7 @@ function nestProfile(x: number, z: number, exits: number, seed: number, phases: 
  * at its grid vertices and interpolated along the same triangle diagonal, so the nest's soil matches at the seam.
  */
 export function terrainSurfaceSampler(world: WorldDefinition | undefined) {
-  const field = world?.terrain, planet = world?.planetId;
+  const field = world?.terrain, planet = world?.biome;
   if (!world || !field || !planet) return undefined;
   const seed = detailSeed(world), fieldAt = fieldSampler(field);
   const cache = new Map<number, Float32Array>();
@@ -188,7 +188,7 @@ export function buildNestShape(world: WorldDefinition | undefined, cx: number, c
   const colors = sampler ? undefined : new Float32Array(count * 3);
   const uvs = sampler ? undefined : new Float32Array(count * 2);
   const sample = new Float32Array(8);
-  const dugLayer = DUG_LAYER[world?.planetId ?? ''] ?? 0;
+  const dugLayer = DUG_LAYER[world?.biome ?? ''] ?? 0;
   const profile = { h: 0, flesh: 0, hole: 0 };
   const warm = new T.Color(0x8b7457), dark = new T.Color(0x4e4840), color = new T.Color();
   const vertical = size ** .9;
@@ -305,7 +305,7 @@ export interface NestPalette {
 }
 
 export function nestPalette(world: WorldDefinition | undefined, time: { value: number }, dust: T.Color): NestPalette {
-  return { time, deposit: DEPOSIT[world?.planetId ?? ''] ?? .6, dust };
+  return { time, deposit: DEPOSIT[world?.biome ?? ''] ?? .6, dust };
 }
 
 /** Shared GLSL for the nest tissue: dark plum chitin and flesh with ember veins, as on the swarm creatures. */

@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { availableParallelism, cpus, release, totalmem } from 'node:os';
 import {
   BALANCE, BODENBRUCH, HordeFrame, MAX_ENEMIES, MAX_PLAYERS, NET, PROCEDURAL_CONTRACT_ID, SCHABE_TYPE,
-  WIDE_POSITION_SCALE, clearWorldLine, createBalanceRegistry, decodeHorde, distanceSquared, groundHeight, missionGround, openGround,
-} from '@freefall/shared';
+  WIDE_POSITION_SCALE, clearWorldLine, createBalanceRegistry, decodeHorde, distanceSquared, groundHeight, missionGround, openGround, LEGACY_PLANET_ALIASES } from '@freefall/shared';
 import type { HordeDirectorState, HordeWaveEndReason, MissionDefinition, PositionXZ } from '@freefall/shared';
 import { ENEMY_GROUND_RADIUS } from '../apps/server/src/ecs/EnemyNavigation.ts';
 import { GroundNavigation } from '../apps/server/src/mission/GroundNavigation.ts';
@@ -50,7 +49,7 @@ function deploy(scenario: Scenario) {
   if (generated) {
     Object.assign(host, { x: 0, z: 3 });
     assert.ok(mission.select(host.id, {
-      planetId: scenario.planet, missionId: PROCEDURAL_CONTRACT_ID, difficultyId,
+      planetId: LEGACY_PLANET_ALIASES.get(scenario.planet) ?? scenario.planet, missionId: PROCEDURAL_CONTRACT_ID, difficultyId,
       seed: missionSeed, worldSeed: planets[scenario.planet], templateId: 'relay-defense',
     }, true), JSON.stringify(scenario));
     assert.equal(mission.plan?.world?.seed, planets[scenario.planet]);

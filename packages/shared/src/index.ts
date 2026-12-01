@@ -27,6 +27,7 @@ export * from './config/postureGeometry.ts';
 export * from './config/dive.ts';
 export * from './config/stamina.ts';
 export * from './contracts/missionPlan.ts';
+export * from './galaxy/galaxy.ts';
 export * from './definitions/proceduralMissions.ts';
 
 export * from './world/Terrain.ts';

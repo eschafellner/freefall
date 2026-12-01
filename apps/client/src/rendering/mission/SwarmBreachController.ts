@@ -135,7 +135,7 @@ export class SwarmBreachController {
     decals: readonly TraceDecal[] = []) {
     this.world = world;
     this.decals = decals;
-    const surface = world.planetId ? WORLD_PROFILES.get(world.planetId)?.surface : undefined;
+    const surface = world.biome ? WORLD_PROFILES.get(world.biome)?.surface : undefined;
     const tone = (hex: number, scale = 1) => vivid(new T.Color(hex)).multiplyScalar(scale);
     const palette = nestPalette(world, this.nestTime, surface ? tone(surface.base, .9) : new T.Color(0x7a6650));
     this.ground = ground ?? legacyNestGround(materials.soil);

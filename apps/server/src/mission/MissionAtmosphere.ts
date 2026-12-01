@@ -10,11 +10,11 @@ export class MissionAtmosphere {
   get state(): AtmosphereState { return this.stateValue; }
 
   constructor(instanceId: string, world: WorldIdentity, missionSeed: number, tick: number, timeOfDay: TimeOfDay = 'day') {
-    this.profiles = planetWeather(world.planetId);
+    this.profiles = planetWeather(world.biome);
     const seed = weatherHash(world.seed ^ weatherHash(missionSeed) ^ Math.imul(WEATHER_VERSION, 0x9e3779b1));
     const profile = this.profiles[weatherHash(seed) % this.profiles.length];
     this.stateValue = {
-      instanceId, worldId: world.id, planetId: world.planetId, profileId: profile.lightingId,
+      instanceId, worldId: world.id, biome: world.biome, profileId: profile.lightingId,
       version: WEATHER_VERSION, seed, originTick: tick, timeOfDay, revision: 0, current: this.endpoint(profile),
       startTick: tick, durationTicks: 0,
     };
