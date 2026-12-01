@@ -5,6 +5,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { createSharpen } from './Sharpen.ts';
+import { updateValleyFog, valleyFloor } from './environment/ValleyFog.ts';
 import type { EffectiveWeapon } from '@freefall/shared';
 import { shotRays } from '@freefall/shared';
 import type { AtmosphereState, Circle, DartFiredEvent, Obstacle, ExplosionEvent, HordeFrame, MeleeEvent, MissionDefinition, MissionSnapshot, OperatorPosition, PlanetAtmosphereProfile, PlayerState, PlayersSnapshot, PositionXZ, PostureState, ShotEvent, WeaponSlot, WorldDefinition } from '@freefall/shared';
@@ -49,7 +51,7 @@ import { createLighting } from './environment/Lighting.ts';
 import { createGodRays, updateGodRays } from './environment/GodRays.ts';
 import { createSurfaceMaterials } from './environment/SurfaceMaterials.ts';
 import { HORIZON_REACH } from './mission/PlanetHorizon.ts';
-import { TONE_MAPPING } from './ToneMapping.ts';
+import { TONE_MAPPING, gradeUniforms, updateBiomeGrade } from './ToneMapping.ts';
 import { PointsOfInterestView } from './mission/PointsOfInterestView.ts';
 import { prewarmPlanetTiles } from './environment/PlanetMaterials.ts';
 import { PLANET_SURFACES } from './environment/PlanetSurfaces.ts';
@@ -136,6 +138,8 @@ export class ArenaView {
     /** Surface once the Albatross has left empty: the landing site is open ground. */
     openSurface: MissionDefinition['world'];
     atmosphere?: PlanetAtmosphereProfile;
+    /** Valley floor for the ground fog (generated planets). */
+    valley?: number;
   };
   private operation?: {
     carrier: Carrier; ship: AlbatrossView; recovery: RecoveryView; convicts: ConvictView; descent: DescentView;
@@ -155,7 +159,10 @@ export class ArenaView {
   private readonly deckOperators: PositionXZ[] = [];
   private quality: GraphicsQuality = GRAPHICS_QUALITY.medium;
   private debugMarkers?: { server: T.Mesh; predicted: T.Mesh; collider: T.LineSegments; zones: T.Group };
-  private post?: { composer: EffectComposer; render: RenderPass; sanitize: ShaderPass; rays: ShaderPass; bloom: UnrealBloomPass; output: OutputPass; fxaa: ShaderPass };
+  private post?: { composer: EffectComposer; render: RenderPass; sanitize: ShaderPass; rays: ShaderPass; bloom: UnrealBloomPass; output: OutputPass;
+    sharpen: ShaderPass; fxaa: ShaderPass; samples: number };
+  /** Medium and High draw the surface through the composer (multisampled scene buffer, sharpening). */
+  private get surfacePost(): boolean { return this.quality.msaa > 0 || this.quality.fxaa; }
 
   private readonly container: HTMLElement;
 
@@ -220,7 +227,8 @@ export class ArenaView {
       environment.root.add(support.root);
       this.scene.add(environment.root);
       const atmosphere = surface.terrain && surface.biome ? WORLD_PROFILES.get(surface.biome)?.atmosphere : undefined;
-      this.mission = { definition, environment, breach, pois, carry, relays, support, surface, openSurface, atmosphere };
+      const valley = surface.terrain ? valleyFloor(surface) : undefined;
+      this.mission = { definition, environment, breach, pois, carry, relays, support, surface, openSurface, atmosphere, valley };
       if (!this.operation) {
         const carrier = new Carrier(), ship = new AlbatrossView(), recovery = new RecoveryView();
         const convicts = new ConvictView(this.scene);
@@ -278,8 +286,8 @@ export class ArenaView {
       !(child instanceof T.Light) && child !== carrier.root && child !== this.arenaRoot && child !== skip);
     // The drop renders like the deck (bloom composer on medium and high), the surface with the planet sky and the
     // composer only for FXAA.
-    this.warmup.queue(roots(mission.environment.root), { target: this.quality.fxaa || this.quality.carrierBloom > 0 ? buffer : null });
-    this.warmup.queue(roots(descent.root), { target: this.quality.fxaa ? buffer : null,
+    this.warmup.queue(roots(mission.environment.root), { target: this.surfacePost || this.quality.carrierBloom > 0 ? buffer : null });
+    this.warmup.queue(roots(descent.root), { target: this.surfacePost ? buffer : null,
       environment: this.light.surfaceEnvironment(mission.atmosphere), shadows: true });
   }
 
@@ -319,7 +327,7 @@ export class ArenaView {
     this.terrain.simplify(name === 'low');
     this.mission?.environment.configureQuality(this.quality);
     const floatColor = this.renderer.extensions.has('EXT_color_buffer_float');
-    const { shadowMapSize, fxaa, carrierBloom } = this.quality;
+    const { shadowMapSize, fxaa, carrierBloom, msaa, sharpen } = this.quality;
     const { sun } = this.light;
     this.renderer.shadowMap.enabled = sun.castShadow = shadowMapSize > 0;
     if (sun.shadow.mapSize.x !== shadowMapSize || !shadowMapSize) {
@@ -329,10 +337,13 @@ export class ArenaView {
     }
     this.refreshShadows();
 
-    // The composer runs for FXAA (high) and for the carrier bloom (medium and high, carrier only).
-    const wantPost = (fxaa || carrierBloom > 0) && floatColor;
+    // The composer runs for the surface on Medium and High (multisampled scene buffer, sharpening, on High light shafts
+    // and night bloom) and for the carrier bloom.
+    const wantPost = (this.surfacePost || carrierBloom > 0) && floatColor;
+    if (wantPost && this.post && this.post.samples !== msaa) this.disposePost();
     if (wantPost && !this.post) {
-      const composer = new EffectComposer(this.renderer);
+      const buffer = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: msaa });
+      const composer = new EffectComposer(this.renderer, buffer);
       const render = new RenderPass(this.scene, this.camera);
       const bloom = new UnrealBloomPass(new T.Vector2(256, 256), carrierBloom, .28, 1.5);
       // Bloom smears single invalid or extreme pixels (NaN, Inf, tiny specular peaks) into flashing blocks; clamp first.
@@ -347,20 +358,25 @@ export class ArenaView {
           }`,
       });
       const output = new OutputPass();
+      gradeUniforms(output.material.uniforms);
       const fxaaPass = new ShaderPass(FXAAShader);
       const rays = createGodRays();
+      const sharpenPass = createSharpen();
       composer.addPass(render);
       composer.addPass(sanitize);
       composer.addPass(rays);
       composer.addPass(bloom);
       composer.addPass(output);
+      composer.addPass(sharpenPass);
       composer.addPass(fxaaPass);
-      this.post = { composer, render, sanitize, rays, bloom, output, fxaa: fxaaPass };
+      this.post = { composer, render, sanitize, rays, bloom, output, sharpen: sharpenPass, fxaa: fxaaPass, samples: msaa };
     } else if (!wantPost) {
       this.disposePost();
     }
     if (this.post) {
       this.post.fxaa.enabled = fxaa;
+      this.post.sharpen.enabled = sharpen > 0;
+      this.post.sharpen.uniforms.amount.value = sharpen;
       this.post.bloom.strength = carrierBloom;
     }
     this.resize();
@@ -401,6 +417,7 @@ export class ArenaView {
       this.post.composer.setSize(width, height);
       const resolution: T.Vector2 = this.post.fxaa.uniforms.resolution.value;
       resolution.set(1 / this.canvas.width, 1 / this.canvas.height);
+      (this.post.sharpen.uniforms.texel.value as T.Vector2).set(1 / this.canvas.width, 1 / this.canvas.height);
     }
   };
 
@@ -660,9 +677,14 @@ export class ArenaView {
         this.quality, cameraPreferences.reducedMotion, this.renderer.getPixelRatio(), mode === 'surface' && !flying, Boolean(state?.debug));
     mission?.environment.setTwilight(Math.max(weather?.glowAmount ?? 0, weather?.night ?? 0));
     mission?.environment.setCloudCover(weather ? weather.skyAmount / .58 : 0);
-    const post = this.post && (this.quality.fxaa || (renderCarrier && this.quality.carrierBloom > 0)) ? this.post : undefined;
-    // Nachts leuchten Mond, Sterne, Lampen und Mündungsfeuer auf der Oberfläche nach (nur wo der Composer ohnehin läuft).
-    const nightBloom = mode === 'surface' && post && this.quality.carrierBloom > 0 ? T.MathUtils.smoothstep(weather?.night ?? 0, .2, .9) : 0;
+    const post = this.post && (this.surfacePost || (renderCarrier && this.quality.carrierBloom > 0)) ? this.post : undefined;
+    // Nachts leuchten Mond, Sterne, Lampen und Mündungsfeuer auf der Oberfläche nach (High).
+    const nightBloom = mode === 'surface' && post && this.quality.surfaceGlow && this.quality.carrierBloom > 0
+      ? T.MathUtils.smoothstep(weather?.night ?? 0, .2, .9) : 0;
+    // Bodennebel in den Senken des Planeten (alle Stufen; er liegt im Nebel jedes Materials).
+    updateBiomeGrade(mode === 'surface' && !state?.result ? mission?.surface.biome : undefined, weather?.night ?? 0, dt);
+    updateValleyFog(mode === 'surface' ? mission?.valley : undefined, mission?.surface.biome, weather?.glowAmount ?? 0, weather?.night ?? 0,
+      weather ? Math.min(1, weather.skyAmount / .58) : 0);
     if (this.post) {
       this.post.bloom.enabled = this.post.sanitize.enabled = renderCarrier && this.quality.carrierBloom > 0 || nightBloom > 0;
       this.post.bloom.strength = renderCarrier ? this.quality.carrierBloom : this.quality.carrierBloom * .75 * nightBloom;
@@ -674,7 +696,7 @@ export class ArenaView {
     this.renderer.toneMappingExposure = this.light.exposure;
     // Lichtstrahlen durch Wolkenlücken (nur wo der Composer läuft, also High).
     if (this.post) {
-      const rays = mode === 'surface' && post && weather && !flying && !state?.result;
+      const rays = mode === 'surface' && post && this.quality.surfaceGlow && weather && !flying && !state?.result;
       updateGodRays(this.post.rays, this.camera, rays ? weather.sky.sun : undefined, this.light.sun.color, weather?.cloud ?? 0, weather?.night ?? 0);
       // The shafts read the scene before bloom; the sanitize pass must run for them.
       if (this.post.rays.enabled) this.post.sanitize.enabled = true;
@@ -852,6 +874,7 @@ export class ArenaView {
     this.post.bloom.dispose();
     this.post.sanitize.dispose();
     this.post.output.dispose();
+    this.post.sharpen.dispose();
     this.post.fxaa.dispose();
     this.post.composer.dispose();
     this.post = undefined;

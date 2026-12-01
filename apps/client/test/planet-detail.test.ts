@@ -7,6 +7,9 @@ import { PropMaterials, Sculpt, frame, roundedBox } from '../src/rendering/missi
 import { createPlanetMaterials } from '../src/rendering/environment/PlanetMaterials.ts';
 import { CONVICT_LOOKS, LOOK_PRESETS } from '../src/rendering/characters/operator/Catalog.ts';
 import { GRAPHICS_QUALITY } from '../src/rendering/GraphicsQuality.ts';
+import { FOG_VALLEY, updateValleyFog, valleyFloor } from '../src/rendering/environment/ValleyFog.ts';
+import { generateWorld } from '@freefall/shared';
+import { BIOME_GRADE, gradeDisplay, updateBiomeGrade } from '../src/rendering/ToneMapping.ts';
 
 const finite = (geometry: T.BufferGeometry, name: string) => {
   for (const attribute of ['position', 'normal'] as const) {
@@ -88,4 +91,47 @@ test('terrain tiles follow the quality size and higher qualities see further', (
     assert.ok(low[key] < medium[key] && medium[key] < high[key], key);
   }
   assert.ok(high.environmentLodDistance >= 150 && high.midPropDistance >= 190);
+});
+
+test('valley fog extends every fogged material through one shared uniform and follows the time of day', () => {
+  assert.match(T.ShaderChunk.fog_fragment, /fogValley/);
+  assert.match(T.ShaderChunk.fog_vertex, /vFogHeight/);
+  const a = T.UniformsUtils.clone(T.ShaderLib.standard.uniforms), b = T.UniformsUtils.clone(T.ShaderLib.basic.uniforms);
+  assert.equal(a.fogValley.value, FOG_VALLEY);
+  assert.equal(b.fogValley.value, FOG_VALLEY);
+  const { world } = generateWorld('green-plains', 4242)!;
+  const floor = valleyFloor(world);
+  assert.ok(Number.isFinite(floor));
+  updateValleyFog(floor, 'green-plains', 1, 0, 0);
+  const dawn = FOG_VALLEY.z;
+  updateValleyFog(floor, 'green-plains', 0, 0, 0);
+  assert.ok(dawn > FOG_VALLEY.z * 3 && FOG_VALLEY.z > 0 && FOG_VALLEY.x > floor);
+  updateValleyFog(undefined, undefined, 1, 1, 1);
+  assert.equal(FOG_VALLEY.z, 0);
+});
+
+test('medium and high anti-alias through a multisampled composer, sharpen and keep the glow effects on high', () => {
+  const { low, medium, high } = GRAPHICS_QUALITY;
+  assert.equal(low.msaa, 0);
+  assert.ok(medium.msaa >= 4 && high.msaa >= 4 && !high.fxaa);
+  assert.ok(high.sharpen > medium.sharpen && low.sharpen === 0);
+  assert.ok(high.surfaceGlow && !medium.surfaceGlow && high.textureAnisotropy === 16);
+});
+
+test('each biome grades its colours: cool ice, warm desert, neutral off the planet and half strength at night', () => {
+  const sample = () => gradeDisplay(new T.Color(.45, .45, .45));
+  for (let i = 0; i < 200; i++) updateBiomeGrade('ice', 0, .1);
+  const ice = sample();
+  assert.ok(ice.b > ice.r + .02, 'ice is cooler');
+  for (let i = 0; i < 200; i++) updateBiomeGrade('desert', 0, .1);
+  const desert = sample();
+  assert.ok(desert.r > desert.b + .02, 'desert is warmer');
+  const day = BIOME_GRADE.a.x;
+  for (let i = 0; i < 200; i++) updateBiomeGrade('desert', 1, .1);
+  assert.ok(Math.abs(BIOME_GRADE.a.x - day / 2) < 1e-3);
+  for (let i = 0; i < 200; i++) updateBiomeGrade(undefined, 0, .1);
+  const neutral = sample();
+  assert.ok(Math.abs(neutral.r - .45) < 1e-3 && Math.abs(neutral.b - .45) < 1e-3);
+  assert.match(T.ShaderChunk.tonemapping_pars_fragment, /toneGradeA/);
+  assert.equal(T.UniformsUtils.clone(T.ShaderLib.standard.uniforms).toneGradeA.value, BIOME_GRADE.a);
 });

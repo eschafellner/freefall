@@ -9,6 +9,7 @@ export const GRAPHICS_QUALITY = {
     terrainNearDistance: 115, terrainTextureSize: 256, textureAnisotropy: 2,
     midPropDensity: .45, midPropDistance: 76, midPropShadows: false,
     weatherParticles: 64, vegetationMotion: .58, carrierBloom: 0,
+    msaa: 0, sharpen: 0, surfaceGlow: false,
   },
   medium: {
     resolutionScale: 0.9, maxPixelRatio: 1.3, shadowMapSize: 1024, gravelDistance: 32, brushDistance: 28,
@@ -20,20 +21,27 @@ export const GRAPHICS_QUALITY = {
     terrainNearDistance: 175, terrainTextureSize: 512, textureAnisotropy: 4,
     midPropDensity: .82, midPropDistance: 135, midPropShadows: false,
     weatherParticles: 176, vegetationMotion: .84, carrierBloom: .38,
+    msaa: 4, sharpen: .2, surfaceGlow: false,
   },
   high: {
     resolutionScale: 1, maxPixelRatio: 1.65, shadowMapSize: 2048, gravelDistance: 55, brushDistance: 62,
-    enemyNear: 40, enemyFar: 90, enemyShadowDistance: 33, effectSlots: 56, impactParticles: 9, fxaa: true,
+    enemyNear: 40, enemyFar: 90, enemyShadowDistance: 33, effectSlots: 56, impactParticles: 9, fxaa: false,
     muzzleFlashes: 16, shellCasings: 32, muzzleLight: 3.5, muzzleDistance: 58, casingDistance: 22,
     explosionSlots: 12, explosionSmoke: 10, explosionDust: 20, explosionDebris: 20, explosionShards: 24, explosionLight: 32,
     explosionFire: 14, explosionSparks: 30,
     environmentDetailDensity: 1, environmentDetailDistance: 95, terrainTextureDistance: 215, environmentLodDistance: 150,
-    terrainNearDistance: 240, terrainTextureSize: 512, textureAnisotropy: 8,
+    terrainNearDistance: 240, terrainTextureSize: 512, textureAnisotropy: 16,
     midPropDensity: 1, midPropDistance: 190, midPropShadows: true,
     weatherParticles: 320, vegetationMotion: 1, carrierBloom: .48,
+    msaa: 4, sharpen: .3, surfaceGlow: true,
   },
 } as const;
 
+/*
+ * msaa: samples of the composer's scene buffer (Medium and High render the surface through the composer; replaces FXAA).
+ * sharpen: strength of the contrast-adaptive sharpening after tone mapping (0 off).
+ * surfaceGlow: light shafts and night bloom on the planet surface (High).
+ */
 export type QualityName = keyof typeof GRAPHICS_QUALITY;
 export type GraphicsQuality = (typeof GRAPHICS_QUALITY)[QualityName];
 

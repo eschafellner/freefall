@@ -4,6 +4,7 @@ import { PLANET_SURFACES } from './PlanetSurfaces.ts';
 import type { SurfaceFinish } from './PlanetSurfaces.ts';
 import { repeatSurfaceMap } from './SurfaceMaterials.ts';
 import { vivid } from '../ToneMapping.ts';
+import { VALLEY_FOG_GLSL } from './ValleyFog.ts';
 
 const TAU = Math.PI * 2;
 /** Texels per terrain tile edge on Medium and High (Low keeps 256); prop tiles (rock, bark, ice) use half of it. */
@@ -348,6 +349,7 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
         #else
           float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
         #endif
+        ${VALLEY_FOG_GLSL}
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);
       #endif
     `);
@@ -360,7 +362,7 @@ export function createPlanetMaterials(planet: string, seed: number, anisotropy: 
    */
   const surface = (name: string) => {
     const material = new T.MeshStandardMaterial({ name, metalness: 0 });
-    material.customProgramCacheKey = () => 'planet-surface-pbr-v3';
+    material.customProgramCacheKey = () => 'planet-surface-pbr-v4';
     material.onBeforeCompile = planetSurface;
     return material;
   };

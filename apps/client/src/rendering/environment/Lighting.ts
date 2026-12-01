@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { AtmosphereSettings, PlanetAtmosphereProfile } from '@freefall/shared';
 import type { AtmosphereLighting } from './AtmosphereController.ts';
 import { noise, smoothstep } from './noise.ts';
-import { TONE_GRADE } from '../ToneMapping.ts';
+import { TONE_GRADE, gradeDisplay } from '../ToneMapping.ts';
 import { CLOUD_DECK, CLOUD_DECK_HEIGHT, CLOUD_GLSL } from './CloudShadows.ts';
 import type { CloudDeckUniforms } from './CloudShadows.ts';
 
@@ -334,6 +334,7 @@ function mapFogToDisplay(color: T.Color, exposure: number): void {
     T.MathUtils.clamp(luma + (g2 - luma) * k, 0, 1),
     T.MathUtils.clamp(luma + (b2 - luma) * k, 0, 1),
   );
+  gradeDisplay(color);
 }
 
 /**

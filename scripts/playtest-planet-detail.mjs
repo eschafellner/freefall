@@ -2,7 +2,7 @@
 // und Himmel; optional GPU-Zeiten aus der Telemetrie (F2).
 // PLAYWRIGHT_MODULE=… FREEFALL_BROWSER_ANGLE=gl node --conditions=development scripts/playtest-planet-detail.mjs [outDir] [planets]
 // DETAIL_QUALITY=high|medium|low · DETAIL_PERF=1 · DETAIL_SKIP_BUILD=1 (vorhandenen Build nutzen) · DETAIL_POIS=3
-// DETAIL_FIRE=1: Feuerstoß mit Serienaufnahmen (Leuchtspuren aus der Mündung) · DETAIL_DAWN=1: Sonnenaufgang aus dem
+// DETAIL_TIME=06:40 (Ortszeit für Weitblick/Boden) · DETAIL_FIRE=1: Feuerstoß mit Serienaufnahmen (Leuchtspuren aus der Mündung) · DETAIL_DAWN=1: Sonnenaufgang aus dem
 // Albatross in die Sonne (Lichtstrahlen nur aus offenem Himmel)
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -110,6 +110,8 @@ try {
       await page.screenshot({ path: join(output, planetId + '-' + name + '.png') });
     };
     const lz = mission.definition.world.deployment;
+    // DETAIL_TIME=06:40: Ortszeit für Weitblick und Boden (Morgendunst in den Senken).
+    if (process.env.DETAIL_TIME) mission.debug(operator.id, 'time:' + process.env.DETAIL_TIME);
     if (process.env.DETAIL_FIRE) {
       // Feuerstoß: Leuchtspuren müssen an der Mündung der gehaltenen Waffe beginnen.
       const f = forward();

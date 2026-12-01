@@ -97,6 +97,31 @@ Siehe [BIOME_LIFE_AND_SKY](BIOME_LIFE_AND_SKY.md): `Creatures.ts` baut glatte K�
 - **Rumpfwrack** (Kriegsspur `hull-wreck`): die halbe Röhre hat eine Innenhaut und ist von beiden Seiten geschlossen; die
   Prop-Kanäle von `PropSculpt` sind zweiseitig (Schüsseln, Planen, offene Röhren).
 
+## Quickwins: Kantenglättung, Schärfe, Bodennebel (01.12.2026)
+
+- **MSAA statt FXAA** (`GraphicsQuality.msaa`): Mittel und Hoch zeichnen die Oberfläche über den Composer mit 4-fach
+  multigesampeltem Szenenpuffer (HalfFloat). Kanten von Masten, Zäunen, Ästen und Gräsern bleiben glatt, ohne das Bild
+  weichzuzeichnen. FXAA ist auf allen Stufen aus; Niedrig zeichnet weiter direkt ohne Composer.
+- **Nachschärfen** (`Sharpen.ts`, kontrastadaptiv nach AMD CAS, nach dem Tone Mapping): Mittel 0,2, Hoch 0,3. Bringt die
+  feine Bodenkörnung der 512er-Kacheln zurück, ohne Säume an harten Kanten.
+- **Lichtstrahlen und Nacht-Bloom** bleiben Hoch vorbehalten (`surfaceGlow`), obwohl Mittel jetzt auch den Composer nutzt.
+- **Anisotrope Filterung** auf Hoch 16 (vorher 8, gekappt an der Hardware).
+- **Bodennebel in Senken** (`environment/ValleyFog.ts`): Die globalen Nebel-Chunks von three.js bekommen eine Höhenschicht.
+  Unter Talboden (20. Perzentil der Geländehöhe) plus 4–8 m (je Biom) verdichtet sich der Dunst mit der Entfernung. Stärke
+  nach Tageszeit (Dämmerung bis 0,62, Tag 0,14, Nacht 0,4) mal Biom (Ebene 1, Wald 0,95, Eis 0,75, Wüste 0,55) und
+  Bewölkung. Alle Materialien teilen einen Uniform (`FOG_VALLEY`, ein einfaches Objekt, das `UniformsUtils.clone` nicht
+  kopiert); Materialien ohne ihn (Stärke 0) bleiben unverändert. Das Gelände rechnet den Term in seinem eigenen Dunst mit.
+
+- **Farbabstimmung je Biom** (`ToneMapping.ts`, `BIOME_GRADES`): nach der ACES-Kurve im vorhandenen Tone Mapping (direkter
+  Pfad und OutputPass) eine Teiltönung von Lichtern und Schatten, Sättigung und eine leichte S-Kurve. Eis kühl und klar (blaue
+  Schatten, etwas blasser), Wüste warm (Amberlichter, Ockerschatten, mehr Kontrast), Wald goldenes Licht und grünlicher
+  Schatten, Ebene frisch (warmes Licht, kühler Schatten). Nachts wirkt die Hälfte, auf dem Carrier nichts; Wechsel blendet in
+  etwa einer Sekunde über. Ein gemeinsamer Uniform für alle Programme; der Nebel des direkten Pfads bekommt dieselbe Tönung
+  (`gradeDisplay`). Kosten: einige Rechenoperationen je Pixel, nicht messbar.
+
+Kosten (RX 9070 XT, 1280 × 720, GPU je Bild): Mittel 0,3–0,4 → 0,5–0,6 ms, Hoch 0,4–0,6 → 0,7–1,0 ms. Missionsstart: keine
+neuen Shaderprogramme in Bremsphase und Landung auf Hoch; auf Mittel wie bisher eines.
+
 ## Messungen
 
 Chromium, ANGLE/OpenGL, RX 9070 XT, Hoch, 1280 × 720 (`scripts/playtest-planet-detail.mjs`, F2-Telemetrie):
