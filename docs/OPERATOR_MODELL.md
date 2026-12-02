@@ -41,12 +41,13 @@ Die Oberfläche nutzt weiter die Vertexattribute aus `ModelParts`: Farbe, `surfa
 
 Teammarker (HUD-Farbe) bleiben einzelne Meshes am Knochen. `PlayerRigBatches` instanziert weiter alle starren Teile (Waffen, Holster, Stim, Granate, Marker) und durchsucht die Rigs dafür jedes Bild, sodass Looks zur Laufzeit wechseln können. Geskinnte Körper rendern sich selbst. Ihre Weltmatrix trägt nur den Transport (Albatross-Abhebung, Ballonseil). Liegt das Rig außerhalb des Sichtkegels, werden sie ausgeblendet.
 
-| Look | Dreiecke | Vertices (cloth + plate) | Aufbau |
-| --- | ---: | ---: | ---: |
-| SR-4 Späher (leicht) | 10.430 | 24.642 + 6.648 | 31 ms |
-| FR-7 Feldpanzer (mittel, Standard) | 13.012 | 22.152 + 16.884 | 28 ms |
-| BW-9 Bollwerk (schwer) | 12.484 | 13.020 + 24.432 | 21 ms |
-| Gewahrsam (Häftlinge) | 7.832 | 20.748 + 2.748 | 11 ms |
+| Look | Dreiecke (Stand Dezember 2026, mit Rucksack) |
+| --- | ---: |
+| SR-4 Späher (leicht) | 13.680 |
+| FR-7 Feldpanzer (mittel, Standard) | 15.856 |
+| BW-9 Bollwerk (schwer) | 16.912 |
+| KR-12 Koloss (überschwer) | 19.236 |
+| Gewahrsam (Häftlinge) | 11.110–13.530 |
 
 Richtwert bleibt 25.000 Dreiecke und 80 Knochen pro Figur. Ein Look wird beim ersten Gebrauch einmal gebaut und danach geteilt.
 
@@ -123,6 +124,59 @@ Bausteine wie `suit`, `belt`, `torsoBand`, `pouch`, `glove`, `boot`, `toeCap`, `
 4. Optional die Gewichtsklasse an die Bewegung koppeln: `CompiledLook.weight` liegt im Rig bereits vor, etwa für tieferes Becken oder schwereren Schritt.
 5. GLB-Teile: Ein produziertes Rüstungsasset wird auf das FREEFALL-Skelett geskinnt (gleiche Knochennamen und Bindepose, siehe [Asset-Anforderungen](CHARACTER_ASSET_REQUIREMENTS.md)) und kann als weiteres `WardrobeItem` dieselben Slots belegen.
 
+## Bauplan: neue Rüstung
+
+Dieser Abschnitt richtet sich an alle (auch Agenten), die eine weitere Rüstung oder einen Helm bauen. Ziel ist, dass jede neue Rüstung auf demselben Niveau liegt wie FR-7, SR-4, BW-9 und KR-12. Rucksäcke sind ausgenommen, sie werden gesondert neu gebaut; Rucksack-Teile und den `Backpack`-Knochen nicht verändern.
+
+### 1. Vorher festlegen
+
+- **Rolle und Gewichtsklasse** (leicht, mittel, schwer, überschwer) und eine Silhouette, die sich auf 30 m von den vier vorhandenen unterscheidet: Schulterbreite, Helmform, Verhältnis von Platte zu Stoff. Mit dem Nutzer abstimmen, bevor gebaut wird.
+- **Palette** als `C`-Objekt in der neuen Kit-Datei, nach dem Muster der vorhandenen: Grundstoff, Platte, Plattenschatten, Plattenakzent, Gurtband, Gummi/Dunkel, Gelenk und genau eine Akzentfarbe für Streifen (FR-7 Ocker, BW-9 Gelb, KR-12 Orange). Platten müssen sich deutlich vom Stoff abheben. Große Flächen nie fast schwarz (unter etwa `0x1a1a1a`), sonst verschwinden Form, Randlicht und abgeplatzter Lack. Die Teamfarbe gehört nicht in die Palette.
+
+### 2. Dateien
+
+1. Neue Datei `kit/<Name>.ts` mit `<ID>_ARMOR` (Slot `armor`, mit `weight`) und `<ID>_HELMET` (Slot `helmet`). Vorlage: [Standard.ts](../apps/client/src/rendering/characters/operator/kit/Standard.ts) (FR-7) für leicht und mittel, [Heavy.ts](../apps/client/src/rendering/characters/operator/kit/Heavy.ts) und [Colossus.ts](../apps/client/src/rendering/characters/operator/kit/Colossus.ts) für schwer.
+2. Beide Teile in `WARDROBE` in [Catalog.ts](../apps/client/src/rendering/characters/operator/Catalog.ts) eintragen.
+3. Spielwerte nach [Rüstungssystem](RUESTUNGSSYSTEM.md): `armors[]` in `packages/shared/src/balance/data/equipment.json` (`weightClass`, `armorRating`, `visual: { armor, helmet }`, `modifiers`), Freischaltung `upgrade.*` mit Preis in `packages/shared/src/definitions/unlocks.ts`, Symbol in `apps/client/src/ui/HudIcons.tsx`. Die Rüstkammer zeigt die Rüstung danach von selbst. Danach `npm run build -w @freefall/shared`.
+
+### 3. Pflichtbestandteile
+
+| Bereich | Baustein | Maßstab |
+| --- | --- | --- |
+| Grundanzug | `suit` über `kit.skin` | Stoffkanal, weich gewichtet |
+| Torso | `torsoBand`, Lofts, Platten als `box` mit Fase | Plattenträger oder Brustpanzer mit Details (MOLLE, Taschen, Griff, Kummerbund) |
+| Schultern | `arcPlate`: Kappe plus 1–3 Lamellen | nie geschlossene Lofts oder Ellipsoide (wirken wie Kugeln oder Pilze). Ausgangswerte: FR-7 Radius .118, KR-12 .148 |
+| Ellbogen, Knie | `arcPlate` (`pitch` +π/2 bzw. −π/2), Knie mit Grat | Schale greift um das Gelenk |
+| Hände | `glove` | `knuckle` für gepanzerte Handschuhe, `gauntlet` für schwere Stulpen |
+| Füße | `boot`, `toeCap` | |
+| Gürtel, Taschen | `belt`, `pouch`, `kit.anchor('SecondaryWeapon', …)` für das Holster | |
+| Teamfarbe | `kit.marker` | beide Schultern (auf der Kappe), Helm hinten und eine Helmseite |
+| Helm | Schale als Loft mit Abstand zum Schädel (`skullShell` aus [Head.ts](../apps/client/src/rendering/characters/operator/kit/Head.ts)), Visier mit `lit`, Anbauten (Funk, Stirnschirm, Nackenschutz als `arcPlate`) | Visier rauchig, schwach leuchtend (`lit` .2–.3); keine roten „Roboteraugen“ |
+| Offenes Gesicht | `head`, `neck`, `COMPLEXION` aus Head.ts | nie ein eigenes Kopf-Ellipsoid |
+
+### 4. Regeln
+
+- Platten in `hard(…)` (Plattenkanal), Stoff im Kanal `cloth`.
+- Sichtbare Platten als Box mit Fase (`bevel` ≥ .006) oder `arcPlate`. Nur dort entsteht abgeplatzter Lack an den Kanten; scharfe Quader wirken nackt.
+- Nichts schwebt: Anbauten auf die Oberfläche rechnen, etwa Nieten aus Radius und Winkel der Kappe. Seiten- und Rückansicht ohne Lücken.
+- Nichts durchdringt sich in Hocke, Hechtsprung, Sprint und Anschlag (Schultern gegen Helm, Knie gegen Oberschenkelplatten, Hände an der Waffe). `GRIP_POINT` nicht verschieben.
+- Proportionen: Helm wie die vorhandenen (Schädel etwa 18 cm breit), Schultern nicht breiter als KR-12.
+- Budget: Ziel unter 20.000 Dreiecken für den ganzen Look mit Rucksack, harte Grenze 25.000; 80 Knochen bleiben unverändert. Segmentzahlen klein halten (`tube` 12–14, `arcPlate`-Standard).
+
+### 5. Prüfen und Abnahme
+
+1. `cd apps/client && npx tsc --noEmit` und `node --conditions=development --test --test-isolation=none apps/client/test/*.test.ts` (vom Projektordner aus).
+2. Dreiecke ausgeben:
+   ```sh
+   node --conditions=development -e "import('./apps/client/src/rendering/characters/operator/Catalog.ts').then(({ WARDROBE, createOperatorWardrobe }) => { const w = createOperatorWardrobe(); for (const a of WARDROBE.filter((i) => i.slot === 'armor')) { const helmet = WARDROBE.find((i) => i.slot === 'helmet' && i.id.startsWith(a.id + '-')); if (!helmet) continue; const l = w.look({ armor: a.id, helmet: helmet.id, pack: 'funk' }); console.log(l.key, l.triangles); } })"
+   ```
+3. Sichtprüfung **neben den vorhandenen Rüstungen**; der direkte Vergleich ist der eigentliche Maßstab:
+   ```sh
+   PLAYWRIGHT_MODULE=… node --conditions=development scripts/preview-operator.mjs [Ausgabeordner] --night
+   ```
+   Das Skript rendert alle Rüstungen aus dem Katalog (jede mit ihrem Helm `<id>-…`) ohne Spielserver. Es speichert Aufstellungen von vorn, im Dreiviertel, von der Seite und von hinten sowie je Rüstung eine Nahaufnahme von Helm und Händen. Mit `--night` kommt jedes Bild zusätzlich bei Nacht. Weitere Optionen: `--armors=fr7,neu` (Auswahl), `--convicts` (Häftlinge anhängen), `--pack=…`, `--no-closeups`. Bei Fehlern im Browser endet es mit Code 1. Im Spiel: `scripts/playtest-operator.mjs` (Rüstkammer und Deck). Das Skript arbeitet mit festen Wartezeiten; ein einzelner Timeout unter SwiftShader ist kein Fehler, einmal wiederholen.
+4. Abnahme: alle Pflichtbestandteile vorhanden, keine schwebenden oder durchstoßenden Teile, Kantenverschleiß sichtbar, Teamfarbe an vier Stellen, Budget eingehalten, Tests grün. Kurz in diesem Dokument unter „Formen“ und in der Dreieckstabelle nachtragen.
+
 ## Animation
 
 ![Lauf, Sprint, Gehen, Seitwärts im Anschlag](character/operator-bewegung.jpg)
@@ -153,6 +207,7 @@ Die Pose kostet im Mittel 0,034 ms pro Operator (`scripts/tactical-component-ben
 | --- | --- |
 | Rig, Looks, Budget, Hautgewichte, Griff, gepflanzte Füße, Lauf, alle Haltungen, Transport | `apps/client/test/operator-rig.test.ts` |
 | Budget und Oberflächendaten | `apps/client/test/character-models.test.ts` |
+| Vergleichsbilder aller Rüstungen (Aufstellung aus vier Richtungen, Helm, Hände, Tag/Nacht) | `PLAYWRIGHT_MODULE=… node --conditions=development scripts/preview-operator.mjs [Ordner] [--night]` |
 | Spiel im Browser: Ruhe, Lauf, Sprint, Stopp, Seitwärts im Anschlag, Hocke, Hechtsprung, drei Rüstungen am Carrier | `PLAYWRIGHT_MODULE=… node --conditions=development scripts/playtest-operator.mjs [Ordner]` |
 
 ## Grenzen
