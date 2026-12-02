@@ -7,12 +7,12 @@ import { belt, boot, glove, hard, lit, pouch, suit, toeCap, torsoBand } from './
  * light knee pads and low boots; the open helmet shows goggles and a balaclava.
  */
 const C = {
-  suit: 0x564e3d,
-  panel: 0x625a47,
+  suit: 0x6c614a,
+  panel: 0x7a6e55,
   dark: 0x332f25,
-  plate: 0x434942,
-  plateShade: 0x393f39,
-  edge: 0x6f766a,
+  plate: 0x535b51,
+  plateShade: 0x464d45,
+  edge: 0x8a9284,
   trim: 0xc8693a,
   webbing: 0x6b624a,
   strap: 0x2e2b24,
@@ -66,6 +66,7 @@ export const SR4_ARMOR: WardrobeItem = {
       ], 16).rotateZ(side * -.4).translate(side * .03, 0, .006), C.dark, false);
     }, 'cloth');
     kit.marker('LeftPauldron', [-.122, -.02, .008], [-1, .4, 0], [.06, .045]);
+    kit.marker('RightPauldron', [.122, -.02, .008], [1, .4, 0], [.06, .045]);
     kit.both('LowerArm', (m, side) => {
       hard(m, () => m.oval(C.plate, side * .004, .006, .046, .07, .07, .05), .66);
       m.box(C.strap, 0, -.15, .0, .11, .02, .11, .006);
@@ -126,6 +127,8 @@ export const SR4_HELMET: WardrobeItem = {
       }
       hard(m, () => m.box(C.trim, .12, .18, .03, .004, .016, .06, .002), .5);
     });
+    kit.marker('Head', [0, .15, .129], [0, .2, 1], [.06, .022]);
+    kit.marker('Head', [-.124, .13, .03], [-1, .1, 0], [.05, .02]);
   },
 };
 

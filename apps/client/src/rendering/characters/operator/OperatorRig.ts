@@ -143,8 +143,8 @@ export class OperatorRig {
     this.torso.position.set(...TORSO_FRAME);
     bones.UpperChest.add(this.torso);
     this.torso.add(weapon.root);
-    this.injector = new T.Mesh(wardrobe.props.injector, wardrobe.materials.plate);
-    this.frag = new T.Mesh(wardrobe.props.frag, wardrobe.materials.plate);
+    this.injector = new T.Mesh(wardrobe.props.injector, wardrobe.propMaterial);
+    this.frag = new T.Mesh(wardrobe.props.frag, wardrobe.propMaterial);
     this.injector.visible = this.frag.visible = false;
     // Held items sit in the support fist (hand space).
     this.injector.position.set(.022, -.088, -.02);

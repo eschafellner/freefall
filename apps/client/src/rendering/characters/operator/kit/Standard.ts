@@ -15,13 +15,13 @@ function shell(side: number, rings: Ring[], tilt: number, out: number, cap = .02
 }
 
 const C = {
-  suit: 0x3b4139,
-  panel: 0x474e43,
+  suit: 0x434a40,
+  panel: 0x515949,
   suitDark: 0x272b28,
-  plate: 0x6d7462,
-  plateShade: 0x5e6556,
-  plateDark: 0x4a5146,
-  edge: 0x8f9583,
+  plate: 0x838b72,
+  plateShade: 0x6d755f,
+  plateDark: 0x555c4e,
+  edge: 0xa8ae97,
   trim: 0xc39b45,
   strap: 0x25292a,
   webbing: 0x4a4b3b,
@@ -102,6 +102,7 @@ export const FR7_ARMOR: WardrobeItem = {
       hard(m, () => m.box(C.trim, side * .075, .07, -.06, .024, .05, .006, .002, 0, side * -.4, side * .2), .5);
     });
     kit.marker('LeftPauldron', [-.17, -.012, .008], [-1, .36, 0], [.07, .055]);
+    kit.marker('RightPauldron', [.17, -.012, .008], [1, .36, 0], [.07, .055]);
     kit.both('UpperArm', (m, side) => {
       m.box(C.strap, side * .056, -.2, .0, .014, .028, .118, .005);
       hard(m, () => m.box(C.plate, side * .06, -.16, .0, .022, .1, .09, .009), .66);
@@ -187,6 +188,8 @@ export const FR7_HELMET: WardrobeItem = {
       // Antenna on the left comms module.
       m.tube(C.rubber, -.152, .19, .02, .004, .007, .2, -.12, .1, 6);
     });
+    kit.marker('Head', [.136, .17, .035], [1, .22, 0], [.05, .02]);
+    kit.marker('Head', [0, .14, .142], [0, .12, 1], [.06, .022]);
   },
 };
 

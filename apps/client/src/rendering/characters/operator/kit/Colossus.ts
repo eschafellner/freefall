@@ -11,13 +11,13 @@ import { belt, boot, glove, hard, lit, pouch, suit, toeCap } from './Parts.ts';
  * arms and legs, twin power cells on the lower back and a heavy visor-slit helmet.
  */
 const C = {
-  suit: 0x23272b,
-  panel: 0x2d3237,
+  suit: 0x2c3137,
+  panel: 0x383f46,
   dark: 0x181b1e,
-  plate: 0x4d5863,
-  plateShade: 0x3e4852,
-  plateDark: 0x2d343b,
-  edge: 0x8b97a1,
+  plate: 0x62707e,
+  plateShade: 0x515e6b,
+  plateDark: 0x3b444d,
+  edge: 0xa6b2bc,
   trim: 0xd9772c,
   strut: 0x9ba2a8,
   joint: 0x5f676e,
@@ -119,6 +119,7 @@ export const KR12_ARMOR: WardrobeItem = {
       });
     });
     kit.marker('LeftPauldron', [-.205, .0, .008], [-1, .3, 0], [.08, .062]);
+    kit.marker('RightPauldron', [.205, .0, .008], [1, .3, 0], [.08, .062]);
     kit.both('UpperArm', (m, side) => {
       hard(m, () => {
         m.box(C.plate, side * .066, -.17, .0, .034, .15, .12, .014);
@@ -198,5 +199,7 @@ export const KR12_HELMET: WardrobeItem = {
         for (const side of [-1, 1]) m.oval(C.eye, side * .045, .13, -.19, .016, .016, .006);
       }), .1);
     });
+    kit.marker('Head', [0, .13, .154], [0, .06, 1], [.07, .024]);
+    kit.marker('Head', [.148, .14, .02], [1, .1, 0], [.06, .022]);
   },
 };

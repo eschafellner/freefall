@@ -2,7 +2,7 @@ import * as T from 'three';
 import type { OperatorLook } from '@freefall/shared';
 import { ModelParts } from '../../ModelParts.ts';
 import type { SkinInfluence } from '../../ModelParts.ts';
-import { surfaceMaterial } from '../../AgentMeshes.ts';
+import { propMaterial, wardrobeMaterial } from './WardrobeMaterial.ts';
 import type { EquipmentSlot } from '../../AssetRegistry.ts';
 import { bindPosition, boneOf } from './OperatorSkeleton.ts';
 import type { OperatorBone, Side } from './OperatorSkeleton.ts';
@@ -72,7 +72,7 @@ export class PieceKit {
     const key = channel + ':' + bone;
     let group = this.groups.get(key);
     if (!group) {
-      const parts = new ModelParts({ skinned: true });
+      const parts = new ModelParts({ skinned: true, edges: true });
       parts.offset.set(...bindPosition(bone));
       parts.skin = rigidWeights(bone);
       group = { channel, parts };
@@ -93,7 +93,7 @@ export class PieceKit {
 
   /** Skinned shapes in bind-pose model space; `weights` decides how they deform. */
   skin(weights: (x: number, y: number, z: number) => SkinInfluence, draw: (m: ModelParts) => void, channel: Channel = 'cloth', occlusion = 0): void {
-    const parts = new ModelParts({ skinned: true, occlusion });
+    const parts = new ModelParts({ skinned: true, occlusion, edges: true });
     parts.skin = weights;
     draw(parts);
     this.groups.set(`${channel}:skin:${this.skinned++}`, { channel, parts });
@@ -158,9 +158,11 @@ export function lookKey(look: OperatorLook): string { return `${look.armor}|${lo
  */
 export class OperatorWardrobe {
   readonly materials: Record<Channel, T.MeshStandardMaterial> = {
-    cloth: surfaceMaterial({ vertexColors: true, roughness: .9, metalness: .04 }),
-    plate: surfaceMaterial({ vertexColors: true, roughness: .78, metalness: .24 }),
+    cloth: wardrobeMaterial('cloth'),
+    plate: wardrobeMaterial('plate'),
   };
+  /** Rigid props in the hands (injector, grenade). */
+  readonly propMaterial = propMaterial();
   /** Rigid props shared by every operator: stim injector, held grenade, team patch. */
   readonly props: { injector: T.BufferGeometry; frag: T.BufferGeometry; patch: T.BufferGeometry };
   private readonly looks = new Map<string, CompiledLook>();
@@ -220,5 +222,6 @@ export class OperatorWardrobe {
     this.looks.clear();
     for (const geometry of Object.values(this.props)) geometry.dispose();
     for (const material of Object.values(this.materials)) material.dispose();
+    this.propMaterial.dispose();
   }
 }

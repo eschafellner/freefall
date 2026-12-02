@@ -50,6 +50,20 @@ Teammarker (HUD-Farbe) bleiben einzelne Meshes am Knochen. `PlayerRigBatches` in
 
 Richtwert bleibt 25.000 Dreiecke und 80 Knochen pro Figur. Ein Look wird beim ersten Gebrauch einmal gebaut und danach geteilt.
 
+## Oberflächen, Farben und Teammarker
+
+Seit Dezember 2026 zeichnen die Looks mit eigenen Materialien aus [WardrobeMaterial.ts](../apps/client/src/rendering/characters/operator/WardrobeMaterial.ts). Pro Kanal (Stoff, Platte) gibt es ein Shaderprogramm. Texturen und zusätzliche Draw Calls kommen nicht dazu, alles wird im Fragment-Shader aus Rauschen berechnet:
+
+- **Fleckung:** leichte Farbschwankung im Raum der Bindepose. Das Muster bleibt so auf dem Körper und schwimmt beim Bewegen nicht.
+- **Stoff:** feines Gewebe in Farbe und Normale. Es blendet aus, bevor es auf Distanz flimmert.
+- **Lack:** abgeplatzte Kanten auf den Fasen der Platten, dazu kleine Kratzer. Den Kantenwert schreibt `ModelParts` mit `edges: true` als Vertexattribut `edge` (nur abgerundete Kästen). Glas, Linsen und leuchtende Teile bleiben sauber.
+- **Schmutz:** Staub steigt von den Stiefeln bis zu den Knien (Höhe in der Bindepose) und liegt auf Flächen, die nach oben zeigen. Farben: `WARDROBE_SURFACE.dust` und `.bare`.
+- **Randlicht:** weicher Saum an streifenden Winkeln, beleuchtet mit der Umgebungsstrahlung der Szene. Er hebt dunkle Rüstung vom Boden ab und wird nachts mit dem Umgebungslicht schwächer.
+
+Gehaltene Requisiten (Injektor, Granate) nutzen `wardrobe.propMaterial` ohne Schmutz.
+
+Die Paletten von FR-7, SR-4, BW-9 und KR-12 sind heller und haben mehr Kontrast zwischen Platte und Stoff. Die Teamfarbe sitzt jetzt auf beiden Schultern, hinten am Helm und auf einer Helmseite (`kit.marker`), nicht mehr nur als kleines Feld auf der linken Schulter.
+
 ## Rüstungssystem
 
 Wie im Vorbild Helldivers bestimmt die Ausrüstung die Silhouette. Ein Look besteht aus drei Slots:

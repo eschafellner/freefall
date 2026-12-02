@@ -9,13 +9,13 @@ import { belt, boot, glove, hard, lit, pouch, suit, toeCap } from './Parts.ts';
  * segmented abdomen, triple pauldrons, rerebraces, gauntlets, cuisses, knee cops and full greaves.
  */
 const C = {
-  suit: 0x2a2d2d,
-  panel: 0x333737,
+  suit: 0x34383a,
+  panel: 0x3f4446,
   dark: 0x1b1d1e,
-  plate: 0x515754,
-  plateShade: 0x434946,
-  plateDark: 0x333836,
-  edge: 0x7d837d,
+  plate: 0x6f7771,
+  plateShade: 0x5c635e,
+  plateDark: 0x444a47,
+  edge: 0x9fa69e,
   trim: 0xd5ad3a,
   webbing: 0x3b3d38,
   strap: 0x222526,
@@ -86,6 +86,7 @@ export const BW9_ARMOR: WardrobeItem = {
       });
     });
     kit.marker('LeftPauldron', [-.19, -.005, .008], [-1, .32, 0], [.075, .058]);
+    kit.marker('RightPauldron', [.19, -.005, .008], [1, .32, 0], [.075, .058]);
     kit.both('UpperArm', (m, side) => {
       hard(m, () => {
         m.box(C.plate, side * .062, -.18, .0, .03, .13, .11, .012);
@@ -158,5 +159,7 @@ export const BW9_HELMET: WardrobeItem = {
         { y: .092, rx: .128, front: .146, back: .1, n: 3.3 },
       ].map((ring) => ({ ...ring, z: -.012 })), 24), C.glass, false)), .1);
     });
+    kit.marker('Head', [0, .13, .146], [0, .06, 1], [.07, .024]);
+    kit.marker('Head', [.14, .15, .02], [1, .12, 0], [.06, .022]);
   },
 };

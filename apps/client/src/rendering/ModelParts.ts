@@ -33,12 +33,18 @@ export class ModelParts {
   private readonly occlusion: number;
   private readonly rigged: boolean;
   private readonly skinned: boolean;
+  private readonly edges: boolean;
 
-  constructor({ contact = .012, occlusion = 1, rig = false, skinned = false } = {}) {
+  /**
+   * `edges` adds a per-vertex `edge` attribute (0–1): 1 on the bevels of rounded boxes, 0 elsewhere. Materials use
+   * it for chipped paint (wardrobe looks).
+   */
+  constructor({ contact = .012, occlusion = 1, rig = false, skinned = false, edges = false } = {}) {
     this.contact = contact;
     this.occlusion = occlusion;
     this.rigged = rig;
     this.skinned = skinned;
+    this.edges = edges;
   }
 
   /** Adds a prepared geometry (positions and normals) with the current colour, surface, offset and skin settings. */
@@ -71,6 +77,7 @@ export class ModelParts {
     } else {
       part = new T.BoxGeometry(w, h, d);
     }
+    if (this.edges) markEdges(part);
     part.rotateX(pitch).rotateZ(roll);
     if (yaw) part.rotateY(yaw);
     this.add(part.translate(x, y, z), color);
@@ -163,6 +170,7 @@ export class ModelParts {
       part.setAttribute('skinIndex', new T.Uint16BufferAttribute(index, 4));
       part.setAttribute('skinWeight', new T.BufferAttribute(weight, 4));
     }
+    if (this.edges && !part.getAttribute('edge')) part.setAttribute('edge', new T.BufferAttribute(new Float32Array(part.getAttribute('position').count), 1));
     if (this.rigged) {
       const positions = part.getAttribute('position');
       const values = new Float32Array(positions.count * 2);
@@ -173,4 +181,15 @@ export class ModelParts {
     }
     (occlude ? this.parts : this.plain).push(part);
   }
+}
+
+/** Edge factor of an axis-aligned box part (before rotation): bevel faces have normals between the axes. */
+function markEdges(part: T.BufferGeometry): void {
+  const normals = part.getAttribute('normal');
+  const values = new Float32Array(normals.count);
+  for (let i = 0; i < normals.count; i++) {
+    const axis = Math.max(Math.abs(normals.getX(i)), Math.abs(normals.getY(i)), Math.abs(normals.getZ(i)));
+    values[i] = T.MathUtils.smoothstep(1 - axis, .03, .2);
+  }
+  part.setAttribute('edge', new T.BufferAttribute(values, 1));
 }
