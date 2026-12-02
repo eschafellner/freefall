@@ -61,16 +61,16 @@ function place(player: SimPlayer, x: number, z: number): void {
 // ---------------------------------------------------------------------------------------------------------------
 // 15.1 Weapon balance
 
-test('rifle has 45 rounds and 8 spare magazines, pistol 4 spare magazines and +20 % damage', () => {
+test('rifle has 45 rounds and 6 spare magazines, pistol 5 spare magazines and 26 damage', () => {
   const { primary, secondary } = BASE_LOADOUT.weapons;
   assert.equal(primary.magazineSize, 45);
-  assert.equal(primary.reserve, 8);
-  assert.equal(primary.maxReserve, 8);
-  assert.equal(primary.magazineSize * (1 + primary.reserve), 405);
-  assert.equal(secondary.reserve, 4);
+  assert.equal(primary.reserve, 6);
+  assert.equal(primary.maxReserve, 6);
+  assert.equal(primary.magazineSize * (1 + primary.reserve), 315);
+  assert.equal(secondary.reserve, 5);
   assert.equal(secondary.magazineSize, 12);
-  assert.equal(secondary.damage, 21.6);
-  assert.equal(Math.round(secondary.damage / 18 * 1000) / 1000, 1.2);
+  // 7.2B raised the pistol from 18 to 21,6 (+20 %), 8.3C-1 to 26.
+  assert.equal(secondary.damage, 26);
 
   // The increased pistol damage is what the server applies to an enemy.
   const field = new Range(open);
@@ -192,19 +192,19 @@ test('a reload discards the partial magazine and uses exactly one spare magazine
   for (let i = 0; i < 5; i++) drive(p, { reload: i % 2 === 0 });
   while (p.reload.phase !== 'READY') drive(p, { reload: true });
   assert.equal(p.ammo, 45);
-  assert.equal(p.equipment.magazines.primary, 7);
+  assert.equal(p.equipment.magazines.primary, 5);
   assert.equal(field.stats.data.magazinesUsed.primary, 1);
   assert.equal(field.stats.data.roundsDiscarded.primary, 17);
   const snapshot = playerSnapshot(field, p.id).players[0];
   assert.equal(snapshot.ammo, 45);
-  assert.equal(snapshot.equipment?.magazines.primary, 7);
+  assert.equal(snapshot.equipment?.magazines.primary, 5);
 });
 
 test('full magazines and empty reserves cannot be reloaded, an empty magazine can', () => {
   const { p, drive } = reloadField();
   drive(p, { reload: true });
   assert.equal(p.reload.phase, 'READY');
-  assert.equal(p.equipment.magazines.primary, 8);
+  assert.equal(p.equipment.magazines.primary, 6);
   p.ammo = 3;
   p.equipment.magazines.primary = 0;
   drive(p, { reload: true });
@@ -228,7 +228,7 @@ test('interruptions before the insertion keep the ammunition, after it no second
     drive(p, { equipment: interrupt });
     assert.equal(p.reload.phase, 'RELOAD_INTERRUPTED', interrupt);
     while (p.equipment.action) drive(p);
-    assert.equal(p.equipment.magazines.primary, 8, interrupt);
+    assert.equal(p.equipment.magazines.primary, 6, interrupt);
     assert.equal(interrupt === 'secondary' ? p.equipment.inactiveAmmo : p.ammo, 10, interrupt);
   }
   const { field, p, drive } = reloadField();
@@ -238,7 +238,7 @@ test('interruptions before the insertion keep the ammunition, after it no second
   drive(p, { equipment: 'secondary' });
   while (p.equipment.action) drive(p);
   assert.equal(p.equipment.inactiveAmmo, 45);
-  assert.equal(p.equipment.magazines.primary, 7);
+  assert.equal(p.equipment.magazines.primary, 5);
   assert.equal(field.stats.data.magazinesUsed.primary, 1);
 });
 
@@ -248,10 +248,10 @@ test('switching weapons and reloading in the same input never duplicates ammunit
   drive(p, { reload: true, equipment: 'secondary', fire: true });
   while (p.equipment.action || p.reload.phase !== 'READY' && p.reload.phase !== 'RELOAD_INTERRUPTED') drive(p);
   const total = () => p.ammo + p.equipment.inactiveAmmo + p.equipment.magazines.primary * 45 + p.equipment.magazines.secondary * 12;
-  assert.equal(total(), 20 + 12 + 8 * 45 + 4 * 12);
+  assert.equal(total(), 20 + 12 + 6 * 45 + 5 * 12);
   for (let i = 0; i < 6; i++) drive(p, { equipment: i % 2 ? 'secondary' : 'primary', reload: true });
   while (p.equipment.action || (p.reload.phase !== 'READY' && p.reload.phase !== 'RELOAD_INTERRUPTED')) drive(p);
-  assert.ok(total() <= 20 + 12 + 8 * 45 + 4 * 12);
+  assert.ok(total() <= 20 + 12 + 6 * 45 + 5 * 12);
 });
 
 test('death during a reload leaves the magazine counts untouched', () => {
@@ -265,7 +265,7 @@ test('death during a reload leaves the magazine counts untouched', () => {
   for (let i = 0; i < 80 && p.hp > 0; i++) drive(p);
   assert.equal(p.hp, 0);
   assert.equal(p.reload.phase, 'RELOAD_INTERRUPTED');
-  assert.equal(p.equipment.magazines.primary, 8);
+  assert.equal(p.equipment.magazines.primary, 6);
   assert.equal(p.ammo, 4);
 });
 
@@ -552,7 +552,7 @@ test('resupply refills magazines, grenades and stims up to capacity and only cha
   // Fully supplied: no charge is used and the operator gets feedback.
   assert.equal(mission.interact(player.id), false);
   assert.deepEqual(mission.drainFeedback(), [{ id: player.id, code: 'resupply-full' }]);
-  player.equipment.magazines.primary = 7;
+  player.equipment.magazines.primary = 5;
   player.equipment.magazines.secondary = 1;
   player.equipment.grenades = 0;
   player.equipment.stims = 4;
@@ -561,7 +561,7 @@ test('resupply refills magazines, grenades and stims up to capacity and only cha
   drive(player);
   assert.equal(player.equipment.action, 'resupply');
   while (player.equipment.action) drive(player);
-  assert.deepEqual(player.equipment.magazines, { primary: 8, secondary: 2 });
+  assert.deepEqual(player.equipment.magazines, { primary: 6, secondary: 2 });
   assert.equal(player.equipment.grenades, 1);
   assert.equal(player.equipment.stims, 5);
   const left = mission.snapshot().albatross!.supply!.find(({ side }) => side === 'left')!;
@@ -664,7 +664,7 @@ test('four operators reload, throw and strike at once without duplicating anythi
   }
   for (const p of players) {
     assert.equal(p.ammo, 45);
-    assert.equal(p.equipment.magazines.primary, 7);
+    assert.equal(p.equipment.magazines.primary, 5);
   }
   assert.equal(field.stats.data.magazinesUsed.primary, 4);
   for (const p of players) send(p, { equipment: 'melee' });
@@ -683,7 +683,7 @@ test('reconnect during a reload and after a resupply keeps consistent ammunition
   for (let i = 0; i < 90; i++) mission.step();
   mission.reconnect(player.id);
   // The server finishes or interrupts the reload on its own clock; either way exactly one transaction at most.
-  const used = 8 - player.equipment.magazines.primary;
+  const used = 6 - player.equipment.magazines.primary;
   assert.ok(used === 0 || used === 1);
   assert.equal(player.ammo, used ? 45 : 9);
   assert.ok(player.reload.phase === 'READY' || player.reload.phase === 'RELOAD_INTERRUPTED');

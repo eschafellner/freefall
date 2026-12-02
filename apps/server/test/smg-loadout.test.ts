@@ -32,22 +32,22 @@ test('MP-99 und Viktor 55: Kaliber, Magazin, Reserve, Nachladezeit und Kadenz la
   const kestrel = resolveSelection(BALANCE, STANDARD_LOADOUT).weapons.primary;
   const mp = resolveSelection(BALANCE, MP99).weapons.primary;
   const viktor = resolveSelection(BALANCE, VIKTOR).weapons.primary;
-  for (const [weapon, name, caliber, magazine, reload, rpm] of [
-    [mp, 'MP-99', 'caliber.10mm', 40, 2.2, 720], [viktor, 'Viktor 55', 'caliber.55', 35, 1.4, 1100],
+  for (const [weapon, name, caliber, magazine, reserve, reload, rpm] of [
+    [mp, 'MP-99', 'caliber.10mm', 40, 6, 2.2, 720], [viktor, 'Viktor 55', 'caliber.55', 35, 7, 1.4, 1100],
   ] as const) {
     assert.equal(weapon.displayName, name);
     assert.equal(weapon.category, 'submachine-gun');
     assert.equal(weapon.slot, 'primary');
     assert.equal(weapon.caliber.id, caliber);
     assert.equal(weapon.capacity, magazine);
-    assert.equal(weapon.reserve, 8);
-    assert.equal(weapon.maxReserve, 8);
+    assert.equal(weapon.reserve, reserve); // 8.3C-1: 8 → 6 (MP-99) and 7 (Viktor 55)
+    assert.equal(weapon.maxReserve, reserve);
     assert.equal(weapon.reloadSeconds, reload);
     assert.ok(Math.abs(weapon.roundsPerSecond * 60 - rpm) < .1, name + ' Schuss/min');
   }
-  // Kaliberwerte unverändert (Vorgabe): 10 mm 21,6, .55 32 Schaden je Treffer.
-  assert.equal(mp.projectile.damage, 21.6);
-  assert.equal(viktor.projectile.damage, 32);
+  // Kaliberwerte (8.3C-1): 10 mm 26, .55 34 Schaden je Treffer.
+  assert.equal(mp.projectile.damage, 26);
+  assert.equal(viktor.projectile.damage, 34);
   // Effektiver Rückstoß je Schuss (Grundwert × Multiplikator). MP-99: wenig. Viktor 55: wenig vertikal, viel horizontal.
   const vertical = ({ recoil }: typeof mp) => recoil.pitchPerShot * recoil.verticalMultiplier;
   const horizontal = ({ recoil }: typeof mp) => recoil.yawPerShot * recoil.horizontalMultiplier;

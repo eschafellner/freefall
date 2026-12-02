@@ -62,7 +62,7 @@ test('the breacher front is medium armor: low-penetration rounds glance off, fla
   assert.equal((rifle.impact as { armored?: true }).armored, true);
   const heavy = breacherDamage(Math.PI, 'primary', undefined, 'kaibal-50');
   assert.equal((heavy.impact as { armored?: true }).armored, undefined);
-  assert.ok(Math.abs(heavy.damage - 58) < 1e-6, String(heavy.damage));
+  assert.ok(Math.abs(heavy.damage - 78) < 1e-6, String(heavy.damage)); // 8.3C-1: 58 → 78
 });
 
 test('the glowing throat sac is a small frontal weak spot that weak rounds still damage in full', () => {

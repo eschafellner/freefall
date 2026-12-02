@@ -238,6 +238,24 @@ Der Registry-Release `7.9B` (Schema 2, Hash `390e375eec0bf943`) verlängert den 
 
 Der Registry-Release `8.3C` setzt `vehicles › disabledThrusters` auf 4: Der Albatross bleibt flugfähig, bis alle Düsen zerstört sind. Die sieben Missions-Fingerabdrücke wurden neu aufgezeichnet, weil die vier Triebwerksgondeln jetzt Kollider sind und Gegnerrouten sowie die Wege der Convicts ändern. Ohne die Gondel-Kollider (mit den alten Angriffspunkten und `disabledThrusters` 2) entstehen exakt die vorherigen Fingerabdrücke. Der 60-Sekunden-Countdown kommt im Trace nicht vor, die Arena ist unverändert. Der neue Registry-Hash würfelt die prozedurale Missionszusammensetzung neu; die gescripteten Durchläufe in `procedural-mission.test.ts` erwidern deshalb jetzt in der Relaisverteidigung und während des Extraktions-Countdowns das Feuer, statt passiv zu warten. [Startsequenz](ALBATROSS_02.md#startsequenz-2026-11-27)
 
+## 8.3C-1 · Kaliberschaden und Reserven (Balance-Editor, 2026-12-02)
+
+Im Balance-Editor geändert:
+
+| Wert | vorher | jetzt |
+| --- | ---: | ---: |
+| Schaden 10 mm (P-01, MP-99) | 21,6 | 26 |
+| Schaden .55 (Viktor 55) | 32 | 34 |
+| Schaden 5,55 × 39 mm (Kestrel AR-01) | 24 | 28 |
+| Schaden 7,77 × 50 mm (Kaibal 50) | 58 | 78 |
+| Schaden 8,88 × 55 mm | 85 | 155 |
+| Reserve Kestrel AR-01 (Magazine) | 8 | 6 |
+| Reserve P-01 (Magazine) | 4 | 5 |
+| Reserve MP-99 / Viktor 55 (Magazine) | 8 / 8 | 6 / 7 |
+| Reserve VX-13 / Kaibal 50 (Patronen) | 80 / 90 | 60 / 70 |
+
+Die Arena- und alle sieben Missions-Fingerabdrücke wurden neu aufgezeichnet: Mehr Schaden erzeugt andere Kills, weniger Reserve andere Nachladevorgänge. Die Werte-Tests (Schaden, Reserven, Magazinzähler, Release-Label) nennen jetzt die neuen Zahlen. Der neue Registry-Hash würfelt die prozedurale Missionszusammensetzung neu; mit Seed 3 wurde der gescriptete Vier-Bot-Trupp der Relaiskette beim Halten der Ballon-Extraktion überrannt. Dieselben Werte mit anderem Release-Label (also anderem Hash) bestehen, es ist also Zufall der Zusammensetzung. Wie schon beim Uplink ist der Trupp in `procedural-mission.test.ts` deshalb auch beim Halten der Extraktion geschützt; Gegner greifen weiter an.
+
 ## 8.4B: Relaisstationen (2026-11-28)
 
 Operation Bodenbruch v2 hat an Alpha und Bravo Relaisstationen: Sandsackring, Antennenmast, Generator, Konsolen und Schaltkästen sind Kollider und ersetzen die früheren Relais-Barrieren; die Zentren liegen etwas versetzt, die Points of Interest werden darum herum neu platziert. Die sieben Missions-Fingerabdrücke wurden neu aufgezeichnet, weil Routen und Kontakte sich ändern. Die Arena ist unverändert. Die Werte der Zielstufen und der Unterstützung (Uplink-Dauer, Verstärkungsdruck, Mast-Integrität, Sperrfeuer) stehen vorläufig in `STAGE_RULES`, `SUPPORT` und `relayStation.ts` und wandern nach den Spieltests in die Balance-Registry. [Zielstufen](ZIELSTUFEN.md)

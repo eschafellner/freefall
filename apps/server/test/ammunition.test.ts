@@ -51,10 +51,10 @@ test('calibers, ammunition and seven armor classes are registered; existing weap
   const { primary, secondary } = BASE_LOADOUT.weapons;
   assert.equal(primary.caliber.id, 'caliber.5-55x39');
   assert.equal(primary.ammo.id, 'ammo.5-55x39.fmj');
-  assert.equal(primary.damage, 24);
+  assert.equal(primary.damage, 28); // 8.3C-1: 24 → 28
   assert.equal(primary.projectile.penetration, 2); // 8.2C: 3 → 2
   assert.equal(secondary.caliber.id, 'caliber.10mm');
-  assert.equal(secondary.damage, 21.6);
+  assert.equal(secondary.damage, 26); // 8.3C-1: 21,6 → 26
   assert.equal(secondary.projectile.penetration, 2);
   // Falloff is part of the pipeline but starts beyond the current effective ranges (no balance change in 8.0A).
   assert.ok(primary.projectile.falloff.startMeters > primary.effectiveRange);
@@ -116,13 +116,13 @@ test('ammunition modifies weapon values on its own layer before equipment, and w
     [], { primary: 'ammo.5-55x39.sp' });
   const rifle = loadout.weapons.primary;
   assert.equal(rifle.ammo.shortName, 'TM');
-  assert.ok(Math.abs(rifle.damage - 24 * 1.15 * 2) < 1e-9);
+  assert.ok(Math.abs(rifle.damage - 28 * 1.15 * 2) < 1e-9);
   assert.equal(rifle.projectile.penetration, 1);
   assert.ok(Math.abs(rifle.handling.recoil.pitchPerShot - BASE_LOADOUT.weapons.primary.handling.recoil.pitchPerShot * 1.1) < 1e-12);
   assert.deepEqual(loadout.trace['weapon.kestrel-ar-01.damage'].applied, ['× 1.15 (ammo:ammo.5-55x39.sp)', '× 2 (attachment:test)']);
   assert.ok(explainBalance(loadout.trace).some((line) => line.startsWith('weapon.kestrel-ar-01.penetration: 2 → 1')));
   // Without a selection the default ammunition is loaded.
-  assert.equal(resolveLoadout(registry).weapons.primary.damage, 24);
+  assert.equal(resolveLoadout(registry).weapons.primary.damage, 28);
   assert.throws(() => resolveLoadout(registry, undefined, [], [], { secondary: 'ammo.5-55x39.sp' }), /p-01 verschießt caliber\.10mm/);
 
   // A longer barrel (velocity) carries the caliber falloff further.
@@ -132,7 +132,7 @@ test('ammunition modifies weapon values on its own layer before equipment, and w
   const barrel = resolveWeapon(createBalanceRegistry(data), 'kestrel-ar-01');
   assert.equal(barrel.projectile.muzzleVelocity, 900 * 1.25);
   assert.equal(barrel.projectile.falloff.startMeters, 80 * 1.25);
-  assert.ok(Math.abs(barrel.damage - 24 * 1.1) < 1e-9);
+  assert.ok(Math.abs(barrel.damage - 28 * 1.1) < 1e-9);
 });
 
 test('broken caliber and ammunition data is rejected with located messages', () => {
@@ -191,12 +191,12 @@ test('server shots respect the enemy armor class: 10 mm and 5,55 stop at class 3
     return createBalanceRegistry(data);
   };
   // 8.2C: 5,55 × 39 mm has penetration 2 like 10 mm.
-  assert.ok(Math.abs(shoot(armored(3), 'secondary') - 21.6 * .1) < 1e-4);
-  assert.ok(Math.abs(shoot(armored(3), 'primary') - 24 * .1) < 1e-4);
-  assert.ok(Math.abs(shoot(armored(2), 'secondary') - 21.6) < 1e-4);
-  assert.ok(Math.abs(shoot(armored(2), 'primary') - 24) < 1e-4);
+  assert.ok(Math.abs(shoot(armored(3), 'secondary') - 26 * .1) < 1e-4);
+  assert.ok(Math.abs(shoot(armored(3), 'primary') - 28 * .1) < 1e-4);
+  assert.ok(Math.abs(shoot(armored(2), 'secondary') - 26) < 1e-4);
+  assert.ok(Math.abs(shoot(armored(2), 'primary') - 28) < 1e-4);
   // Unarmored Schabe: unchanged damage.
-  assert.ok(Math.abs(shoot(BALANCE, 'secondary') - 21.6) < 1e-4);
+  assert.ok(Math.abs(shoot(BALANCE, 'secondary') - 26) < 1e-4);
 });
 
 test('server shots apply caliber falloff over the muzzle distance', () => {
@@ -204,5 +204,5 @@ test('server shots apply caliber falloff over the muzzle distance', () => {
   (data.ammunition.calibers[0] as { falloff: { startMeters: number; endMeters: number; minMultiplier: number } }).falloff =
     { startMeters: 1, endMeters: 4, minMultiplier: .5 };
   const dealt = shoot(createBalanceRegistry(data), 'secondary');
-  assert.ok(Math.abs(dealt - 21.6 * .5) < 1e-4, String(dealt));
+  assert.ok(Math.abs(dealt - 26 * .5) < 1e-4, String(dealt));
 });

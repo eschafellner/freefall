@@ -102,14 +102,17 @@ const GOLDEN_TRACES = {
   // 2026-11-28 (8.4C): nests are organisms. Breaches start as seeds and grow every 90 s, open vents take triple damage, the
   // scream at 2/3 hatches a rush, acid at 1/3, threat counts nest stages, hit volume and exits scale with the stage. Every
   // mission trace changes; the arena is unchanged.
-  arena: 'db1e1ec1f31a0561d107196aaaff2f6e943984de528559f460189a137239c7ca',
-  'mission.easy': '75bf3cb0daff9fbcae5a226cbd9026ce4f2bd08552fb3249e41fdd7d86b39900',
-  'mission.normal': 'c96d45d06a4b24b1b9504968ada09a6fba81ed4d80f67225a7ca6204a0e2777f',
-  'mission.challenging': 'b0a0d6b45647059c8bbc13a246be2ce09a57af7c7488e0bd6be18ae28fbd32e0',
-  'mission.hard': 'a240f61c7513605a2f487378b0e40df84cebae4b1e52bdc891cc43ca3abb2c91',
-  'mission.extreme': 'c544980b2ff20b3883157ebc91ee97a0c16e15e306322a427b2c8866cbc71fc1',
-  'mission.nightmare': '024aeed946334f74509b77a9676c0f23ef3c1835d32815431e3906de7501f99d',
-  'mission.freefall': '033dfecbf1303b7e0d0aa61fc7f1bdd05f395b2fba6dbb7412e587dda6577112',
+  // 2026-12-02 (8.3C-1, balance editor): calibre damage 10 mm 26, .55 34, 5,55 28, 7,77 78, 8,88 155; fewer rifle,
+  // SMG, shotgun and Kaibal reserves, five pistol magazines. Hits, kills and every downstream contact change, including
+  // the arena.
+  arena: '41cf4c26524d1ec8854f1d0048a66399b33f6fe7b5c7d6d11e3c1b41a8af9bd2',
+  'mission.easy': '224a190323ccebaa1a853c66f65b8e381f1d4df987d8125d96bb6d3c6670fb1f',
+  'mission.normal': 'cd1b5dbe5cc9621a560e7ab33b11c78972eb4677c9acd7cba15c6cf56ffa3368',
+  'mission.challenging': 'a578e7a0e67ad582fe1d1357f260ab24d1b809d073fbe6c69ae1ca24e31cb51a',
+  'mission.hard': '41e5c5e8f9d49afe3ae836fea3094151838127fa0e995e20c13231a9f0c8705e',
+  'mission.extreme': 'c37ad628cd45873142555391df930fa5686b1e5d113a4ec3b9441fd62073385a',
+  'mission.nightmare': 'bd3d81544bef5a1c9fa8f98f36c729be901c9379783fe8bece67df809a720cf5',
+  'mission.freefall': 'a9d38c3aafe223a688e7e257e93347d2a7966434ad8fd57b8a90d1c404ece11a',
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -117,7 +120,7 @@ const GOLDEN_TRACES = {
 
 test('registry loads the published files, freezes them and exposes a stable version', () => {
   assert.equal(BALANCE.version.schemaVersion, 7);
-  assert.equal(BALANCE.version.release, '8.3C');
+  assert.equal(BALANCE.version.release, '8.3C-1');
   assert.match(BALANCE.version.hash, /^[0-9a-f]{16}$/);
   deepFrozen(BALANCE.weapon('kestrel-ar-01'));
   deepFrozen(BALANCE.swarm);
@@ -166,7 +169,7 @@ test('invalid definitions are rejected with readable, located messages', () => {
   rejects((d) => { (d.weapons.weapons[0] as Record<string, unknown>).dmg = 5; }, /weapons\[0\]\.dmg: unbekanntes Feld/);
   rejects((d) => { (d.weapons.weapons[0].recoil as { pitchPerShot: number }).pitchPerShot = -.4; }, /recoil\.pitchPerShot: muss ≥ 0 sein/);
   rejects((d) => { (d.weapons.weapons[0].movement as { walkSpeedMultiplier: number }).walkSpeedMultiplier = .9; }, /walkSpeedMultiplier: noch nicht unterstützt/);
-  rejects((d) => { (d.weapons.weapons[0] as { reserve: unknown }).reserve = 9; }, /übersteigt die Tragekapazität maxReserve 8/);
+  rejects((d) => { (d.weapons.weapons[0] as { reserve: unknown }).reserve = 9; }, /übersteigt die Tragekapazität maxReserve 6/);
   rejects((d) => { (d.weapons.weapons[1] as { reserve: unknown }).reserve = 'unlimited'; }, /reserve: endliche Zahl erwartet/);
   rejects((d) => { (d.weapons.weapons[0].reloadTimeline as { removalAt: number }).removalAt = .9; }, /reloadTimeline\.removalAt: muss kleiner als insertionAt sein/);
   rejects((d) => { (d.equipment.melee[0] as { windupSeconds: number }).windupSeconds = 1; }, /melee\[0\]\.windupSeconds: muss kleiner als actionSeconds sein/);
@@ -226,8 +229,8 @@ test('magazines, reserves, healing and spawn budgets are valid', () => {
     assert.ok(Number.isFinite(weapon.damage) && weapon.damage > 0);
     assert.ok(weapon.fireIntervalTicks >= 1 && weapon.reloadTicks >= 1);
   }
-  assert.equal(BASE_LOADOUT.weapons.primary.reserve, 8);
-  assert.equal(BASE_LOADOUT.weapons.secondary.reserve, 4);
+  assert.equal(BASE_LOADOUT.weapons.primary.reserve, 6); // 8.3C-1: 8 → 6
+  assert.equal(BASE_LOADOUT.weapons.secondary.reserve, 5); // 8.3C-1: 4 → 5
   assert.equal(BASE_LOADOUT.medical.maxCharges, 5);
   assert.equal(BASE_LOADOUT.medical.healAmount, 40);
   assert.ok(BASE_LOADOUT.medical.healAmount <= BASE_LOADOUT.maxHealth);
@@ -373,8 +376,16 @@ const CHANGES_7_2B = {
   frag: { damage: LEGACY.frag.damage * 1.5, radius: LEGACY.frag.radius * 1.5, nestMultiplier: 2 },
 } as const;
 
+/** 8.3C-1 (balance editor, 2026-12-02): higher calibre damage, fewer rifle and more pistol magazines. */
+const CHANGES_8_3C1 = {
+  rifle: { damage: 28 },
+  pistol: { damage: 26 },
+  sidearmReserve: 5 * 12,
+} as const;
+
 test('weapon, equipment, operator and vehicle values equal the 7.1 constants except the documented 7.2B changes', () => {
-  for (const [legacy, weapon, change] of [[LEGACY.rifle, TEST_RIFLE, CHANGES_7_2B.rifle], [LEGACY.pistol, SERVICE_PISTOL, CHANGES_7_2B.pistol]] as const) {
+  for (const [legacy, weapon, change] of [[LEGACY.rifle, TEST_RIFLE, { ...CHANGES_7_2B.rifle, ...CHANGES_8_3C1.rifle }],
+    [LEGACY.pistol, SERVICE_PISTOL, { ...CHANGES_7_2B.pistol, ...CHANGES_8_3C1.pistol }]] as const) {
     assert.deepEqual({
       id: weapon.id, name: weapon.displayName, category: weapon.category, roundsPerSecond: weapon.roundsPerSecond,
       damage: weapon.damage, range: weapon.effectiveRange, magazineSize: weapon.magazineSize,
@@ -384,8 +395,8 @@ test('weapon, equipment, operator and vehicle values equal the 7.1 constants exc
     assert.equal(effective.fireIntervalTicks, Math.ceil(NET.tickHz / legacy.roundsPerSecond));
     assert.equal(effective.reloadTicks, Math.ceil(legacy.reloadSeconds * NET.tickHz));
   }
-  // 7.1 stored 48 loose pistol rounds (4 × 12); 7.2B keeps the same four magazines, now as whole magazines.
-  assert.equal(SERVICE_PISTOL.reserve * SERVICE_PISTOL.magazineSize, LEGACY.sidearmReserve);
+  // 7.1 stored 48 loose pistol rounds (4 × 12); 7.2B kept four whole magazines, 8.3C-1 carries five.
+  assert.equal(SERVICE_PISTOL.reserve * SERVICE_PISTOL.magazineSize, CHANGES_8_3C1.sidearmReserve);
   assert.equal(SWITCH_SECONDS, LEGACY.switchSeconds);
   assert.equal(BASE_LOADOUT.switchTicks, Math.ceil(LEGACY.switchSeconds * NET.tickHz));
   assert.deepEqual({

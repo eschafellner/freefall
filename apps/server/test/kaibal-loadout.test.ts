@@ -33,7 +33,7 @@ function setup() {
   return { field, player, drive, reload };
 }
 
-test('Kaibal 50: 7,77 × 50 mm, 2 Läufe, 90 Patronen Reserve, 200 Schuss/min, Kipplauf 0,8 s', () => {
+test('Kaibal 50: 7,77 × 50 mm, 2 Läufe, 70 Patronen Reserve, 200 Schuss/min, Kipplauf 0,8 s', () => {
   const kestrel = resolveSelection(BALANCE, STANDARD_LOADOUT).weapons.primary;
   const weapon = resolveSelection(BALANCE, KAIBAL).weapons.primary;
   assert.equal(weapon.displayName, 'Kaibal 50');
@@ -43,7 +43,7 @@ test('Kaibal 50: 7,77 × 50 mm, 2 Läufe, 90 Patronen Reserve, 200 Schuss/min, K
   assert.deepEqual(weapon.feed, { type: 'break', chamberRounds: 0 });
   assert.ok(reserveInRounds(weapon.feed));
   assert.equal(weapon.capacity, 2);
-  assert.equal(weapon.reserve, 90);
+  assert.equal(weapon.reserve, 70);
   assert.equal(weapon.reloadSeconds, .8);
   assert.ok(Math.abs(weapon.roundsPerSecond * 60 - 200) < .1);
   // Hochschlag hoch, Seitenauslenkung sehr niedrig.
@@ -56,7 +56,7 @@ test('Kaibal 50: 7,77 × 50 mm, 2 Läufe, 90 Patronen Reserve, 200 Schuss/min, K
 test('Kipplauf: leere Läufe werden aus loser Reserve aufgefüllt, eine Restpatrone bleibt', () => {
   const { player, drive, reload } = setup();
   assert.equal(player.ammo, 2);
-  assert.equal(player.equipment.magazines.primary, 90);
+  assert.equal(player.equipment.magazines.primary, 70);
   // Both barrels at 200/min: the second shot follows 9 ticks later, then the weapon is empty.
   drive({ fire: true }, 1);
   assert.equal(player.ammo, 1);
@@ -68,7 +68,7 @@ test('Kipplauf: leere Läufe werden aus loser Reserve aufgefüllt, eine Restpatr
   const ticks = reload();
   assert.ok(Math.abs(ticks - 24) <= 2, ticks + ' Ticks');
   assert.equal(player.ammo, 2);
-  assert.equal(player.equipment.magazines.primary, 88);
+  assert.equal(player.equipment.magazines.primary, 68);
   // One shot, then reload: one round goes in, nothing is discarded.
   drive({}, 12);
   drive({ fire: true }, 1);
@@ -76,7 +76,7 @@ test('Kipplauf: leere Läufe werden aus loser Reserve aufgefüllt, eine Restpatr
   assert.equal(player.ammo, 1);
   reload();
   assert.equal(player.ammo, 2);
-  assert.equal(player.equipment.magazines.primary, 87);
+  assert.equal(player.equipment.magazines.primary, 67);
   // Last loose round: only one barrel is loaded.
   player.equipment.magazines.primary = 1;
   player.ammo = 0;

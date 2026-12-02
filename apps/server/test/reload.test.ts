@@ -117,8 +117,8 @@ test('slot transactions preserve ammo, cancel reload and reject stale life and s
   arena.step();
   while (p.reloadUntil) arena.step();
   assert.equal(p.ammo, 12);
-  // The partial magazine (11 rounds) was discarded; exactly one of four spare magazines was used.
-  assert.equal(p.equipment.magazines.secondary, 3);
+  // The partial magazine (11 rounds) was discarded; exactly one of five spare magazines was used.
+  assert.equal(p.equipment.magazines.secondary, 4);
 });
 
 test('empty consumables stay empty and cancelling a stim before the end tick preserves the charge', () => {

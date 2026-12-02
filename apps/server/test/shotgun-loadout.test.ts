@@ -36,7 +36,7 @@ function setup(selection = CERBERUS, registry?: BalanceRegistry) {
   return { field, player, drive };
 }
 
-test('VX-13 Cerberus: Kaliber 13, 9 im Röhrenmagazin + 1 im Lauf, 80 Patronen Reserve, 12 Schrotkugeln à 18', () => {
+test('VX-13 Cerberus: Kaliber 13, 9 im Röhrenmagazin + 1 im Lauf, 60 Patronen Reserve, 12 Schrotkugeln à 18', () => {
   const loadout = resolveSelection(BALANCE, CERBERUS);
   const shotgun = loadout.weapons.primary;
   assert.equal(shotgun.displayName, 'VX-13 Cerberus');
@@ -45,7 +45,7 @@ test('VX-13 Cerberus: Kaliber 13, 9 im Röhrenmagazin + 1 im Lauf, 80 Patronen R
   assert.equal(shotgun.feed.type, 'single');
   assert.equal(shotgun.feed.chamberRounds, 1);
   assert.equal(shotgun.capacity, 10);
-  assert.equal(shotgun.reserve, 80);
+  assert.equal(shotgun.reserve, 60);
   assert.equal(shotgun.projectile.projectilesPerShot, 12);
   assert.equal(shotgun.projectile.damage, 18);
   assert.ok(shotgun.projectile.pelletSpread > 0);
@@ -88,7 +88,7 @@ test('single-round reload inserts one round per cycle until full and never excee
   }
   assert.equal(inserted, 3);
   assert.equal(player.ammo, shotgun.capacity);
-  assert.equal(player.equipment.magazines.primary, 77);
+  assert.equal(player.equipment.magazines.primary, 57);
   drive({ reload: true });
   assert.equal(player.reload.phase, 'READY', 'voll: kein weiteres Nachladen');
 });
@@ -119,7 +119,7 @@ test('a new fire press ends the reload between rounds and keeps every inserted r
   assert.equal(player.reload.phase, 'READY');
   assert.equal(field.shots.length, 1);
   assert.equal(player.ammo, 5);
-  assert.equal(player.equipment.magazines.primary, 79);
+  assert.equal(player.equipment.magazines.primary, 59);
 });
 
 test('holding fire on an empty shotgun keeps reloading until the trigger is pressed again', () => {
@@ -143,7 +143,7 @@ test('switching weapons interrupts a single-round reload without losing loaded r
   while (player.ammo === 3) drive();
   drive({ equipment: 'secondary' });
   assert.ok(player.reload.phase === 'READY' || player.reload.phase === 'RELOAD_INTERRUPTED');
-  assert.equal(player.equipment.magazines.primary, 79);
+  assert.equal(player.equipment.magazines.primary, 59);
   while (player.equipment.action) drive();
   assert.equal(player.equipment.inactiveAmmo, 4);
 });
@@ -178,7 +178,7 @@ test('loadout selections are validated and applied with a full resupply, mission
   assert.equal(mission.setLoadout('host', CERBERUS), undefined);
   assert.equal(player.loadout.weapons.primary.id, 'vx-13');
   assert.equal(player.ammo, 10);
-  assert.equal(player.equipment.magazines.primary, 80);
+  assert.equal(player.equipment.magazines.primary, 60);
   assert.equal(mission.setLoadout('missing', CERBERUS), 'Operator nicht gefunden');
   const snapshot = playerSnapshot(mission, 'host').players.find(({ id }) => id === 'host');
   assert.deepEqual(snapshot?.weapons, { primary: 'vx-13', secondary: 'p-01' });

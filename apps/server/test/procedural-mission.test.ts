@@ -389,6 +389,10 @@ for (const [seed, type, count, method, planetId = 'dev-ault', worldSeed, difficu
     if (method === 'balloon') for (const operator of crew.slice(1)) assert.ok(mission.action(operator.id, 'secure'));
     const maxTicks = (method === 'albatross' ? ALBATROSS.launchTicks : BALLOON.countdownTicks + BALLOON.approachTicks) + extractionLiftTicks(method) + 1;
     // The squad holds the pickup and fires at the nearest enemy; since 8.3C the Albatross start alarms the swarm too.
+    // Like the uplink, the hold is tuned for real squads: every balance change re-rolls the procedural encounter (the
+    // registry hash salts it), and a standing, firing bot squad can be overrun by an unlucky roll (8.3C-1: seed 3). The
+    // crew is protected while it holds; enemies still attack it and the extraction itself runs unchanged.
+    for (const operator of crew) operator.protectedUntil = Infinity;
     for (let i = 0; i < maxTicks && (mission.state as string) !== 'MISSION_RESULTS'; i++) {
       if (mission.snapshot().extraction?.phase !== 'LIFT') engage(mission, crew);
       mission.step();

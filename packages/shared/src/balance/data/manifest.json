@@ -1,5 +1,5 @@
 {
   "schemaVersion": 7,
-  "release": "8.3C",
+  "release": "8.3C-1",
   "description": "Albatross-Start: alle vier Düsen müssen ausfallen, um das Schiff zu erden (vehicles › disabledThrusters 4). 8.3B: Tempo und Ausdauer je Rüstung (armorEffects: walk, sprint, stamina, sprintDrain, recovery, dive, slide, getUp; movement.json › stamina), KR-12 Koloss (überschwer, 200). 8.3A: Rüstungspunkte und Schadensaufnahme."
 }

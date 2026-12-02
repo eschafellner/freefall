@@ -9,11 +9,11 @@ Aktuelle Version: Release `8.3C`, Schema 7 (8.3C: der Albatross bleibt flugfähi
 | Wert | Kestrel AR-01 (`kestrel-ar-01`) | P-01 Dienstpistole (`p-01`) | Vorher |
 | --- | ---: | ---: | --- |
 | Slot / Kategorie | primary / assault-rifle | secondary / pistol | `definitions/combat.ts` |
-| Schaden (seit 8.0A aus `caliberId` × `ballistics.damageMultiplier`) | 24 (5,55 × 39 mm, × 1) | **21,6** (10 mm, × 1; 7.2A: 18, × 1,2) | `combat.ts` (`TEST_RIFLE`, `SERVICE_PISTOL`) |
+| Schaden (seit 8.0A aus `caliberId` × `ballistics.damageMultiplier`) | **28** (5,55 × 39 mm, × 1; bis 8.3C: 24) | **26** (10 mm, × 1; bis 8.3C: 21,6; 7.2A: 18, × 1,2) | `combat.ts` (`TEST_RIFLE`, `SERVICE_PISTOL`) |
 | `defaultAmmoId` / Durchschlag | `ammo.5-55x39.fmj` / **2 Niedrig** (bis 8.2B: 3 Mittel) | `ammo.10mm.fmj` / 2 Niedrig | neu in 8.0A |
 | `roundsPerSecond` (Feuerintervall) | 10 (3 Ticks) | 4 (7,5 Ticks: abwechselnd 8 und 7) | `combat.ts`. Gebrochenes Intervall (`fireInterval`, `nextShotAt`), Dauerfeuer erreicht im Mittel genau `roundsPerSecond`. Server und Client-Recoil-Vorhersage nutzen dieselbe Funktion |
 | `magazineSize` | **45** (7.2A: 30) | 12 | `combat.ts` |
-| `reserve` / `maxReserve` | **8 / 8** (7.2A: unbegrenzt) | **4 / 4 ganze Magazine** (7.2A: 48 lose Patronen) | taktisches Nachladen, [TACTICAL_RELOADING](TACTICAL_RELOADING.md) |
+| `reserve` / `maxReserve` | **6 / 6** (bis 8.3C: 8; 7.2A: unbegrenzt) | **5 / 5 ganze Magazine** (bis 8.3C: 4; 7.2A: 48 lose Patronen) | taktisches Nachladen, [TACTICAL_RELOADING](TACTICAL_RELOADING.md) |
 | `reloadTimeline.removalAt` / `insertionAt` | 0,2 / 0,72 (Tick 13 / 45 von 63) | 0,18 / 0,68 (Tick 8 / 30 von 44) | neu in 7.2B |
 | `reloadSeconds` (Ticks) | 2,1 (63) | 1,45 (44) | `combat.ts` |
 | `effectiveRange` (harte Grenze) | 72 m | 44 m | `combat.ts` (`range`) |
