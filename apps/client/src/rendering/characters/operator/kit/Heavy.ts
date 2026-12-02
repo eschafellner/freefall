@@ -1,8 +1,6 @@
-import type * as T from 'three';
 import type { WardrobeItem } from '../Wardrobe.ts';
 import { loft, torsoRings, torsoWeights, band } from '../BodyLoft.ts';
-import type { Ring } from '../BodyLoft.ts';
-import { belt, boot, glove, hard, lit, pouch, suit, toeCap } from './Parts.ts';
+import { arcPlate, belt, boot, glove, hard, lit, pouch, suit, toeCap } from './Parts.ts';
 
 /**
  * BW-9 Bollwerk: heavy assault armour. Gunmetal plates with hazard-yellow edges over a padded suit: a high gorget,
@@ -21,13 +19,10 @@ const C = {
   strap: 0x222526,
   rubber: 0x1a1c1c,
   metal: 0x8a8c86,
-  glass: 0x4a1a12,
+  glass: 0x3a2a1c,
   light: 0xffb15a,
 };
 
-function shell(side: number, rings: Ring[], tilt: number, out: number, cap = .02): T.BufferGeometry {
-  return loft(rings, 20, cap ? { top: cap, bottom: .01 } : {}).rotateZ(side * tilt).translate(side * out, 0, .006);
-}
 
 export const BW9_ARMOR: WardrobeItem = {
   id: 'bw9', slot: 'armor', name: 'BW-9 Bollwerk', weight: 'schwer',
@@ -71,22 +66,22 @@ export const BW9_ARMOR: WardrobeItem = {
       pouch(m, C.webbing, C.metal, -.19, .01, .03, .065, .1, .085, 0, .12);
     });
     kit.anchor('SecondaryWeapon', 'Hips', [.225, -.13, .05]);
+    // Triple pauldron: an open cap over the shoulder and two lames stepping down the outside of the arm.
     kit.both('Pauldron', (m, side) => {
       hard(m, () => {
-        m.custom(shell(side, [
-          { y: .095, rx: .07, front: .075 },
-          { y: .07, rx: .13, front: .132 },
-          { y: .025, rx: .152, front: .146 },
-          { y: -.03, rx: .155, front: .148 },
-          { y: -.06, rx: .146, front: .14 },
-        ], -.34, .045), C.plate, false);
-        m.custom(shell(side, [{ y: -.045, rx: .157, front: .151 }, { y: -.03, rx: .158, front: .152 }], -.34, .045, 0), C.trim, false);
-        m.custom(shell(side, [{ y: -.06, rx: .13, front: .13 }, { y: -.095, rx: .136, front: .134 }, { y: -.12, rx: .126, front: .124 }], -.6, .08), C.plateShade, false);
-        m.custom(shell(side, [{ y: -.115, rx: .112, front: .112 }, { y: -.145, rx: .116, front: .114 }, { y: -.165, rx: .106, front: .104 }], -.78, .1), C.plateDark, false);
+        arcPlate(m, C.plate, { side, at: [side * -.005, -.004, .004], radius: .132, ry: .092, from: 1.85, to: -.32, depth: .112, taper: .54, thickness: .018 });
+        arcPlate(m, C.trim, { side, at: [side * -.005, -.004, .004], radius: .1355, ry: .0945, from: -.17, to: -.3, depth: .105, taper: .52, thickness: .006 });
+        arcPlate(m, C.plateShade, { side, at: [side * .014, -.044, .004], radius: .124, ry: .094, from: .3, to: -.72, depth: .104, taper: .48, thickness: .016 });
+        arcPlate(m, C.plateDark, { side, at: [side * .024, -.082, .004], radius: .115, ry: .09, from: -.28, to: -1.08, depth: .096, taper: .46, thickness: .015 });
+        // Rivets along the cap, set on its surface.
+        for (const z of [-.06, 0, .06]) {
+          const shrink = 1 - .54 * (z / .112) ** 2;
+          m.oval(C.metal, side * (-.005 + .132 * Math.cos(.62) * shrink), -.004 + .092 * Math.sin(.62) * shrink, z + .004, .012, .012, .012);
+        }
       });
     });
-    kit.marker('LeftPauldron', [-.19, -.005, .008], [-1, .32, 0], [.075, .058]);
-    kit.marker('RightPauldron', [.19, -.005, .008], [1, .32, 0], [.075, .058]);
+    kit.marker('LeftPauldron', [-.122, .03, .004], [-.88, .48, 0], [.07, .05]);
+    kit.marker('RightPauldron', [.122, .03, .004], [.88, .48, 0], [.07, .05]);
     kit.both('UpperArm', (m, side) => {
       hard(m, () => {
         m.box(C.plate, side * .062, -.18, .0, .03, .13, .11, .012);
@@ -95,7 +90,9 @@ export const BW9_ARMOR: WardrobeItem = {
     });
     kit.both('LowerArm', (m, side) => {
       hard(m, () => {
-        m.oval(C.plate, side * .006, .006, .05, .095, .1, .07);
+        // Elbow cop wrapped round the back of the joint with a fan on the outside.
+        arcPlate(m, C.plate, { side, at: [side * .004, .004, .006], radius: .064, ry: .066, from: .2, to: 2.95, depth: .05, taper: .32, thickness: .015, pitch: Math.PI / 2 });
+        m.box(C.plateShade, side * .066, .0, .012, .014, .07, .08, .006, 0, side * .1);
         m.box(C.plate, side * .028, -.12, .006, .05, .18, .1, .016, 0, side * .04);
         m.box(C.trim, side * .055, -.04, .006, .006, .02, .08, .002);
       });
@@ -117,8 +114,11 @@ export const BW9_ARMOR: WardrobeItem = {
     });
     kit.both('LowerLeg', (m) => {
       hard(m, () => {
-        m.oval(C.plate, 0, .0, -.082, .15, .15, .1);
-        m.box(C.trim, 0, .0, -.13, .08, .02, .012, .004);
+        // Knee cop wrapped round the front of the knee, a lame above it and a raised ridge.
+        arcPlate(m, C.plate, { at: [0, -.004, -.008], radius: .094, ry: .098, from: .25, to: 2.89, depth: .062, taper: .34, thickness: .02, pitch: -Math.PI / 2 });
+        arcPlate(m, C.plateShade, { at: [0, .07, -.006], radius: .1, ry: .1, from: .5, to: 2.64, depth: .026, taper: .1, thickness: .014, pitch: -Math.PI / 2 - .2 });
+        m.box(C.plateShade, 0, -.004, -.104, .022, .1, .016, .006);
+        m.box(C.trim, 0, -.05, -.1, .07, .014, .012, .004, -.2);
         m.box(C.plate, 0, -.2, -.07, .115, .24, .04, .016, -.04);
         m.box(C.plateShade, 0, -.2, .045, .1, .2, .03, .012, .06);
       });
@@ -152,9 +152,19 @@ export const BW9_HELMET: WardrobeItem = {
           m.box(C.trim, side * .132, .0, -.08, .01, .1, .04, .003, .05, 0, side * .4);
         }
         for (const y of [-.03, -.012, .006]) m.box(C.rubber, 0, y, -.175, .06, .007, .012, .002, .14);
+        // Brow visor over the slit, a V-shaped jaw guard, layered neck guard at the back and comms modules.
+        arcPlate(m, C.plateShade, { at: [0, .118, -.012], radius: .152, ry: .182, from: .3, to: 2.84, depth: .014, taper: .05, thickness: .014, pitch: -Math.PI / 2 });
+        for (const side of [-1, 1]) {
+          m.box(C.plateShade, side * .056, -.032, -.152, .08, .068, .02, .008, .14, 0, side * -.5);
+          m.tube(C.plateDark, side * .146, .05, .012, .045, .05, .03, 0, Math.PI / 2, 16);
+          m.box(C.edge, side * .158, .05, .012, .01, .05, .014, .003);
+        }
+        m.box(C.plate, 0, -.038, -.176, .022, .056, .018, .006, .14);
+        arcPlate(m, C.plateShade, { at: [0, -.035, -.006], radius: .142, ry: .158, from: -.15, to: -2.99, depth: .022, taper: .05, thickness: .014, pitch: -Math.PI / 2 + .25 });
+        arcPlate(m, C.plateDark, { at: [0, -.075, .006], radius: .138, ry: .156, from: -.35, to: -2.79, depth: .02, taper: .05, thickness: .013, pitch: -Math.PI / 2 + .4 });
       });
-      // Vision slit glows faintly.
-      hard(m, () => lit(m, .9, () => m.custom(loft([
+      // Smoked vision slit with a faint glow.
+      hard(m, () => lit(m, .28, () => m.custom(loft([
         { y: .074, rx: .128, front: .146, back: .1, n: 3.3 },
         { y: .092, rx: .128, front: .146, back: .1, n: 3.3 },
       ].map((ring) => ({ ...ring, z: -.012 })), 24), C.glass, false)), .1);

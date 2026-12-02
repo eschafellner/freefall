@@ -1,6 +1,7 @@
 import type { WardrobeItem } from '../Wardrobe.ts';
-import { loft } from '../BodyLoft.ts';
-import { belt, boot, glove, hard, lit, pouch, suit, toeCap, torsoBand } from './Parts.ts';
+import { band, loft } from '../BodyLoft.ts';
+import { arcPlate, belt, boot, glove, hard, lit, pouch, suit, toeCap, torsoBand } from './Parts.ts';
+import { EYE, SKULL, SKULL_TOP, skullShell } from './Head.ts';
 
 /**
  * SR-4 Späher: light reconnaissance kit. Khaki suit, a soft chest rig over a thin plate, quilted shoulder pads,
@@ -19,6 +20,7 @@ const C = {
   rubber: 0x24231f,
   metal: 0x8c8a7b,
   skin: 0x9c7a62,
+  balaclava: 0x6a6150,
   glass: 0x2b4a4c,
   light: 0x9fe0b8,
 };
@@ -52,23 +54,15 @@ export const SR4_ARMOR: WardrobeItem = {
       pouch(m, C.webbing, C.metal, .0, .0, .13, .12, .08, .045);
     }, 'cloth');
     kit.anchor('SecondaryWeapon', 'Hips', [.205, -.13, .04]);
+    // Quilted shoulder pads instead of plates: a soft open shell with one stitched seam.
     kit.both('Pauldron', (m, side) => {
-      // Quilted shoulder pads instead of plates.
-      m.custom(loft([
-        { y: .07, rx: .06, front: .065 },
-        { y: .045, rx: .092, front: .094 },
-        { y: -.01, rx: .1, front: .1 },
-        { y: -.045, rx: .096, front: .096 },
-      ], 16, { top: .02, bottom: .01 }).rotateZ(side * -.4).translate(side * .03, 0, .006), C.panel, false);
-      m.custom(loft([
-        { y: .006, rx: .102, front: .102 },
-        { y: .016, rx: .103, front: .103 },
-      ], 16).rotateZ(side * -.4).translate(side * .03, 0, .006), C.dark, false);
+      arcPlate(m, C.panel, { side, at: [side * -.002, -.004, .006], radius: .1, ry: .074, from: 1.7, to: -.35, depth: .086, taper: .54, thickness: .018 });
+      arcPlate(m, C.dark, { side, at: [side * -.002, -.004, .006], radius: .1025, ry: .0765, from: .62, to: .54, depth: .082, taper: .52, thickness: .004 });
     }, 'cloth');
-    kit.marker('LeftPauldron', [-.122, -.02, .008], [-1, .4, 0], [.06, .045]);
-    kit.marker('RightPauldron', [.122, -.02, .008], [1, .4, 0], [.06, .045]);
+    kit.marker('LeftPauldron', [-.096, .024, .006], [-.88, .48, 0], [.055, .042]);
+    kit.marker('RightPauldron', [.096, .024, .006], [.88, .48, 0], [.055, .042]);
     kit.both('LowerArm', (m, side) => {
-      hard(m, () => m.oval(C.plate, side * .004, .006, .046, .07, .07, .05), .66);
+      hard(m, () => arcPlate(m, C.plate, { side, at: [side * .004, .006, .006], radius: .054, ry: .056, from: .3, to: 2.85, depth: .04, taper: .3, thickness: .012, pitch: Math.PI / 2 }), .66);
       m.box(C.strap, 0, -.15, .0, .11, .02, .11, .006);
     });
     kit.both('Hand', (m, side) => glove(m, side, { color: C.webbing, palm: C.dark, cuff: C.dark }), 'cloth');
@@ -78,7 +72,7 @@ export const SR4_ARMOR: WardrobeItem = {
       else pouch(m, C.webbing, C.metal, -.09, -.18, -.02, .045, .12, .085);
     }, 'cloth');
     kit.both('LowerLeg', (m) => {
-      hard(m, () => m.oval(C.plate, 0, -.004, -.074, .115, .11, .07), .66);
+      hard(m, () => arcPlate(m, C.plate, { at: [0, -.004, -.006], radius: .083, ry: .085, from: .35, to: 2.79, depth: .052, taper: .34, thickness: .016, pitch: -Math.PI / 2 }), .66);
       m.box(C.strap, 0, -.04, -.01, .13, .018, .13, .006);
     });
     const shoe = { color: 0x4a4335, sole: 0x262420, cap: 0x3c362b, trim: C.dark, shaft: 0x4a4335, scale: 1.02 };
@@ -92,14 +86,12 @@ export const SR4_HELMET: WardrobeItem = {
   description: 'Offener Gefechtshelm mit Schutzbrille, Sturmhaube und Gehörschutz.',
   build(kit) {
     kit.on('Head', (m) => {
-      // Balaclava over the head, skin around the eyes.
-      m.custom(loft([
-        { y: -.05, rx: .062, front: .07, back: .07 },
-        { y: -.01, rx: .085, front: .1, back: .094 },
-        { y: .06, rx: .094, front: .108, back: .102 },
-        { y: .13, rx: .09, front: .1, back: .1 },
-      ].map((ring) => ({ ...ring, z: -.012 })), 18, { top: .04, bottom: .01 }), C.dark, false);
-      m.oval(C.skin, 0, .082, -.098, .1, .05, .05);
+      // Balaclava pulled over the head: knit over the skull shape with a nose ridge and a mouth fold, skin round the
+      // eyes behind the goggles.
+      m.custom(loft(skullShell(.008), 22, { top: SKULL_TOP + .006, bottom: .006 }), C.balaclava, false);
+      m.oval(C.balaclava, 0, .036, -.112, .03, .05, .03);
+      m.box(0x3e392d, 0, -.012, -.108, .05, .008, .01, .003, .2);
+      arcPlate(m, C.skin, { at: [0, EYE.y + .004, -.002], radius: .1, ry: .114, from: 1.02, to: 2.12, depth: .021, taper: .05, thickness: .006, pitch: -Math.PI / 2 });
     }, 'cloth');
     kit.on('Head', (m) => {
       hard(m, () => {
@@ -116,10 +108,11 @@ export const SR4_HELMET: WardrobeItem = {
         for (const side of [-1, 1]) m.box(C.edge, side * .12, .15, -.0, .012, .022, .15, .004);
         m.box(C.plateShade, 0, .17, -.138, .06, .04, .03, .01, .2);
         // Goggles over the eyes.
-        m.box(C.rubber, 0, .082, -.118, .16, .045, .04, .014, .05);
+        m.box(C.rubber, 0, EYE.y + .004, -.118, .17, .044, .04, .014, .05);
+        m.custom(loft(band(SKULL, EYE.y - .006, EYE.y + .012, .012, 1), 22), C.rubber, false);
       });
       hard(m, () => lit(m, .3, () => {
-        for (const side of [-1, 1]) m.oval(C.glass, side * .038, .082, -.14, .058, .036, .016);
+        for (const side of [-1, 1]) m.oval(C.glass, side * .038, EYE.y + .004, -.14, .058, .036, .016);
       }), .15);
       for (const side of [-1, 1]) {
         hard(m, () => m.tube(C.rubber, side * .108, .06, .0, .046, .046, .04, 0, Math.PI / 2, 14), .7);

@@ -1,8 +1,6 @@
 import type { WardrobeItem } from '../Wardrobe.ts';
-import type * as T from 'three';
 import { loft } from '../BodyLoft.ts';
-import type { Ring } from '../BodyLoft.ts';
-import { belt, boot, glove, hard, lit, pouch, suit, toeCap, torsoBand } from './Parts.ts';
+import { arcPlate, belt, boot, glove, hard, lit, pouch, suit, toeCap, torsoBand } from './Parts.ts';
 
 /**
  * FR-7 Feldpanzer: the standard issue of the Skyfall operators. Khaki-grey plates over a charcoal padded suit: plate
@@ -10,9 +8,6 @@ import { belt, boot, glove, hard, lit, pouch, suit, toeCap, torsoBand } from './
  * wrap-around visor and the radio pack. Ochre stencil stripes mark the shoulders and the helmet.
  */
 /** Pauldron-like shell: a loft around the shoulder joint, tilted outward by `tilt` and moved out by `out`. */
-function shell(side: number, rings: Ring[], tilt: number, out: number, cap = .02): T.BufferGeometry {
-  return loft(rings, 20, cap ? { top: cap, bottom: .01 } : {}).rotateZ(side * tilt).translate(side * out, 0, .006);
-}
 
 const C = {
   suit: 0x434a40,
@@ -56,6 +51,10 @@ export const FR7_ARMOR: WardrobeItem = {
         hard(m, () => m.box(C.metal, side * .1, .085, -.16, .032, .026, .016, .005, -.3), .45);
         m.box(C.webbing, side * .19, -.03, -.012, .04, .2, .21, .014);
       }
+      // MOLLE rows across the centre panel and down the cummerbund wings, a drag handle on the back plate.
+      for (const y of [.044, .012, -.02, -.052]) m.box(C.webbing, 0, y, -.206 - .08 * (y + .004), .17, .01, .005, .002, -.08);
+      for (const side of [-1, 1]) for (const y of [-.1, -.06, -.02, .02]) m.box(C.strap, side * .212, y, -.012, .004, .008, .19, .002);
+      m.box(C.webbing, 0, .118, .16, .09, .02, .022, .008, .06);
       // Padded collar.
       m.tube(C.suitDark, 0, .16, .012, .088, .104, .05);
       // Comms box with a status light and an ochre stencil stripe.
@@ -81,28 +80,16 @@ export const FR7_ARMOR: WardrobeItem = {
     kit.anchor('SecondaryWeapon', 'Hips', [.21, -.13, .045]);
     kit.both('Pauldron', (m, side) => {
       hard(m, () => {
-        // Rounded shell over the deltoid, tilted outward, with a lame beneath and a rolled edge.
-        m.custom(shell(side, [
-          { y: .08, rx: .065, front: .07 },
-          { y: .058, rx: .114, front: .116 },
-          { y: .02, rx: .132, front: .128 },
-          { y: -.03, rx: .135, front: .13 },
-          { y: -.055, rx: .128, front: .122 },
-        ], -.38, .038), C.plate, false);
-        m.custom(shell(side, [
-          { y: -.044, rx: .137, front: .132 },
-          { y: -.03, rx: .138, front: .133 },
-        ], -.38, .038, 0), C.edge, false);
-        m.custom(shell(side, [
-          { y: -.05, rx: .112, front: .112 },
-          { y: -.085, rx: .118, front: .116 },
-          { y: -.11, rx: .108, front: .106 },
-        ], -.62, .07), C.plateShade, false);
+        // Open shoulder shell over the deltoid with a rolled lower edge, an ochre stripe and one lame beneath.
+        const cap = { side, at: [side * -.004, -.004, .006] as const, depth: .1, taper: .54 };
+        arcPlate(m, C.plate, { ...cap, radius: .118, ry: .084, from: 1.8, to: -.3, thickness: .015 });
+        arcPlate(m, C.edge, { ...cap, radius: .1215, ry: .0865, from: -.17, to: -.29, depth: .094, taper: .52, thickness: .005 });
+        arcPlate(m, C.plateShade, { side, at: [side * .014, -.044, .006], radius: .11, ry: .086, from: .2, to: -.8, depth: .092, taper: .46, thickness: .014 });
       });
-      hard(m, () => m.box(C.trim, side * .075, .07, -.06, .024, .05, .006, .002, 0, side * -.4, side * .2), .5);
+      hard(m, () => arcPlate(m, C.trim, { side, at: [side * -.004, -.004, .006], radius: .1205, ry: .0855, from: 1.12, to: .98, depth: .098, taper: .54, thickness: .004 }), .5);
     });
-    kit.marker('LeftPauldron', [-.17, -.012, .008], [-1, .36, 0], [.07, .055]);
-    kit.marker('RightPauldron', [.17, -.012, .008], [1, .36, 0], [.07, .055]);
+    kit.marker('LeftPauldron', [-.111, .028, .006], [-.88, .48, 0], [.065, .05]);
+    kit.marker('RightPauldron', [.111, .028, .006], [.88, .48, 0], [.065, .05]);
     kit.both('UpperArm', (m, side) => {
       m.box(C.strap, side * .056, -.2, .0, .014, .028, .118, .005);
       hard(m, () => m.box(C.plate, side * .06, -.16, .0, .022, .1, .09, .009), .66);
@@ -110,7 +97,7 @@ export const FR7_ARMOR: WardrobeItem = {
     kit.both('LowerArm', (m, side) => {
       hard(m, () => {
         // Elbow cup and forearm guard on the outside.
-        m.oval(C.plateDark, side * .006, .008, .046, .08, .085, .06);
+        arcPlate(m, C.plateDark, { side, at: [side * .004, .006, .006], radius: .058, ry: .06, from: .25, to: 2.9, depth: .045, taper: .3, thickness: .013, pitch: Math.PI / 2 });
         m.box(C.plate, side * .034, -.12, .008, .026, .16, .074, .01, 0, side * .05);
         m.box(C.edge, side * .048, -.06, .008, .006, .02, .06, .002);
       });
@@ -132,8 +119,9 @@ export const FR7_ARMOR: WardrobeItem = {
     kit.both('LowerLeg', (m) => {
       hard(m, () => {
         // Knee cop and greave.
-        m.oval(C.plate, 0, -.002, -.078, .135, .135, .09);
-        m.box(C.edge, 0, -.002, -.122, .075, .02, .012, .004);
+        arcPlate(m, C.plate, { at: [0, -.004, -.006], radius: .088, ry: .09, from: .3, to: 2.84, depth: .058, taper: .34, thickness: .018, pitch: -Math.PI / 2 });
+        m.box(C.plateShade, 0, -.004, -.098, .02, .09, .014, .005);
+        m.box(C.edge, 0, -.04, -.094, .06, .012, .012, .004, -.15);
         m.box(C.plateShade, 0, -.19, -.066, .1, .2, .03, .012, -.04);
       });
       m.box(C.rubber, 0, -.045, -.014, .14, .02, .13, .008);

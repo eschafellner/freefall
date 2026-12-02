@@ -64,6 +64,19 @@ Gehaltene Requisiten (Injektor, Granate) nutzen `wardrobe.propMaterial` ohne Sch
 
 Die Paletten von FR-7, SR-4, BW-9 und KR-12 sind heller und haben mehr Kontrast zwischen Platte und Stoff. Die Teamfarbe sitzt jetzt auf beiden Schultern, hinten am Helm und auf einer Helmseite (`kit.marker`), nicht mehr nur als kleines Feld auf der linken Schulter.
 
+### Formen (Dezember 2026)
+
+Schulterschalen, Knie- und Ellbogenschützer sowie Helmanbauten entstehen mit `arcPlate` aus [Parts.ts](../apps/client/src/rendering/characters/operator/kit/Parts.ts). Das ist ein gewölbtes Plattensegment mit echter Dicke und Rand, das sich zu beiden Enden hin schließt (`taper`). Rand und Außenkante tragen das `edge`-Attribut für abgeplatzten Lack.
+
+- Schultern: eine offene Kappe über dem Deltamuskel und darunter gestufte Lamellen am Oberarm. Pro Rüstung: SR-4 ein gestepptes Polster, FR-7 Kappe mit Lamelle und Ockerstreifen, BW-9 drei Lagen mit Nieten, KR-12 vier Lagen mit Nackenschutz. Vorher waren es geschlossene Lofts, die wie Kugeln oder Pilze wirkten.
+- Knie und Ellbogen: Schalen, die um das Gelenk greifen. Knie mit Grat und, bei BW-9 und KR-12, einer Lamelle darüber.
+- Helme BW-9 und KR-12: Stirnschirm über dem Sehschlitz, gestufter Nackenschutz, Funkmodule an den Seiten, rauchgraues statt rot leuchtendes Visier. BW-9 hat einen V-förmigen Kieferschutz. KR-12 trägt statt zweier „Augen“ einen Sensor an der rechten Schläfe.
+- FR-7: MOLLE-Reihen auf der Mittelplatte und den Kummerbund-Flügeln, Zuggriff an der Rückenplatte.
+- Handschuhe (`glove` in Parts.ts, gilt auch für Convicts): vier Finger aus je drei Gliedern, die sich um die Griffachse (`GRIP_POINT`) legen, ein Daumen über der Vorderseite, ein gerundeter Handrücken mit Knöchelwulst, eine Stulpe mit Lasche. BW-9 und KR-12 haben Knöchel- und Handrückenplatten sowie eine Stulpe, die zum Unterarm hin aufweitet. Vorher waren es Quader.
+- SR-4: Sturmhaube über dem gemeinsamen Schädel aus [Head.ts](../apps/client/src/rendering/characters/operator/kit/Head.ts) (wie bei den Convicts), mit Nasenrücken und Mundfalte; die Brille sitzt auf Augenhöhe.
+
+Budgets: SR-4 13 680, FR-7 15 856, BW-9 16 912, KR-12 19 236 Dreiecke (Grenze 25 000).
+
 ## Rüstungssystem
 
 Wie im Vorbild Helldivers bestimmt die Ausrüstung die Silhouette. Ein Look besteht aus drei Slots:

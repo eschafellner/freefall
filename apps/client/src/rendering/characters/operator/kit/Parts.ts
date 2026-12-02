@@ -1,3 +1,5 @@
+import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { ModelParts } from '../../../ModelParts.ts';
 import { BODY } from '../OperatorSkeleton.ts';
 import type { Side } from '../OperatorSkeleton.ts';
@@ -100,24 +102,46 @@ export interface GloveStyle {
 
 /**
  * Gloved fist closed around a bar along the hand's Z axis (weapon grip, handguard). Bone-local to the hand; the
- * grip axis runs through `GRIP_POINT`.
+ * grip axis runs through `GRIP_POINT`. Four fingers of three phalanges curl round the bar from the knuckle line,
+ * the thumb closes over its front; a padded back with an optional knuckle guard and a cuff with a strap tab.
  */
 export function glove(m: ModelParts, side: Side, style: GloveStyle): void {
   const s = side;
   const palm = style.palm ?? style.color;
-  m.tube(style.cuff ?? style.color, 0, -.004 + (style.gauntlet ?? 0) / 2, 0, .042, .038, .036 + (style.gauntlet ?? 0));
-  // Back of the hand and palm.
-  m.box(style.color, s * .004, -.052, 0, .032, .078, .088, .012);
-  m.box(palm, -s * .012, -.05, 0, .012, .07, .082, .005);
-  // Fingers wrapped around the grip: proximal row down the outside, distal row back up the inside.
-  m.box(style.color, s * .002, -.103, .0, .03, .032, .084, .012, 0, s * -.2);
-  m.box(palm, -s * .033, -.094, 0, .022, .036, .08, .009, 0, s * .25);
-  for (const z of [-.03, -.01, .01, .03]) m.box(style.color, -s * .02, -.116, z, .028, .012, .018, .005, 0, s * .1);
-  // Thumb over the front of the grip.
-  m.capsule(style.color, -s * .012, -.055, -.05, .012, .055, -.6, s * .55);
+  const [gx, gy] = GRIP_POINT(side);
+  // Cuff (flaring up the forearm into a gauntlet on the heavy sets) with a strap tab on the back of the wrist.
+  const gauntlet = style.gauntlet ?? 0;
+  const cuff = style.cuff ?? style.color;
+  m.tube(cuff, 0, -.008, 0, .036, .034, .03, 0, 0, 14);
+  if (gauntlet > 0) m.tube(cuff, 0, .006 + gauntlet / 2, 0, .038 + gauntlet * .25, .036, gauntlet, 0, 0, 14);
+  m.box(cuff, s * .034, -.012, 0, .008, .02, .03, .003);
+  // Back of the hand, a rounded pad, and the palm against the grip; a knuckle roll along the finger roots.
+  m.oval(style.color, s * .008, -.05, 0, .04, .086, .08);
+  m.oval(palm, -s * .008, -.054, 0, .02, .07, .07);
+  m.capsule(style.color, s * .012, -.084, 0, .012, .07, Math.PI / 2);
+  // Fingers: each curls round the grip axis on a circle, proximal, middle and distal phalanx.
+  const fingers = [
+    { z: -.0285, r: .0105, length: 1 },
+    { z: -.0095, r: .011, length: 1.04 },
+    { z: .0095, r: .0105, length: 1 },
+    { z: .0275, r: .0095, length: .9 },
+  ];
+  for (const { z, r, length } of fingers) {
+    const curl = .027;
+    const angles = [.12, -1.25, -2.35, -3.25 * length + .1];
+    const points = angles.map((a) => [gx + s * Math.cos(a) * curl * (a === angles[0] ? 1.1 : 1), gy + Math.sin(a) * curl, z] as const);
+    for (let i = 0; i < 3; i++) m.segment(i === 2 ? palm : style.color, points[i], points[i + 1], r * (1 - i * .08), r * (1 - (i + 1) * .08), 6, true);
+    m.oval(palm, ...points[3], r * 1.7, r * 1.7, r * 1.7);
+  }
+  // Thumb from the ball of the hand over the front of the grip.
+  const thumb = [[-s * .006, -.044, -.036], [-s * .026, -.064, -.05], [-s * .044, -.08, -.042]] as const;
+  m.segment(style.color, thumb[0], thumb[1], .012, .0105, 6, true);
+  m.segment(style.color, thumb[1], thumb[2], .0105, .009, 6, true);
+  m.oval(palm, ...thumb[2], .016, .016, .016);
   if (style.knuckle !== undefined) hard(m, () => {
-    m.box(style.knuckle!, s * .021, -.083, 0, .01, .03, .078, .004);
-    m.box(style.knuckle!, s * .02, -.04, 0, .008, .04, .06, .004);
+    // Moulded knuckle guard over the finger roots and a plate on the back of the hand.
+    m.box(style.knuckle!, s * .021, -.084, 0, .012, .022, .074, .005, 0, s * -.2);
+    m.box(style.knuckle!, s * .022, -.05, 0, .008, .036, .056, .004, 0, s * .1);
   }, .55);
 }
 
@@ -155,4 +179,98 @@ export function toeCap(m: ModelParts, style: BootStyle): void {
     m.oval(style.cap ?? style.color, 0, ground + .036, -.036, .106 * k, .062, .1);
     m.box(style.sole, 0, ground + .011, -.03, .114 * k, .022, .082, .008);
   }, .7);
+}
+
+export interface ArcPlate {
+  /** Centre of the arc (bone-local). */
+  at: readonly [number, number, number];
+  /** Radius across (x) and up (y) of the arc in its own plane. */
+  radius: number;
+  ry?: number;
+  /** Arc from/to in radians, 0 = outward (+x for side 1), π/2 = up. */
+  from: number;
+  to: number;
+  /** Half extent along the arc's axis (z before rotation). */
+  depth: number;
+  /** Rounds the plate towards both ends of its axis (0 = cylinder section, ~.5 = shell). */
+  taper?: number;
+  thickness?: number;
+  /** Mirrors across x for left pieces. */
+  side?: number;
+  pitch?: number;
+  yaw?: number;
+  roll?: number;
+  segments?: number;
+}
+
+/**
+ * Curved armour plate: a section of an elliptic shell with real thickness and a rim, for pauldron lames, knee and elbow
+ * cops and helmet guards. Built in its own frame (arc in the x–y plane, axis along z), then rotated by pitch, yaw and
+ * roll and moved to `at`. The rim and the outer border carry the `edge` attribute (chipped paint).
+ */
+export function arcPlate(m: ModelParts, color: number, plate: ArcPlate): void {
+  const { radius, from, to, depth } = plate;
+  const ry = plate.ry ?? radius;
+  const taper = plate.taper ?? .35;
+  const thickness = plate.thickness ?? .014;
+  const side = plate.side ?? 1;
+  const U = plate.segments ?? Math.max(6, Math.round(Math.abs(to - from) / .2));
+  const V = 6;
+  const point = (u: number, v: number, inset: number): T.Vector3 => {
+    const a = from + (to - from) * u;
+    const t = -1 + 2 * v;
+    const shrink = 1 - taper * t * t;
+    return new T.Vector3(side * Math.cos(a) * (radius - inset) * shrink, Math.sin(a) * (ry - inset) * shrink, t * depth);
+  };
+  const sheet = (inset: number, flip: boolean, edgeRim: boolean): T.BufferGeometry => {
+    const positions: number[] = [], edges: number[] = [], index: number[] = [];
+    for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) {
+      positions.push(...point(i / U, j / V, inset).toArray());
+      edges.push(edgeRim && (i === 0 || i === U || j === 0 || j === V) ? 1 : 0);
+    }
+    for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) {
+      const a = i * (V + 1) + j, b = a + V + 1;
+      if (flip) index.push(a, a + 1, b, b, a + 1, b + 1);
+      else index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+    return finish(positions, edges, index);
+  };
+  const rim = (): T.BufferGeometry => {
+    const border: [number, number][] = [];
+    for (let i = 0; i < U; i++) border.push([i / U, 0]);
+    for (let j = 0; j < V; j++) border.push([1, j / V]);
+    for (let i = U; i > 0; i--) border.push([i / U, 1]);
+    for (let j = V; j > 0; j--) border.push([0, j / V]);
+    const positions: number[] = [], edges: number[] = [], index: number[] = [];
+    border.forEach(([u, v], k) => {
+      const [u2, v2] = border[(k + 1) % border.length];
+      const base = positions.length / 3;
+      for (const p of [point(u, v, 0), point(u2, v2, 0), point(u2, v2, thickness), point(u, v, thickness)]) {
+        positions.push(...p.toArray());
+        edges.push(1);
+      }
+      index.push(base, base + 2, base + 1, base, base + 3, base + 2);
+    });
+    return finish(positions, edges, index);
+  };
+  const parts = [sheet(0, false, true), sheet(thickness, true, false), rim()];
+  // Front-facing winding depends on the arc direction and the mirror.
+  const reverse = (to < from) !== (side < 0);
+  if (reverse) for (const part of parts) {
+    const idx = part.getIndex()!;
+    for (let i = 0; i < idx.count; i += 3) { const a = idx.getX(i + 1); idx.setX(i + 1, idx.getX(i + 2)); idx.setX(i + 2, a); }
+  }
+  const geometry = mergeGeometries(parts.map((part) => { part.computeVertexNormals(); return part; }))!;
+  for (const part of parts) part.dispose();
+  geometry.rotateX(plate.pitch ?? 0).rotateY((plate.yaw ?? 0) * side).rotateZ((plate.roll ?? 0) * side);
+  geometry.translate(plate.at[0], plate.at[1], plate.at[2]);
+  m.custom(geometry, color);
+}
+
+function finish(positions: number[], edges: number[], index: number[]): T.BufferGeometry {
+  const geometry = new T.BufferGeometry();
+  geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('edge', new T.Float32BufferAttribute(edges, 1));
+  geometry.setIndex(index);
+  return geometry;
 }

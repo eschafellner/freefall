@@ -170,6 +170,7 @@ export class ModelParts {
       part.setAttribute('skinIndex', new T.Uint16BufferAttribute(index, 4));
       part.setAttribute('skinWeight', new T.BufferAttribute(weight, 4));
     }
+    if (!this.edges && part.getAttribute('edge')) part.deleteAttribute('edge');
     if (this.edges && !part.getAttribute('edge')) part.setAttribute('edge', new T.BufferAttribute(new Float32Array(part.getAttribute('position').count), 1));
     if (this.rigged) {
       const positions = part.getAttribute('position');
