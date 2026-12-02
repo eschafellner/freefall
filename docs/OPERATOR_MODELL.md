@@ -174,7 +174,7 @@ Dieser Abschnitt richtet sich an alle (auch Agenten), die eine weitere Rüstung 
    ```sh
    PLAYWRIGHT_MODULE=… node --conditions=development scripts/preview-operator.mjs [Ausgabeordner] --night
    ```
-   Das Skript rendert alle Rüstungen aus dem Katalog (jede mit ihrem Helm `<id>-…`) ohne Spielserver. Es speichert Aufstellungen von vorn, im Dreiviertel, von der Seite und von hinten sowie je Rüstung eine Nahaufnahme von Helm und Händen. Mit `--night` kommt jedes Bild zusätzlich bei Nacht. Weitere Optionen: `--armors=fr7,neu` (Auswahl), `--convicts` (Häftlinge anhängen), `--pack=…`, `--no-closeups`. Bei Fehlern im Browser endet es mit Code 1. Im Spiel: `scripts/playtest-operator.mjs` (Rüstkammer und Deck). Das Skript arbeitet mit festen Wartezeiten; ein einzelner Timeout unter SwiftShader ist kein Fehler, einmal wiederholen.
+   Das Skript rendert alle Rüstungen aus dem Katalog (jede mit ihrem Helm `<id>-…`) ohne Spielserver. Es speichert Aufstellungen von vorn, im Dreiviertel, von der Seite und von hinten, kniend (vorn, Seite, im Anschlag) sowie je Rüstung eine Nahaufnahme von Helm und Händen. Mit `--night` kommt jedes Bild zusätzlich bei Nacht. Weitere Optionen: `--armors=fr7,neu` (Auswahl), `--convicts` (Häftlinge anhängen), `--pack=…`, `--no-closeups`. Bei Fehlern im Browser endet es mit Code 1. Im Spiel: `scripts/playtest-operator.mjs` (Rüstkammer und Deck). Das Skript arbeitet mit festen Wartezeiten; ein einzelner Timeout unter SwiftShader ist kein Fehler, einmal wiederholen.
 4. Abnahme: alle Pflichtbestandteile vorhanden, keine schwebenden oder durchstoßenden Teile, Kantenverschleiß sichtbar, Teamfarbe an vier Stellen, Budget eingehalten, Tests grün. Kurz in diesem Dokument unter „Formen“ und in der Dreieckstabelle nachtragen.
 
 ## Animation
@@ -197,7 +197,7 @@ Gameplay besitzt weiter die Position. `CharacterAnimation` und `TacticalAnimatio
 | Hilfsknochen | Schulterschalen folgen dem Oberarm zur Hälfte, Beinschutz schwingt mit dem Oberschenkel nach vorn, der Rucksack federt bei jedem Aufsatz. |
 | Gewicht und Erschöpfung | Die Gewichtsklasse der Rüstung (seit 8.3B) macht den Schritt schwerer oder federnder; bei leerer Ausdauer atmet der Operator schnell und tief und sackt im Stand nach vorn ([Rüstungssystem](RUESTUNGSSYSTEM.md#2-laufgeschwindigkeit-und-ausdauer-83b)). |
 | Reaktionen | Treffer werfen die Brust zurück und verdrehen sie abwechselnd zu einer Seite (Feder statt starrer Neigung). Beim Tod knicken zuerst die Knie ein, dann kippt der Körper nach vorn, die Arme fallen schlaff zur Seite. |
-| Hocke | In Ruhe Kniestand auf dem rechten Knie mit aufgestelltem linkem Fuß, in Bewegung Gang auf gebeugten Beinen. Rutschen, Bauch- und Rückenlage, Hechtsprung und Aufstehen nutzen dieselben Gewichte wie vorher, jetzt mit Knien und Füßen, die der Knochenrichtung folgen. |
+| Hocke | In Ruhe Kniestand auf dem rechten Knie mit aufgestelltem linkem Fuß, in Bewegung Gang auf gebeugten Beinen. Die Waffe hält der Operator dabei wie im Stehen (Schaft in der Schulter, Waffe vor der Brust) und zielt nur. An den Schusspunkt der Spiellogik (45 cm seitlich) ist sie nur in Bauch- und Rückenlage und beim Rutschen gebunden; vorher hing sie auch kniend dort und stand seitlich vom Körper ab. Rutschen, Bauch- und Rückenlage, Hechtsprung und Aufstehen nutzen dieselben Gewichte wie vorher, jetzt mit Knien und Füßen, die der Knochenrichtung folgen. |
 
 Die Pose kostet im Mittel 0,034 ms pro Operator (`scripts/tactical-component-bench.ts`, p99 0,06 ms). `scripts/motion-bench.ts` zeigt unverändert 0,00 m/s Fußgleiten in den gleichförmigen Szenarien.
 
@@ -207,7 +207,7 @@ Die Pose kostet im Mittel 0,034 ms pro Operator (`scripts/tactical-component-ben
 | --- | --- |
 | Rig, Looks, Budget, Hautgewichte, Griff, gepflanzte Füße, Lauf, alle Haltungen, Transport | `apps/client/test/operator-rig.test.ts` |
 | Budget und Oberflächendaten | `apps/client/test/character-models.test.ts` |
-| Vergleichsbilder aller Rüstungen (Aufstellung aus vier Richtungen, Helm, Hände, Tag/Nacht) | `PLAYWRIGHT_MODULE=… node --conditions=development scripts/preview-operator.mjs [Ordner] [--night]` |
+| Vergleichsbilder aller Rüstungen (Aufstellung aus vier Richtungen, kniend, Helm, Hände, Tag/Nacht) | `PLAYWRIGHT_MODULE=… node --conditions=development scripts/preview-operator.mjs [Ordner] [--night]` |
 | Spiel im Browser: Ruhe, Lauf, Sprint, Stopp, Seitwärts im Anschlag, Hocke, Hechtsprung, drei Rüstungen am Carrier | `PLAYWRIGHT_MODULE=… node --conditions=development scripts/playtest-operator.mjs [Ordner]` |
 
 ## Grenzen

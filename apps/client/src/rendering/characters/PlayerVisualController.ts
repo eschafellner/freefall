@@ -325,7 +325,10 @@ export class PlayerVisualController {
       look.ground = y;
       this.poseImported(dt);
     }
-    else this.rig.pose(this.animation, this.activeWeapon, this.target, pitch, dt, tactical ? this.muzzleWorld : undefined);
+    // Lying and sliding, the rifle is pinned to the gameplay muzzle. Kneeling keeps the standing rifle pose (stock in the
+    // shoulder, weapon in front of the chest) and only aims: the gameplay muzzle sits 45 cm to the side, like standing.
+    else this.rig.pose(this.animation, this.activeWeapon, this.target, pitch, dt,
+      tactical && posture.current !== 'CROUCHING' ? this.muzzleWorld : undefined);
     this.sidearm.update(dt);
     for (const weapon of this.primaries.values()) weapon.update(dt);
     for (const present of this.posedShots) present(this.activeWeapon, now);

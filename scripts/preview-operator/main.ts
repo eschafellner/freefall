@@ -28,6 +28,8 @@ let batch: PlayerRigBatches;
 let tick = 0;
 let now = 0;
 let yaw = FRONT;
+let kneeling = false;
+let aiming = false;
 
 /** Every armour in the wardrobe (or the given ids) with its own helmet; convict looks on request. */
 function looks({ armors, convicts = false, pack = 'funk' }: Setup): OperatorLook[] {
@@ -58,7 +60,9 @@ function simulate(frames: number): void {
   for (let k = 0; k < frames; k++) {
     tick++;
     now += 1000 / 60;
-    models.forEach((model, i) => model.draw('preview/' + i, 0, 100, x(i), 0, yaw, 0, false, false, 0, tick >> 1, now, 1 / 60, false, undefined, undefined, 0));
+    const posture = kneeling ? { current: 'CROUCHING', requested: 'CROUCHING', from: 'CROUCHING', started: 0, until: 0, yaw } as const : undefined;
+    models.forEach((model, i) => model.draw('preview/' + i, 0, 100, x(i), 0, yaw, 0, aiming, false, 0, tick >> 1, now, 1 / 60, false, undefined,
+      posture, 0));
   }
 }
 
@@ -86,10 +90,12 @@ function shot(eye: T.Vector3, at: T.Vector3): void {
   renderer.render(scene, camera);
 }
 
-/** Lineup: all looks side by side, turned so the camera sees the given side. */
-function lineup(turn: number, night: boolean): void {
+/** Lineup: all looks side by side, turned so the camera sees the given side; optionally kneeling and aiming. */
+function lineup(turn: number, night: boolean, pose: { kneel?: boolean; aim?: boolean } = {}): void {
   light(night);
   yaw = FRONT + turn;
+  kneeling = pose.kneel ?? false;
+  aiming = pose.aim ?? false;
   simulate(90);
   const halfWidth = (models.length * SPACING) / 2 + .3;
   const distance = Math.max(4, halfWidth / Math.tan(Math.atan(Math.tan(T.MathUtils.degToRad(15)) * 16 / 9)));
@@ -102,6 +108,7 @@ function lineup(turn: number, night: boolean): void {
 function closeUp(i: number, part: 'helmet' | 'hands', night: boolean): void {
   light(night);
   yaw = FRONT;
+  kneeling = aiming = false;
   simulate(30);
   camera.fov = 30;
   if (part === 'helmet') {

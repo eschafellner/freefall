@@ -1,5 +1,6 @@
 // Vergleichsbilder aller Rüstungen nebeneinander, ohne Spielserver (Maßstab für neue Rüstungen, siehe
 // docs/OPERATOR_MODELL.md, „Bauplan: neue Rüstung“). Pro Lauf: Aufstellung von vorn, Dreiviertel, Seite und hinten,
+// kniend (vorn, Seite, im Anschlag),
 // dazu je Rüstung Helm und Hände in Nahaufnahme; mit --night alles zusätzlich bei Nacht.
 //
 // PLAYWRIGHT_MODULE=… node --conditions=development scripts/preview-operator.mjs [Ausgabeordner]
@@ -47,11 +48,13 @@ try {
     await page.locator('#c').screenshot({ path });
     files.push(path);
   };
-  const views = [['vorn', 0], ['dreiviertel', -Math.PI / 4], ['seite', -Math.PI / 2], ['hinten', Math.PI]];
+  const views = [['vorn', 0], ['dreiviertel', -Math.PI / 4], ['seite', -Math.PI / 2], ['hinten', Math.PI],
+    ['kniend-vorn', 0, { kneel: true }], ['kniend-seite', -Math.PI / 2, { kneel: true }],
+    ['kniend-anschlag', -Math.PI / 4, { kneel: true, aim: true }]];
   for (const night of lighting) {
     const suffix = night ? '-nacht' : '';
-    for (const [name, turn] of views) {
-      await page.evaluate(([t, n]) => window.preview.lineup(t, n), [turn, night]);
+    for (const [name, turn, pose] of views) {
+      await page.evaluate(([t, n, p]) => window.preview.lineup(t, n, p), [turn, night, pose ?? {}]);
       await save('aufstellung-' + name + suffix);
     }
     if (flag('no-closeups')) continue;
