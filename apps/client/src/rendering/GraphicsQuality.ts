@@ -9,7 +9,7 @@ export const GRAPHICS_QUALITY = {
     terrainNearDistance: 115, terrainTextureSize: 256, textureAnisotropy: 2,
     midPropDensity: .45, midPropDistance: 76, midPropShadows: false,
     weatherParticles: 64, vegetationMotion: .58, carrierBloom: 0,
-    msaa: 0, sharpen: 0, surfaceGlow: false,
+    msaa: 0, sharpen: 0, surfaceGlow: false, ambientOcclusion: false, foliageCards: false, foliageCardDistance: 0,
   },
   medium: {
     resolutionScale: 0.9, maxPixelRatio: 1.3, shadowMapSize: 1024, gravelDistance: 32, brushDistance: 28,
@@ -21,7 +21,7 @@ export const GRAPHICS_QUALITY = {
     terrainNearDistance: 175, terrainTextureSize: 512, textureAnisotropy: 4,
     midPropDensity: .82, midPropDistance: 135, midPropShadows: false,
     weatherParticles: 176, vegetationMotion: .84, carrierBloom: .38,
-    msaa: 4, sharpen: .2, surfaceGlow: false,
+    msaa: 4, sharpen: .2, surfaceGlow: false, ambientOcclusion: false, foliageCards: true, foliageCardDistance: 40,
   },
   high: {
     resolutionScale: 1, maxPixelRatio: 1.65, shadowMapSize: 2048, gravelDistance: 55, brushDistance: 62,
@@ -33,7 +33,7 @@ export const GRAPHICS_QUALITY = {
     terrainNearDistance: 240, terrainTextureSize: 512, textureAnisotropy: 16,
     midPropDensity: 1, midPropDistance: 190, midPropShadows: true,
     weatherParticles: 320, vegetationMotion: 1, carrierBloom: .48,
-    msaa: 4, sharpen: .3, surfaceGlow: true,
+    msaa: 4, sharpen: .3, surfaceGlow: true, ambientOcclusion: true, foliageCards: true, foliageCardDistance: 55,
   },
 } as const;
 
@@ -41,6 +41,9 @@ export const GRAPHICS_QUALITY = {
  * msaa: samples of the composer's scene buffer (Medium and High render the surface through the composer; replaces FXAA).
  * sharpen: strength of the contrast-adaptive sharpening after tone mapping (0 off).
  * surfaceGlow: light shafts and night bloom on the planet surface (High).
+ * foliageCards: near tree crowns from cut-out leaf and needle cards (FoliageCards.ts; Low keeps the closed shells, fill rate).
+ * foliageCardDistance: tree groups closer than this (m) show the cards; up to environmentLodDistance the closed shells.
+ * ambientOcclusion: GTAO from the composer's depth on the planet surface (AmbientOcclusion.ts, High).
  */
 export type QualityName = keyof typeof GRAPHICS_QUALITY;
 export type GraphicsQuality = (typeof GRAPHICS_QUALITY)[QualityName];

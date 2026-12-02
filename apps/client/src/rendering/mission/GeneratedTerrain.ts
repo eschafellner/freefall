@@ -17,6 +17,7 @@ import { PlanetMidProps } from './PlanetMidProps.ts';
 import { PlanetWarTraces } from './PlanetWarTraces.ts';
 import { AmbientLife } from '../environment/AmbientLife.ts';
 import { broadleafCrown, coniferCrown } from './Conifer.ts';
+import { broadleafCardCrown, coniferCardCrown, foliageTexture } from './FoliageCards.ts';
 import { randomSource } from '../environment/noise.ts';
 import { fieldSampler, localRelief, macroTint } from '../environment/TerrainMacro.ts';
 import { createForestBelt, createPlanetHorizon } from './PlanetHorizon.ts';
@@ -74,7 +75,16 @@ function withGround(shape: T.BufferGeometry, heights: Float32Array): T.BufferGeo
   geometry.setAttribute('rockGround', new T.InstancedBufferAttribute(heights, 1));
   return geometry;
 }
-interface PropBatch { near: T.InstancedMesh; far: T.InstancedMesh; x: number; z: number; rockBounds?: T.Box3 }
+/** near/far LoD pair; tree crowns with leaf cards add the closed shells (mid) between the cards (near) and the far crowns. */
+interface PropBatch {
+  near: T.InstancedMesh; far: T.InstancedMesh; x: number; z: number; rockBounds?: T.Box3;
+  mid?: T.InstancedMesh; cardBounds?: T.Box3;
+}
+
+/** Horizontal distance from (x, z) to a box (0 inside). */
+function boxRange(box: T.Box3, x: number, z: number): number {
+  return Math.hypot(Math.max(0, box.min.x - x, x - box.max.x), Math.max(0, box.min.z - z, z - box.max.z));
+}
 
 function propRegions<T extends Obstacle>(items: readonly T[], half: number, width: number): Props<T>[] {
   const regions = new Map<string, Props<T>>();
@@ -198,7 +208,8 @@ export class GeneratedTerrain {
   private cloudCover = 0;
   private readonly wind?: VegetationWind;
 
-  constructor(world: WorldDefinition, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind, textureSize?: number) {
+  constructor(world: WorldDefinition, reservations: readonly Circle[], anisotropy: number, wind?: VegetationWind, textureSize?: number,
+    foliageCards = true) {
     const field = world.terrain!;
     const { half, step, cells } = field;
     const profile = WORLD_PROFILES.get(world.biome!)!;
@@ -342,21 +353,31 @@ export class GeneratedTerrain {
     }
     trunkShape.computeVertexNormals();
     const trunkMaterial = materials.prop('bark', 0x665649, .96);
-    const crownShape = forest ? coniferCrown(true) : broadleafCrown(true);
+    // Near crowns: cut-out leaf or needle cards around an opaque core (FoliageCards.ts); far crowns keep the closed shells.
+    const cards = foliageCards;
+    const crownShape = cards ? forest ? coniferCardCrown() : broadleafCardCrown() : forest ? coniferCrown(true) : broadleafCrown(true);
     const farShape = forest ? coniferCrown(false) : broadleafCrown(false);
     const crownId = forest ? 'forest-conifer' : 'plains-crown';
-    crownShape.name = crownId + '/near';
+    crownShape.name = crownId + (cards ? '/cards' : '/near');
     farShape.name = crownId + '/far';
+    const crownColor = vividHex(forest ? 0x566b50 : 0x445433, 1.35);
     const crownMaterial = new T.MeshStandardMaterial({
-      color: vividHex(forest ? 0x566b50 : 0x445433, 1.35), metalness: 0, roughness: .96,
-      vertexColors: true, side: T.DoubleSide,
+      color: crownColor, metalness: 0, roughness: .96, vertexColors: true, side: cards ? T.FrontSide : T.DoubleSide,
+      // Cards are two-sided by geometry; alpha to coverage gives soft leaf edges under MSAA, a plain cut-out without.
+      ...(cards ? { map: foliageTexture(forest ? 'needles' : 'leaves'), alphaTest: .5, alphaToCoverage: true } : {}),
     });
-    const farCrownMaterial = forest && wind ? crownMaterial.clone() : crownMaterial;
-    if (forest && wind) {
-      applyVegetationWind(crownMaterial, wind, 'crown');
-      applyVegetationWind(farCrownMaterial, wind, 'crown-far');
-    }
-    for (const material of new Set([trunkMaterial, crownMaterial, farCrownMaterial])) applyCloudShadows(material, this.cloud);
+    if (cards) crownMaterial.name = forest ? 'Conifer needle cards' : 'Broadleaf leaf cards';
+    const farCrownMaterial = cards ? new T.MeshStandardMaterial({ name: 'Far crowns', color: crownColor, metalness: 0, roughness: .96,
+      vertexColors: true, side: T.DoubleSide }) : forest && wind ? crownMaterial.clone() : crownMaterial;
+    // Cards only up close (quality.foliageCardDistance): beyond, the closed shells cost a fraction of the cut-out overdraw.
+    const shellShape = cards ? forest ? coniferCrown(true) : broadleafCrown(true) : undefined;
+    if (shellShape) shellShape.name = crownId + '/near';
+    const shellMaterial = cards ? new T.MeshStandardMaterial({ name: 'Crown shells', color: crownColor, metalness: 0, roughness: .96,
+      vertexColors: true, side: T.DoubleSide }) : undefined;
+    if (shellMaterial && wind && forest) applyVegetationWind(shellMaterial, wind, 'crown');
+    if (wind && (forest || cards)) applyVegetationWind(crownMaterial, wind, forest ? 'crown' : 'cluster');
+    if (wind && forest) applyVegetationWind(farCrownMaterial, wind, 'crown-far');
+    for (const material of new Set([trunkMaterial, crownMaterial, farCrownMaterial, shellMaterial])) if (material) applyCloudShadows(material, this.cloud);
     const random = randomSource(seed);
     const layers = forest ? 1 : 5;
     if (forest) {
@@ -405,18 +426,36 @@ export class GeneratedTerrain {
           crowns.setColorAt(i * layers + j, color.setScalar(.65 + random() * .43));
         }
       }
-      if (forest && wind) {
-        for (const mesh of [crowns, distant]) {
+      let shells: T.InstancedMesh | undefined;
+      if (shellShape && shellMaterial) {
+        shells = new T.InstancedMesh(shellShape, shellMaterial, crowns.count);
+        shells.instanceMatrix.array.set(crowns.instanceMatrix.array);
+        shells.instanceColor = new T.InstancedBufferAttribute(crowns.instanceColor!.array.slice(), 3);
+        shells.name = 'Crown/shell';
+        shells.receiveShadow = true;
+        shells.visible = false;
+        this.root.add(shells);
+      }
+      if (wind && (forest || cards)) {
+        for (const mesh of [crowns, distant, ...(shells ? [shells] : [])]) {
           mesh.computeBoundingSphere();
           mesh.boundingSphere!.radius += .35;
         }
       }
       this.root.add(trunks, crowns, distant);
       trunks.name = 'Tree collision trunks';
+      // Trunks cast from every distance; crowns switch with their LOD in update() and receive the canopy's shadows.
+      trunks.castShadow = trunks.receiveShadow = true;
+      crowns.receiveShadow = distant.receiveShadow = true;
       crowns.name = 'Crown';
       distant.name = 'Crown/far';
       distant.visible = false;
-      this.propBatches.push({ near: crowns, far: distant, x: region.x, z: region.z });
+      const cardBounds = shells ? new T.Box3() : undefined;
+      if (cardBounds) {
+        for (const tree of region.items) cardBounds.expandByPoint(new T.Vector3(tree.x, 0, tree.z));
+        cardBounds.expandByScalar(4);
+      }
+      this.propBatches.push({ near: crowns, far: distant, x: region.x, z: region.z, mid: shells, cardBounds });
     }
   }
 
@@ -444,15 +483,22 @@ export class GeneratedTerrain {
       near.visible = Math.abs(camera.position.x - x) < terrainDistance && Math.abs(camera.position.z - z) < terrainDistance;
       far.visible = !near.visible;
     }
-    for (const { near, far, x, z, rockBounds } of this.propBatches) {
+    for (const { near, far, x, z, rockBounds, mid, cardBounds } of this.propBatches) {
       const { x: vx, z: vz } = camera.position;
-      const range = rockBounds ? Math.hypot(Math.max(0, rockBounds.min.x - vx, vx - rockBounds.max.x),
-        Math.max(0, rockBounds.min.z - vz, vz - rockBounds.max.z)) : Math.hypot(vx - x, vz - z);
+      const range = rockBounds ? boxRange(rockBounds, vx, vz) : Math.hypot(vx - x, vz - z);
       const limit = this.quality.environmentLodDistance * (rockBounds ? .64 : 1);
       // Hysteresis prevents adjacent frames from switching representations at the same boundary.
-      near.visible = range < limit + (near.visible ? 7 : -7);
-      near.castShadow = near.visible && !low && range < this.quality.environmentLodDistance * .75;
-      far.visible = !near.visible;
+      const shown = range < limit + (near.visible || mid?.visible ? 7 : -7);
+      const cards = shown && (!mid || !cardBounds || boxRange(cardBounds, vx, vz) < this.quality.foliageCardDistance + (near.visible ? 5 : -5));
+      near.visible = cards;
+      // Every representation casts while shown: the near cascade takes the close ones, the far cascade the rest.
+      near.castShadow = near.visible && !low;
+      if (mid) {
+        mid.visible = shown && !cards;
+        mid.castShadow = mid.visible && !low;
+      }
+      far.visible = !shown;
+      far.castShadow = far.visible && !low;
     }
     // Shadows of the sky's cloud deck (shape, drift and light direction come from the sky); heavy overcast flattens them.
     this.cloud.value.z = (low ? .55 : .75) * (1 - this.cloudCover * .5);

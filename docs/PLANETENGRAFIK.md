@@ -122,6 +122,51 @@ Siehe [BIOME_LIFE_AND_SKY](BIOME_LIFE_AND_SKY.md): `Creatures.ts` baut glatte K�
 Kosten (RX 9070 XT, 1280 × 720, GPU je Bild): Mittel 0,3–0,4 → 0,5–0,6 ms, Hoch 0,4–0,6 → 0,7–1,0 ms. Missionsstart: keine
 neuen Shaderprogramme in Bremsphase und Landung auf Hoch; auf Mittel wie bisher eines.
 
+## Grafiktiefe: Verdeckung, Schattenkaskade, Blattkarten, Spuren (02.12.2026)
+
+- **GTAO auf Hoch** (`AmbientOcclusion.ts`, `GraphicsQuality.ambientOcclusion`): Ground-Truth Ambient Occlusion nach XeGTAO
+  aus der aufgelösten Tiefe des MSAA-Szenenpuffers (der Puffer bekommt auf Hoch eine `DepthTexture`). Halbe Auflösung, 3
+  Richtungen × 6 Schritte, Radius 1,25 m, Stärke 0,9, Normalen aus der Tiefe, bilateraler Blur, tiefengewichtetes
+  Hochskalieren. Wirkt nur auf das Gelände bis 70 m und blendet bis 140 m aus, der Himmel bleibt unberührt. Ergebnis: Fugen
+  zwischen Sandsäcken, Geschützfüße, Felsränder, Grasbasen und Stiefel sitzen sichtbar im Boden. Läuft als Pass direkt nach
+  dem Szenen-Render und nur auf der Oberfläche. Die drei Programme werden beim Missionsaufbau gegen eine leere Szene
+  vorkompiliert (`warm()`), weil der Vollbild-Quad ohne Lichter zeichnet und ein Kompilat gegen die Spielszene nicht passt.
+- **Schattenkaskade** (`environment/ShadowCascades.ts`): Zweites gerichtetes Licht `far` (Intensität 0) mit ±270 m Box,
+  48-m-Raster, gleicher Kartengröße wie die Nahkaskade (±81 m). Ein Patch an `lights_fragment_begin` macht bei zwei
+  gerichteten Schatten Schatten 1 zur Fernkaskade von Licht 0: Licht 0 blendet am Rand der Nahbox (78–95 %) in die
+  Fernkarte über, Licht 1 selbst wird übersprungen. Die Fernkarte rendert nur, wenn sie ein Rasterfeld weiterrückt oder die
+  Sonne springt. Ferne Felsen, Bäume und Hänge werfen jetzt Schatten. Lichtzahl auf Carrier und Oberfläche gleich, die
+  Vorkompilierung passt. Das eingebaute CSM von three verfolgt die Kamera und bräuchte jeden Frame neue Schatten, daher nicht.
+- **Blattkarten** (`mission/FoliageCards.ts`, Mittel und Hoch): Laubkronen der Grünen Ebene aus einem Ikosaeder-Kern und 46
+  ausgeschnittenen Blattkarten (548 Dreiecke), Nadelbäume aus schlankem Kernkegel, 14 × 8 hängenden Zweigkarten und zwei
+  Leittrieb-Karten (1092 Dreiecke). Texturen werden im Browser gemalt (Atlas 512 × 256, links die Karte, rechts eine dichte
+  Masse für den Kern), Mip-Kette mit Abdeckungserhalt, Alpha to Coverage unter MSAA. Wind über `VegetationWind`
+  (`crown` im Wald, `cluster` in der Ebene). **Drei LoD-Stufen**: Karten bis `foliageCardDistance` (Mittel 40 m, Hoch
+  55 m), dahinter die bisherigen geschlossenen Hüllen bis `environmentLodDistance`, dann die Fernkronen. Ohne die
+  Kartengrenze kosteten die überlappenden Karten (keine frühe Tiefenprüfung bei Alpha-Test) in der Ebene bis zu 1,8 ms.
+- **Fuß- und Schleifspuren** (`environment/GroundMarks.ts`, Schnee und Sand): alle 0,72 m ein Stiefelabdruck, abwechselnd
+  links und rechts. Liegen, Hechtsprung, Rutschen und Aufstehen ziehen eine Schleifspur (alle 0,42 m). Spuren verblassen in
+  75 s (Eis) bzw. 50 s (Wüste). Sprünge über 6 m (Respawn) und Operatoren in der Luft hinterlassen nichts.
+- **Einschlagspuren** (ebenfalls `GroundMarks.ts`, alle Böden): Granaten- und Orbitalruß (150 s, nur Bodennähe),
+  Schwarmblut unter Treffern (Spritzer, höchstens einer je 90 ms) und Lachen unter Getöteten (70 bzw. 100 s), Nahkampftreffer.
+  Einschusskratzer auf offenem Boden (28 s). Wo eine Säurepfütze versiegt, bleibt ein Ätzfleck (110 s).
+  Technik: zwei Ringpuffer (320 kleine Marken mit 1 × 1 Zellen, 56 große mit 5 × 5 Zellen), über `groundHeight`
+  drapiert, ein Material mit gemeinsamer Uhr. Abgelaufene Marken werden im Vertex-Shader verworfen. Ein Draw Call je Puffer,
+  keine Neuallokation.
+
+Kosten (RX 9070 XT, 1280 × 720, GPU je Bild, `scripts/playtest-graphics-depth.mjs` mit `DETAIL_PERF=1`):
+
+| Stufe | Ebene | Wald | Eis | Wüste |
+|---|---|---|---|---|
+| Hoch | 0,8–1,1 ms | 0,9–1,1 ms | 0,9–1,4 ms | 1,0–1,7 ms |
+| Mittel | – | 0,6–0,7 ms | 0,4 ms | – |
+
+GTAO und Kaskade zusammen kosten auf Hoch etwa 0,3 ms (Ebene mit `?ao=off&cascade=off&cards=off`: 0,7–0,8 ms). Beim
+Missionsstart entstehen auf Hoch in Bremsphase und Landung keine neuen Programme. Die beiden späten Programme
+(„unspecified“ am Boden, ein `ShaderMaterial` beim Aufsetzen in der Wüste) gab es auf dem vorherigen Stand genauso.
+
+Vergleichsschalter in der URL: `?ao=off`, `?cascade=off`, `?cards=off`.
+
 ## Messungen
 
 Chromium, ANGLE/OpenGL, RX 9070 XT, Hoch, 1280 × 720 (`scripts/playtest-planet-detail.mjs`, F2-Telemetrie):
@@ -138,3 +183,8 @@ Relais und Gefallenen), zweiter Einsatz ~0,48 s.
   Himmel; `DETAIL_PERF=1` für GPU-Zeiten, `DETAIL_ONLY_GROUND=1` für den Bodenvergleich, `DETAIL_FIRE=1` Feuerstoß,
   `DETAIL_DAWN=1` Sonnenaufgang aus dem Albatross, `DETAIL_ONLY_FIRE=1` nur diese beiden).
 - `weapon-vfx.test.ts`: Leuchtspur verlässt die gerenderte Mündung, blockierte Schüsse und weit entfernte Modelle nicht.
+- `apps/client/test/graphics-depth.test.ts`: Spuren (Schrittlänge, Schleifen, Sprünge, nur Schnee/Sand, Quads zeigen nach
+  oben), Ruß/Blut/Säure, Kaskaden-Patch im Chunk, Blattkarten (Abdeckung, Mips, endliche Geometrie), Qualitätsstufen.
+- Sichtprüfung Grafiktiefe: `scripts/playtest-graphics-depth.mjs [out] [planets]` (klares Wetter, 15:30; Weitblick quer zur
+  Sonne, PoI aus der Nähe, Baumkrone, Spuren nach Laufen/Hechtsprung, Granate und erlegte Schaben; `DETAIL_QUALITY`,
+  `DETAIL_QUERY=ao=off&cascade=off&cards=off`, `DEPTH_TIME`, `DEPTH_CONSOLE=1` für Browserfehler mit Stack).

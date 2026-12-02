@@ -5,15 +5,20 @@ export class VegetationWind {
   readonly flow = { value: new T.Vector4() };
 }
 
-export function applyVegetationWind(material: T.MeshStandardMaterial, wind: VegetationWind, shape: 'ground' | 'crown' | 'crown-far'): void {
+/**
+ * 'cluster': a broadleaf crown cluster (unit sphere around its own instance origin) sways as a whole, the leaves flutter.
+ */
+export function applyVegetationWind(material: T.MeshStandardMaterial, wind: VegetationWind,
+  shape: 'ground' | 'crown' | 'crown-far' | 'cluster'): void {
   const compile = material.onBeforeCompile;
   const previousKey = material.customProgramCacheKey();
   material.customProgramCacheKey = () => previousKey + '/vegetation-wind-v1/' + shape;
   const weighting = shape === 'ground'
     ? 'clamp(transformed.y * 2.35, 0.0, 1.0)'
+    : shape === 'cluster' ? 'clamp(.6 + .4 * position.y, 0.0, 1.0)'
     : 'smoothstep(.24, 1.05, position.y)';
-  const leverage = shape === 'ground' ? '.15' : shape === 'crown' ? '.32' : '.25';
-  const detail = shape === 'crown' ? ' + ffWind.w * .12 * min(length(position.xz), 1.0) * sin(2.8 * phase + dot(position.xz, vec2(2.8, 3.4)))' : '';
+  const leverage = shape === 'ground' ? '.15' : shape === 'crown' ? '.32' : shape === 'cluster' ? '.12' : '.25';
+  const detail = shape === 'crown' || shape === 'cluster' ? ' + ffWind.w * .12 * min(length(position.xz), 1.0) * sin(2.8 * phase + dot(position.xz, vec2(2.8, 3.4)))' : '';
   material.onBeforeCompile = function (shader, renderer) {
     compile.call(this, shader, renderer);
     shader.uniforms.ffWind = wind.flow;

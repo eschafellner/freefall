@@ -6,6 +6,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 import { createSharpen } from './Sharpen.ts';
+import { AmbientOcclusionPass } from './AmbientOcclusion.ts';
 import { updateValleyFog, valleyFloor } from './environment/ValleyFog.ts';
 import type { EffectiveWeapon } from '@freefall/shared';
 import { shotRays } from '@freefall/shared';
@@ -48,7 +49,10 @@ import { createBase } from './environment/Base.ts';
 import { GroundDetails } from './environment/GroundDetails.ts';
 import { AtmosphereController } from './environment/AtmosphereController.ts';
 import { createLighting } from './environment/Lighting.ts';
+import { shadowCascadesInstalled } from './environment/ShadowCascades.ts';
 import { createGodRays, updateGodRays } from './environment/GodRays.ts';
+import { GroundMarks } from './environment/GroundMarks.ts';
+import type { MarkWalker } from './environment/GroundMarks.ts';
 import { createSurfaceMaterials } from './environment/SurfaceMaterials.ts';
 import { HORIZON_REACH } from './mission/PlanetHorizon.ts';
 import { TONE_MAPPING, gradeUniforms, updateBiomeGrade } from './ToneMapping.ts';
@@ -97,6 +101,10 @@ export class ArenaView {
   private readonly scene = new T.Scene();
   private readonly weather = new AtmosphereController(this.scene);
   private debugWeatherOff = new URLSearchParams(location.search).get('weather') === 'off';
+  /** Vergleichsaufnahmen: `?ao=off` ohne Umgebungsverdeckung, `?cascade=off` ohne ferne Schattenkaskade. */
+  private readonly debugAoOff = new URLSearchParams(location.search).get('ao') === 'off';
+  private readonly debugCardsOff = new URLSearchParams(location.search).get('cards') === 'off';
+  private readonly debugCascadeOff = new URLSearchParams(location.search).get('cascade') === 'off';
   private readonly grenades = new GrenadeView(this.scene);
   /** Pfeile der OBD-7, Leuchtmarken und Einschlag des Orbitalschlags. */
   private readonly tacticalView = new TacticalView();
@@ -140,6 +148,8 @@ export class ArenaView {
     atmosphere?: PlanetAtmosphereProfile;
     /** Valley floor for the ground fog (generated planets). */
     valley?: number;
+    /** Fußspuren, Ruß, Säure und Schwarmblut am Boden. */
+    marks: GroundMarks;
   };
   private operation?: {
     carrier: Carrier; ship: AlbatrossView; recovery: RecoveryView; convicts: ConvictView; descent: DescentView;
@@ -160,7 +170,7 @@ export class ArenaView {
   private quality: GraphicsQuality = GRAPHICS_QUALITY.medium;
   private debugMarkers?: { server: T.Mesh; predicted: T.Mesh; collider: T.LineSegments; zones: T.Group };
   private post?: { composer: EffectComposer; render: RenderPass; sanitize: ShaderPass; rays: ShaderPass; bloom: UnrealBloomPass; output: OutputPass;
-    sharpen: ShaderPass; fxaa: ShaderPass; samples: number };
+    sharpen: ShaderPass; fxaa: ShaderPass; ao: AmbientOcclusionPass; samples: number; depth: boolean };
   /** Medium and High draw the surface through the composer (multisampled scene buffer, sharpening). */
   private get surfacePost(): boolean { return this.quality.msaa > 0 || this.quality.fxaa; }
 
@@ -207,7 +217,7 @@ export class ArenaView {
       // Texture size and filtering follow the quality at mission start; a later change keeps them until the next mission.
       const anisotropy = Math.min(this.quality.textureAnisotropy, this.renderer.capabilities.getMaxAnisotropy());
       const environment = new MissionEnvironment(definition, this.materials, reservations, anisotropy, this.weather.wind,
-        this.quality.terrainTextureSize);
+        this.quality.terrainTextureSize, this.quality.foliageCards && !this.debugCardsOff);
       const surface = missionGround(definition.world);
       const openSurface = missionGround(definition.world, false);
       const breach = new SwarmBreachController(this.materials, surface, environment.nestGround(), environment.nestDecals());
@@ -228,7 +238,9 @@ export class ArenaView {
       this.scene.add(environment.root);
       const atmosphere = surface.terrain && surface.biome ? WORLD_PROFILES.get(surface.biome)?.atmosphere : undefined;
       const valley = surface.terrain ? valleyFloor(surface) : undefined;
-      this.mission = { definition, environment, breach, pois, carry, relays, support, surface, openSurface, atmosphere, valley };
+      const marks = new GroundMarks(surface);
+      environment.root.add(marks.root);
+      this.mission = { definition, environment, breach, pois, carry, relays, support, surface, openSurface, atmosphere, valley, marks };
       if (!this.operation) {
         const carrier = new Carrier(), ship = new AlbatrossView(), recovery = new RecoveryView();
         const convicts = new ConvictView(this.scene);
@@ -289,6 +301,8 @@ export class ArenaView {
     this.warmup.queue(roots(mission.environment.root), { target: this.surfacePost || this.quality.carrierBloom > 0 ? buffer : null });
     this.warmup.queue(roots(descent.root), { target: this.surfacePost ? buffer : null,
       environment: this.light.surfaceEnvironment(mission.atmosphere), shadows: true });
+    // GTAO's full-screen programs (High): otherwise compiled when the pass switches on during the landing burn.
+    if (this.post && this.quality.ambientOcclusion) this.post.ao.warm(this.renderer);
   }
 
   /** One warm-up step. From the drop on the carrier and its lights are out of the picture, so they are hidden meanwhile. */
@@ -327,22 +341,29 @@ export class ArenaView {
     this.terrain.simplify(name === 'low');
     this.mission?.environment.configureQuality(this.quality);
     const floatColor = this.renderer.extensions.has('EXT_color_buffer_float');
-    const { shadowMapSize, fxaa, carrierBloom, msaa, sharpen } = this.quality;
-    const { sun } = this.light;
+    const { shadowMapSize, fxaa, carrierBloom, msaa, sharpen, ambientOcclusion } = this.quality;
+    const { sun, far } = this.light;
     this.renderer.shadowMap.enabled = sun.castShadow = shadowMapSize > 0;
-    if (sun.shadow.mapSize.x !== shadowMapSize || !shadowMapSize) {
-      sun.shadow.map?.dispose();
-      sun.shadow.map = null;
-      if (shadowMapSize) sun.shadow.mapSize.setScalar(shadowMapSize);
+    // Far shadow cascade wherever the near one runs (same map size, ~26 cm texels on High).
+    far.castShadow = shadowMapSize > 0 && shadowCascadesInstalled() && !this.debugCascadeOff;
+    for (const light of [sun, far]) {
+      if (light.shadow.mapSize.x !== shadowMapSize || !shadowMapSize) {
+        light.shadow.map?.dispose();
+        light.shadow.map = null;
+        if (shadowMapSize) light.shadow.mapSize.setScalar(shadowMapSize);
+      }
     }
     this.refreshShadows();
 
     // The composer runs for the surface on Medium and High (multisampled scene buffer, sharpening, on High light shafts
     // and night bloom) and for the carrier bloom.
     const wantPost = (this.surfacePost || carrierBloom > 0) && floatColor;
-    if (wantPost && this.post && this.post.samples !== msaa) this.disposePost();
+    if (wantPost && this.post && (this.post.samples !== msaa || this.post.depth !== ambientOcclusion)) this.disposePost();
     if (wantPost && !this.post) {
-      const buffer = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: msaa });
+      // The occlusion pass reads the resolved depth of the scene buffer.
+      // (three's depthTexture setter takes a texture or null; an explicit undefined throws.)
+      const buffer = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: msaa,
+        ...(ambientOcclusion ? { depthTexture: new T.DepthTexture(1, 1) } : {}) });
       const composer = new EffectComposer(this.renderer, buffer);
       const render = new RenderPass(this.scene, this.camera);
       const bloom = new UnrealBloomPass(new T.Vector2(256, 256), carrierBloom, .28, 1.5);
@@ -362,14 +383,18 @@ export class ArenaView {
       const fxaaPass = new ShaderPass(FXAAShader);
       const rays = createGodRays();
       const sharpenPass = createSharpen();
+      const aoPass = new AmbientOcclusionPass(this.camera);
+      aoPass.enabled = false;
       composer.addPass(render);
+      composer.addPass(aoPass);
       composer.addPass(sanitize);
       composer.addPass(rays);
       composer.addPass(bloom);
       composer.addPass(output);
       composer.addPass(sharpenPass);
       composer.addPass(fxaaPass);
-      this.post = { composer, render, sanitize, rays, bloom, output, sharpen: sharpenPass, fxaa: fxaaPass, samples: msaa };
+      this.post = { composer, render, sanitize, rays, bloom, output, sharpen: sharpenPass, fxaa: fxaaPass, ao: aoPass, samples: msaa,
+        depth: ambientOcclusion };
     } else if (!wantPost) {
       this.disposePost();
     }
@@ -398,7 +423,8 @@ export class ArenaView {
   };
 
   private readonly refreshShadows = (): void => {
-    this.light.sun.shadow.needsUpdate = this.renderer.shadowMap.needsUpdate = true;
+    this.light.refreshShadows();
+    this.renderer.shadowMap.needsUpdate = true;
   };
 
   private readonly resize = (): void => {
@@ -423,6 +449,8 @@ export class ArenaView {
 
   explosion(event: ExplosionEvent, distance: number, alive: boolean, now: number): void {
     this.grenades.explode(event, now, this.camera);
+    // Ruß bleibt eine Weile am Boden.
+    if (this.markerMode === 'surface') this.mission?.marks.blast(event, now);
     if (event.grenade === 'orbital-strike') {
       // Orbitalschlag: eigene Lichtsäule, Feuerkuppel und Rauchpilz; die Erschütterung reicht weit über den Radius hinaus.
       this.tacticalView.orbitalImpact(event, now);
@@ -451,6 +479,23 @@ export class ArenaView {
     if (event.damage <= 0) return;
     const fallen = event.eliminated && event.enemy ? this.horde.hit(event.enemy, now, true) : undefined;
     this.effects.melee(event, now, this.camera, own, fallen);
+    const marks = this.markerMode === 'surface' ? this.mission?.marks : undefined;
+    if (marks && event.enemy && event.contact) {
+      const at = fallen ?? event.contact;
+      marks.blood(at.x, event.contact.y, at.z, -Math.sin(event.yaw), Math.cos(event.yaw), now, Boolean(fallen), fallen?.type ? 2.2 : 1.3);
+    }
+  }
+
+  /** Swarm blood under hits and kills, scuffs where bullets strike open ground (planet surface only). */
+  private groundMark(ray: ShotEvent, now: number, fallen?: { x: number; z: number; type?: number }): void {
+    const marks = this.markerMode === 'surface' ? this.mission?.marks : undefined;
+    const impact = ray.impact;
+    if (!marks || !impact) return;
+    if (impact.kind === 'enemy' && !impact.armored) {
+      const dx = ray.toX - ray.fromX, dz = ray.toZ - ray.fromZ, length = Math.hypot(dx, dz) || 1;
+      marks.blood(fallen?.x ?? ray.toX, ray.toY, fallen?.z ?? ray.toZ, dx / length, dz / length, now, Boolean(fallen),
+        fallen?.type ? 2.2 : 1.3);
+    } else if (impact.kind === 'world') marks.scuff(ray.toX, ray.toY, ray.toZ, impact.normal[1], now);
   }
 
   /** Predicted gameplay recoil of the local weapon. Moves the camera (and crosshair) onto the server's shot line. */
@@ -486,6 +531,7 @@ export class ArenaView {
       for (const ray of shotRays(event)) {
         const fallen = ray.impact?.kind === 'enemy' && ray.eliminated ? this.horde.hit(ray.enemy, at, true) : undefined;
         this.effects.add(ray, at, this.camera, local, fallen, muzzle);
+        this.groundMark(ray, at, fallen);
       }
       audio();
     };
@@ -691,7 +737,8 @@ export class ArenaView {
     }
     if (this.light.update(mode, Boolean(post), this.camera.position.x, this.camera.position.z, mission?.atmosphere, weather,
       this.camera.getWorldDirection(this.viewDirection))) {
-      this.refreshShadows();
+      // The lighting marks the cascades that moved; the pass renders only those.
+      this.renderer.shadowMap.needsUpdate = true;
     }
     this.renderer.toneMappingExposure = this.light.exposure;
     // Lichtstrahlen durch Wolkenlücken (nur wo der Composer läuft, also High).
@@ -701,6 +748,17 @@ export class ArenaView {
       // The shafts read the scene before bloom; the sanitize pass must run for them.
       if (this.post.rays.enabled) this.post.sanitize.enabled = true;
     }
+    // Bodenspuren: Fußspuren und Schleifspuren der Operator (Schnee, Sand), getrocknete Säure der Nester.
+    if (mission) {
+      mission.marks.update(now);
+      if (mode === 'surface' && !flying && !state?.result && state?.state !== 'DEPLOYMENT') {
+        mission.marks.track(this.markWalkers(own, alive, position, posture, latest), now);
+        mission.marks.acid(state?.hazards, now);
+      }
+    }
+    // Umgebungsverdeckung auf der Oberfläche (High): Ecken, Kontaktstellen und Fugen dunkeln ab.
+    if (this.post) this.post.ao.enabled = mode === 'surface' && Boolean(post) && this.quality.ambientOcclusion && this.post.depth &&
+      !this.debugAoOff;
     // The sky marks itself as open sky (alpha 0) only while the shaft pass runs and writes alpha 1 again.
     this.light.markOpenSky(Boolean(this.post?.rays.enabled && post));
     this.players.night = mode === 'surface' && !state?.result ? this.light.night : 0;
@@ -728,6 +786,23 @@ export class ArenaView {
     } finally {
       this.gpuTimer.end();
     }
+  }
+
+  private readonly walkers: MarkWalker[] = [];
+  /** Operators as they leave tracks: the own prediction, the others from the latest snapshot. */
+  private markWalkers(own: string, alive: boolean, position: OperatorPosition, posture: PostureState | undefined,
+    latest?: PlayersSnapshot): readonly MarkWalker[] {
+    const walkers = this.walkers;
+    walkers.length = 0;
+    for (const player of latest?.players ?? []) {
+      if (player.id === own) {
+        walkers.push({ id: own, x: position.x, y: position.y, z: position.z, hp: alive ? Math.max(1, player.hp) : 0, life: player.life,
+          posture: posture ?? player.posture });
+      } else {
+        walkers.push({ id: player.id, x: player.x, y: player.y ?? 0, z: player.z, hp: player.hp, life: player.life, posture: player.posture });
+      }
+    }
+    return walkers;
   }
 
   /** Locomotion state and animation speed of the local operator (telemetry). */
@@ -876,6 +951,7 @@ export class ArenaView {
     this.post.output.dispose();
     this.post.sharpen.dispose();
     this.post.fxaa.dispose();
+    this.post.ao.dispose();
     this.post.composer.dispose();
     this.post = undefined;
   }

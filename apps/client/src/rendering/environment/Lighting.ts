@@ -5,6 +5,7 @@ import { noise, smoothstep } from './noise.ts';
 import { TONE_GRADE, gradeDisplay } from '../ToneMapping.ts';
 import { CLOUD_DECK, CLOUD_DECK_HEIGHT, CLOUD_GLSL } from './CloudShadows.ts';
 import type { CloudDeckUniforms } from './CloudShadows.ts';
+import { createFarCascade, placeFarCascade } from './ShadowCascades.ts';
 
 export type LightingScene = 'arena' | 'carrier' | 'surface';
 
@@ -525,6 +526,8 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
   shadow.bias = -0.00035;
   shadow.normalBias = 0.075;
   shadow.autoUpdate = false;
+  // Second shadow cascade (no light of its own); must follow the sun in the scene (ShadowCascades.ts).
+  const far = createFarCascade();
   const clouds = CLOUD_DECK;
   const blend = blendedSky(clouds);
   const celestial = celestialSky(clouds);
@@ -534,7 +537,7 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
     light.intensity = 0;
     scene.add(light, light.target);
   }
-  scene.add(fill, sun, sun.target, blend.mesh, celestial.mesh);
+  scene.add(fill, sun, sun.target, far, far.target, blend.mesh, celestial.mesh);
   const turned = new T.Vector3();
   const key = new T.Vector3();
   const lastKey = new T.Vector3();
@@ -729,20 +732,28 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
       light.position.copy(light.target.position).addScaledVector(turned.normalize(), distance);
     }
 
+    // The far cascade follows on a coarser grid and renders only when it moved or the light stepped.
+    const farMoved = placeFarCascade(far, key, x, z, Boolean(planet)) || changed;
+    if (farMoved) far.shadow.needsUpdate = true;
     const shadowX = planet ? Math.round(x / 24) * 24 : 0;
     const shadowZ = planet ? Math.round(z / 24) * 24 : 0;
-    if (!changed && lastKey.equals(key) && sun.target.position.x === shadowX && sun.target.position.z === shadowZ) return false;
+    if (!changed && lastKey.equals(key) && sun.target.position.x === shadowX && sun.target.position.z === shadowZ) return farMoved;
     sun.target.position.set(shadowX, 0, shadowZ);
     lastKey.copy(key);
     if (lit) sun.position.copy(sun.target.position).addScaledVector(key, distance);
     else sun.position.copy(sun.target.position).add(turned.fromArray(profile.sun.offset));
+    shadow.needsUpdate = true;
     return true;
   }
 
   update('arena', false, 0, 0);
   return {
     sun,
+    /** Far shadow cascade of the key light (see ShadowCascades.ts). */
+    far,
     update,
+    /** Both cascades render again with the next frame's shadow pass. */
+    refreshShadows() { shadow.needsUpdate = far.shadow.needsUpdate = true; },
     get exposure() { return exposure; },
     /** Open sky writes alpha 0 (the mask of the light-shaft pass, which writes alpha 1 again) or plain alpha 1. */
     markOpenSky(on: boolean) { blend.uniforms.skyAlpha.value = on ? 0 : 1; },
@@ -781,7 +792,8 @@ export function createLighting(scene: T.Scene, hdr: boolean) {
       celestial.dispose();
       for (const light of companions) scene.remove(light, light.target);
       shadow.dispose();
-      scene.remove(fill, sun, sun.target);
+      far.shadow.dispose();
+      scene.remove(fill, sun, sun.target, far, far.target);
     },
   };
 }
